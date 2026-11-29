@@ -33,6 +33,17 @@ module StatsHelper
     number_with_delimiter(n)
   end
 
+  # Hover text for one day of the stacked games chart: total, then the split.
+  def games_played_tip(day, today:)
+    when_label = today ? "Today" : day[:date].strftime("%a, %b %-d")
+    total = day[:games]
+    head = "#{when_label} · #{total} #{total == 1 ? "game" : "games"}"
+    parts = [["practice", day[:practice]], ["daily deal", day[:daily]], ["puzzle", day[:puzzle]]].filter_map do |name, n|
+      "#{n} #{name}" unless n.zero?
+    end
+    parts.empty? ? head : "#{head} · #{parts.join(", ")}"
+  end
+
   # A count in a table cell, quieter when it is zero.
   def count_cell(n)
     n.zero? ? tag.span("0", class: "nil") : num(n)

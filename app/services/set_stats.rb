@@ -15,7 +15,7 @@ class SetStats
   IDLE_MS = 5 * 60 * 1000
   CHART_DAYS = 90
 
-  CACHE_KEY = "set_stats/v12"
+  CACHE_KEY = "set_stats/v13"
   CACHE_FOR = 5.minutes
 
   # Precomputed [number, color, shape, shading] for card ids 1..81 (indexed by id - 1).
@@ -207,24 +207,33 @@ class SetStats
       .sort_by { |h| [-h[:total], h[:name].downcase] }.first(limit)
   end
 
-  # Finished runs and distinct players (as the players tile counts them) for
-  # each of the last CHART_DAYS days, oldest first, with empty days kept so the
-  # bars stay evenly spaced in time.
+  # Finished games and distinct players for each of the last CHART_DAYS days,
+  # oldest first, with empty days kept so the bars stay evenly spaced. `games`
+  # is Practice + Daily Deal + Puzzle; the split is for the stacked bar. Players
+  # are still everyone who found a set in Practice or the Daily Deal.
   def activity_by_day
     today = DailyPuzzle.today.date
     start = today - (CHART_DAYS - 1)
     from = start.in_time_zone(ZONE)
-    games = Hash.new(0)
+    practice = Hash.new(0)
+    daily = Hash.new(0)
+    puzzle = Hash.new(0)
     players = Hash.new { |h, k| h[k] = Set.new }
-    SoloScore.where(completed_at: from..).pluck(:completed_at, :player_id).each do |t, pid|
+    SoloScore.where(completed_at: from..).pluck(:completed_at, :player_id, :daily_on).each do |t, pid, daily_on|
       day = t.in_time_zone(ZONE).to_date
-      games[day] += 1
+      (daily_on ? daily : practice)[day] += 1
       players[day] << pid
     end
     SoloGame.where(started_at: from..).where("sets_found > 0 OR status = 'completed'").pluck(:started_at, :player_id).each do |t, pid|
       players[t.in_time_zone(ZONE).to_date] << pid
     end
-    (start..today).map { |d| { date: d, games: games[d], players: players.fetch(d, Set.new).size } }
+    PuzzleRun.where(completed_at: from..).pluck(:completed_at).each do |t|
+      puzzle[t.in_time_zone(ZONE).to_date] += 1
+    end
+    (start..today).map do |d|
+      prac, deal, pz = practice[d], daily[d], puzzle[d]
+      { date: d, games: prac + deal + pz, practice: prac, daily: deal, puzzle: pz, players: players.fetch(d, Set.new).size }
+    end
   end
 
   def add_claims(events, mode, finds)

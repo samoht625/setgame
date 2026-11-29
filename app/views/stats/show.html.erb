@@ -16,7 +16,7 @@
     <div><dt>Finds per set, min–max</dt><dd><%= finds_range(s[:spread]) %></dd></div>
   </dl>
 
-  <% if s[:total_incl_unfinished].zero? && s[:runs].zero? %>
+  <% if s[:total_incl_unfinished].zero? && s[:runs].zero? && s[:activity_by_day].none? { |d| d[:puzzle].positive? } %>
     <div class="card empty">
       <b>No sets found yet</b>
       <p>Charts and rankings show up here once the first games are played.</p>
@@ -32,8 +32,8 @@
       <h2 id="h-activity">Per day</h2>
       <div class="seg" role="radiogroup" aria-label="Show per day"><label for="act-games">Games</label><label for="act-players">Players</label></div>
     </div>
-    <% { games: ["game", "Games finished each day in Practice and the Daily Deal"], players: ["player", "Players who found at least one set each day"] }.each do |key, (noun, about)| %>
-      <% counts = days.map { |d| d[key] }; dmax = [counts.max, 1].max; peak = days.max_by { |d| d[key] } %>
+    <% { games: ["game", "Games finished each day in Practice, the Daily Deal and Puzzle"], players: ["player", "Players who found at least one set each day"] }.each do |key, (noun, about)| %>
+      <% counts = days.map { |d| d[key] }; dmax = [counts.max, 1].max; peak = days.max_by { |d| d[key] }; stacked = key == :games %>
       <div class="act-series" data-series="<%= key %>">
         <p><%= about %>, over the last <%= days.length %> days.</p>
         <div class="card daychart">
@@ -41,12 +41,19 @@
             <div><dt>Busiest day</dt><dd><% if peak[key].positive? %><%= num(peak[key]) %> <small>on <%= peak[:date].strftime("%b %-d") %></small><% else %><span class="nil">–</span><% end %></dd></div>
             <div><dt>Daily average</dt><dd><% avg = counts.sum / days.length.to_f %><%= avg.positive? && avg < 0.5 ? "<1" : num(avg.round) %></dd></div>
           </dl>
-          <div class="days" role="img" aria-label="<%= noun.capitalize %>s per day, <%= days.first[:date].strftime("%b %-d") %> to today; busiest <%= peak[key] %> on <%= peak[:date].strftime("%b %-d") %>">
+          <div class="days" role="img" aria-label="<%= noun.capitalize %>s per day<%= ", stacked by Practice, Daily Deal and Puzzle" if stacked %>, <%= days.first[:date].strftime("%b %-d") %> to today; busiest <%= peak[key] %> on <%= peak[:date].strftime("%b %-d") %>">
             <% days.each_with_index do |d, i| n = d[key] %>
-              <span class="<%= "l" if i < days.length * 0.12 %><%= "r" if i >= days.length * 0.88 %><%= " now" if i == days.length - 1 %>"><i data-tip="<%= i == days.length - 1 ? "Today" : d[:date].strftime("%a, %b %-d") %> · <%= n %> <%= n == 1 ? noun : "#{noun}s" %>" style="height:<%= n.zero? ? 0 : [(n * 100.0 / dmax).round(1), 2].max %>%"></i></span>
+              <span class="<%= "l" if i < days.length * 0.12 %><%= "r" if i >= days.length * 0.88 %><%= " now" if i == days.length - 1 %>"><i class="<%= "stack" if stacked %>" data-tip="<%= stacked ? games_played_tip(d, today: i == days.length - 1) : "#{i == days.length - 1 ? "Today" : d[:date].strftime("%a, %b %-d")} · #{n} #{n == 1 ? noun : "#{noun}s"}" %>" style="height:<%= n.zero? ? 0 : [(n * 100.0 / dmax).round(1), 2].max %>%"><% if stacked %><% [[:practice, "practice"], [:daily, "daily"], [:puzzle, "puzzle"]].each do |mode, css| %><% c = d[mode]; next if c.zero? %><b class="<%= css %>" style="flex-grow:<%= c %>"></b><% end %><% end %></i></span>
             <% end %>
           </div>
           <div class="axis" aria-hidden="true"><span style="left:0"><%= days.first[:date].strftime("%b %-d") %></span><span style="left:100%">Today</span></div>
+          <% if stacked %>
+            <ul class="legend">
+              <li><i class="practice"></i>Practice</li>
+              <li><i class="daily"></i>Daily Deal</li>
+              <li><i class="puzzle"></i>Puzzle</li>
+            </ul>
+          <% end %>
         </div>
       </div>
     <% end %>

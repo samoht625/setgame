@@ -49,7 +49,8 @@ class StatsControllerTest < ActionDispatch::IntegrationTest
     by_day = SetStats.new.compute[:activity_by_day]
     assert_equal SetStats::CHART_DAYS, by_day.length, "empty days are kept"
     assert_equal Time.current.in_time_zone(SetStats::ZONE).to_date, by_day.last[:date]
-    assert_equal 2, by_day.last[:games]
+    assert_equal 5, by_day.last[:games]
+    assert_equal({ practice: 1, daily: 1, puzzle: 3 }, by_day.last.slice(:practice, :daily, :puzzle))
     assert_equal 3, by_day.sum { |d| d[:players] }, "a finisher counts once; an unfinished game with a find counts too"
 
     get "/stats"
@@ -70,14 +71,14 @@ class StatsControllerTest < ActionDispatch::IntegrationTest
     assert_equal %w[0s 5s 10s 15s 20s], css_select(".kind-scale i").map(&:text), "keeps 0–20s when p75 fits under 20s"
     assert_select ".kind-iqr.clipped", 0
     assert_includes response.body, %(for="act-players">Players</label>)
-    assert_includes response.body, %(data-tip="Today · 2 games")
+    assert_includes response.body, %(data-tip="Today · 5 games · 1 practice, 1 daily deal, 3 puzzle")
     refute_includes response.body, "vs all"
     assert_includes response.body, "Least found"
     refute_includes response.body, "possible sets found at least once"
     refute_includes response.body, "player-secret-xyz"
   end
 
-  test "Puzzle runs never count toward stats" do
+  test "a finished Puzzle counts as a game played and its finds stay out of the set stats" do
     Rails.cache.clear
     before = comparable_stats
     cards = ClassicPuzzle.generate(7)
@@ -85,7 +86,16 @@ class StatsControllerTest < ActionDispatch::IntegrationTest
     PuzzleRun.create!(id: SecureRandom.uuid, player_id: "puzzler", display_name: "Puzzler", puzzle_on: Date.current, cards: cards,
       claims: claims, started_at: 1.minute.ago, completed_at: Time.current, elapsed_ms: 6000)
     Rails.cache.clear
-    assert_equal before, comparable_stats
+    after = comparable_stats
+    assert_equal before.except(:activity_by_day), after.except(:activity_by_day)
+    assert_equal before[:activity_by_day][0..-2], after[:activity_by_day][0..-2]
+    was, day = before[:activity_by_day].last, after[:activity_by_day].last
+    assert_equal was[:date], day[:date]
+    assert_equal was[:puzzle] + 1, day[:puzzle]
+    assert_equal was[:games] + 1, day[:games]
+    assert_equal was[:practice], day[:practice]
+    assert_equal was[:daily], day[:daily]
+    assert_equal was[:players], day[:players]
   end
 
   test "the players table separates thousands, quiets zeros and says when there is no best time" do
@@ -169,8 +179,8 @@ class StatsControllerTest < ActionDispatch::IntegrationTest
 
       get "/stats"
       assert_response :success
-      assert_includes response.body, %(data-tip="Today · 2 games")
-      assert_includes response.body, %(data-tip="Sat, Nov 14 · 1 game")
+      assert_includes response.body, %(data-tip="Today · 2 games · 2 practice")
+      assert_includes response.body, %(data-tip="Sat, Nov 14 · 1 game · 1 practice")
       assert_includes response.body, %(data-tip="Today · 3 players")
       refute_includes response.body, "Nov 16"
       assert_equal ["2 on Nov 15", "3 on Nov 15"], css_select(".chart-stats > div:first-child dd").map { |peak| peak.text.squish }, "the busiest day of each chart"
@@ -182,7 +192,7 @@ class StatsControllerTest < ActionDispatch::IntegrationTest
 
       get "/stats"
       assert_includes response.body, %(data-tip="Today · 0 games")
-      assert_includes response.body, %(data-tip="Sun, Nov 15 · 2 games")
+      assert_includes response.body, %(data-tip="Sun, Nov 15 · 2 games · 2 practice")
     end
 
     finish(pacific(2026, 11, 16, 0, 30), "ada")
@@ -232,7 +242,7 @@ class StatsControllerTest < ActionDispatch::IntegrationTest
       expected = comparable_stats
       assert_equal [1, 2], expected[:activity_by_day].last(2).map { |day| day[:games] }
       page = dated_parts_of_the_page
-      assert_equal ["Fri, Nov 13 · 0 games", "Sat, Nov 14 · 1 game", "Today · 2 games"], page.first.first(SetStats::CHART_DAYS).last(3)
+      assert_equal ["Fri, Nov 13 · 0 games", "Sat, Nov 14 · 1 game · 1 practice", "Today · 2 games · 2 practice"], page.first.first(SetStats::CHART_DAYS).last(3)
       %w[UTC America/Chicago America/New_York Asia/Tokyo Pacific/Kiritimati].each do |zone|
         Time.use_zone(zone) do
           assert_equal expected, comparable_stats, "with the app in #{zone}"
@@ -264,7 +274,7 @@ class StatsControllerTest < ActionDispatch::IntegrationTest
         assert_equal [[Date.new(2026, 11, 15), 2], [Date.new(2026, 11, 16), 0]], days.last(2).map { |day| day.values_at(:date, :games) }, "worked out again for the new day"
         get "/stats"
         assert_includes response.body, %(data-tip="Today · 0 games")
-        assert_includes response.body, %(data-tip="Sun, Nov 15 · 2 games")
+        assert_includes response.body, %(data-tip="Sun, Nov 15 · 2 games · 2 practice")
       end
       finish(pacific(2026, 11, 16, 0, 1), "cy")
       travel_to pacific(2026, 11, 16, 0, 2) do
@@ -273,6 +283,36 @@ class StatsControllerTest < ActionDispatch::IntegrationTest
       travel_to pacific(2026, 11, 16, 0, 7) do
         assert_equal 1, SetStats.cached[:activity_by_day].last[:games]
       end
+    end
+  end
+
+  test "the games chart stacks practice, the daily deal and the puzzle in the set colors" do
+    reset_games
+    at = pacific(2026, 11, 15, 15, 0)
+    finish(at, "ada")
+    finish(at + 1.minute, "bo")
+    finish_daily(at, "cy")
+    finish_puzzle(at, "dee")
+    finish_puzzle(at + 1.minute, "eve")
+
+    travel_to at + 2.minutes do
+      day = SetStats.new.compute[:activity_by_day].last
+      assert_equal Date.new(2026, 11, 15), day[:date]
+      assert_equal({ games: 5, practice: 2, daily: 1, puzzle: 2, players: 3 }, day.slice(:games, :practice, :daily, :puzzle, :players))
+
+      get "/stats"
+      assert_response :success
+      assert_includes response.body, %(data-tip="Today · 5 games · 2 practice, 1 daily deal, 2 puzzle")
+      assert_select "[data-series=games] .days .now i.stack" do |bars|
+        segs = bars.first.css("b").map { |b| [b["class"], b["style"]] }
+        assert_equal [["practice", "flex-grow:2"], ["daily", "flex-grow:1"], ["puzzle", "flex-grow:2"]], segs
+      end
+      assert_equal ["Practice", "Daily Deal", "Puzzle"], css_select("[data-series=games] .legend li").map { |li| li.text.squish }
+      assert_includes response.body, "--set-red:#ea1c2d"
+      assert_includes response.body, "--set-purple:#613394"
+      assert_includes response.body, "--set-green:#009b4d"
+      assert_select "[data-series=players] .legend", 0
+      assert_select "[data-series=players] .days .now i.stack", 0
     end
   end
 
@@ -402,6 +442,17 @@ class StatsControllerTest < ActionDispatch::IntegrationTest
   def finish(at, player)
     game = SoloGame.create!(id: SecureRandom.uuid, player_id: player, seed: "1", started_at: at - 2.minutes, status: "completed", completed_at: at)
     SoloScore.create!(solo_game: game, player_id: player, elapsed_ms: 120_000, completed_at: at, events: [])
+  end
+
+  def finish_daily(at, player)
+    day = at.in_time_zone(SetStats::ZONE).to_date
+    game = SoloGame.create!(id: SecureRandom.uuid, player_id: player, seed: "1", started_at: at - 2.minutes, status: "completed", completed_at: at, daily_on: day)
+    SoloScore.create!(solo_game: game, player_id: player, elapsed_ms: 90_000, completed_at: at, daily_on: day, events: [])
+  end
+
+  def finish_puzzle(at, player)
+    day = at.in_time_zone(SetStats::ZONE).to_date
+    PuzzleRun.create!(id: SecureRandom.uuid, player_id: player, puzzle_on: day, cards: [], started_at: at - 2.minutes, completed_at: at, elapsed_ms: 40_000)
   end
 
   # A game started at `at` that found a set and was never finished.
