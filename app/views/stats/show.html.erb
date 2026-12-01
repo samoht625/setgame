@@ -38,21 +38,24 @@
         <p><%= about %>, over the last <%= days.length %> days.</p>
         <div class="card daychart">
           <dl class="chart-stats">
-            <div><dt>Busiest day</dt><dd><% if peak[key].positive? %><%= num(peak[key]) %> <small>on <%= peak[:date].strftime("%b %-d") %></small><% else %><span class="nil">–</span><% end %></dd></div>
-            <div><dt>Daily average</dt><dd><% avg = counts.sum / days.length.to_f %><%= avg.positive? && avg < 0.5 ? "<1" : num(avg.round) %></dd></div>
+            <div><dt>Busiest day</dt><dd data-stat="peak"><% if peak[key].positive? %><%= num(peak[key]) %> <small>on <%= peak[:date].strftime("%b %-d") %></small><% else %><span class="nil">–</span><% end %></dd></div>
+            <div><dt>Daily average</dt><dd data-stat="avg"><% avg = counts.sum / days.length.to_f %><%= avg.positive? && avg < 0.5 ? "<1" : num(avg.round) %></dd></div>
           </dl>
           <div class="days" role="group" data-noun="<%= noun %>" aria-label="<%= noun.capitalize %>s per day<%= ", stacked by Practice, Daily Deal and Puzzle" if stacked %>, <%= days.first[:date].strftime("%b %-d") %> to today; busiest <%= peak[key] %> on <%= peak[:date].strftime("%b %-d") %>">
             <% days.each_with_index do |d, i| n = d[key]; today = i == days.length - 1; tip = stacked ? games_played_tip(d, today: today) : "#{today ? "Today" : d[:date].strftime("%a, %b %-d")} · #{n} #{n == 1 ? noun : "#{noun}s"}" %>
-              <span class="<%= "now" if today %>" role="button" tabindex="<%= today ? 0 : -1 %>" aria-label="<%= tip %>" data-day="<%= today ? "Today, #{d[:date].strftime("%b %-d")}" : d[:date].strftime("%a, %b %-d") %>" data-count="<%= n %>"<% if stacked %> data-practice="<%= d[:practice] %>" data-daily="<%= d[:daily] %>" data-puzzle="<%= d[:puzzle] %>"<% end %>><i class="<%= "stack" if stacked %>" data-tip="<%= tip %>" style="height:<%= n.zero? ? 0 : [(n * 100.0 / dmax).round(1), 2].max %>%"><% if stacked %><% [[:practice, "practice"], [:daily, "daily"], [:puzzle, "puzzle"]].each do |mode, css| %><% c = d[mode]; next if c.zero? %><b class="<%= css %>" style="flex-grow:<%= c %>"></b><% end %><% end %></i></span>
+              <span class="<%= "now" if today %>" role="button" tabindex="<%= today ? 0 : -1 %>" aria-label="<%= tip %>" data-day="<%= today ? "Today, #{d[:date].strftime("%b %-d")}" : d[:date].strftime("%a, %b %-d") %>" data-date="<%= d[:date].strftime("%b %-d") %>" data-count="<%= n %>"<% if stacked %> data-practice="<%= d[:practice] %>" data-daily="<%= d[:daily] %>" data-puzzle="<%= d[:puzzle] %>"<% end %>><i class="<%= "stack" if stacked %>" data-tip="<%= tip %>" style="height:<%= n.zero? ? 0 : [(n * 100.0 / dmax).round(1), 2].max %>%"><% if stacked %><% [[:practice, "practice"], [:daily, "daily"], [:puzzle, "puzzle"]].each do |mode, css| %><% c = d[mode]; next if c.zero? %><b class="<%= css %>" data-mode="<%= css %>" style="flex-grow:<%= c %>"></b><% end %><% end %></i></span>
             <% end %>
           </div>
           <div class="axis" aria-hidden="true"><span style="left:0"><%= days.first[:date].strftime("%b %-d") %></span><span style="left:100%">Today</span></div>
           <% if stacked %>
-            <ul class="legend">
-              <li><i class="practice"></i>Practice</li>
-              <li><i class="daily"></i>Daily Deal</li>
-              <li><i class="puzzle"></i>Puzzle</li>
-            </ul>
+            <div class="legend-bar" role="group" aria-label="Filter games by mode">
+              <button type="button" class="legend-btn legend-all" data-mode="all" aria-pressed="true">All</button>
+              <ul class="legend">
+                <li><button type="button" class="legend-btn" data-mode="practice" aria-pressed="false"><i class="practice" aria-hidden="true"></i>Practice</button></li>
+                <li><button type="button" class="legend-btn" data-mode="daily" aria-pressed="false"><i class="daily" aria-hidden="true"></i>Daily Deal</button></li>
+                <li><button type="button" class="legend-btn" data-mode="puzzle" aria-pressed="false"><i class="puzzle" aria-hidden="true"></i>Puzzle</button></li>
+              </ul>
+            </div>
           <% end %>
           <div class="day-tip" id="day-tip-<%= key %>" role="tooltip" hidden></div>
         </div>

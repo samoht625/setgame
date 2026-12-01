@@ -21,6 +21,55 @@ function pluralize(n: number, noun: string): string {
   return `${formatCount(n)} ${n === 1 ? noun : `${noun}s`}`
 }
 
+function modeLabel(mode: ModeKey): string {
+  switch (mode) {
+    case 'practice':
+      return 'Practice'
+    case 'daily':
+      return 'Daily Deal'
+    case 'puzzle':
+      return 'Puzzle'
+    default: {
+      const exhaustive: never = mode
+      return exhaustive
+    }
+  }
+}
+
+function parseModeKey(value: string | undefined): ModeKey | null {
+  if (value === 'practice' || value === 'daily' || value === 'puzzle') return value
+  return null
+}
+
+function barCount(bar: HTMLElement, filter: ModeKey | null): number {
+  if (filter) return Number(bar.dataset[filter] ?? 0)
+  return Number(bar.dataset.count ?? 0)
+}
+
+function barShortDate(bar: HTMLElement): string {
+  if (bar.dataset.date) return bar.dataset.date
+  const day = bar.dataset.day ?? ''
+  const comma = day.indexOf(', ')
+  return comma >= 0 ? day.slice(comma + 2) : day
+}
+
+function barHeightPercent(count: number, max: number): string {
+  if (count <= 0 || max <= 0) return '0%'
+  const pct = Math.max(Math.round((count * 1000) / max) / 10, 2)
+  return `${pct}%`
+}
+
+function modeFromSegment(days: HTMLElement, target: EventTarget | null): ModeKey | null {
+  const seg = target instanceof Element ? target.closest<HTMLElement>('i.stack > b') : null
+  if (!seg || !days.contains(seg)) return null
+  const fromData = parseModeKey(seg.dataset.mode)
+  if (fromData) return fromData
+  for (const mode of MODE_ROWS) {
+    if (seg.classList.contains(mode.key)) return mode.key
+  }
+  return null
+}
+
 function readModeRows(bar: HTMLElement): ModeRow[] | null {
   if (bar.dataset.practice === undefined) return null
   const rows: ModeRow[] = []
@@ -31,10 +80,8 @@ function readModeRows(bar: HTMLElement): ModeRow[] | null {
   return rows
 }
 
-function renderTooltip(tip: HTMLElement, bar: HTMLElement, noun: string): void {
+function renderTooltip(tip: HTMLElement, bar: HTMLElement, noun: string, filter: ModeKey | null): void {
   const dayLabel = bar.dataset.day ?? ''
-  const total = Number(bar.dataset.count ?? 0)
-  const modeRows = readModeRows(bar)
 
   const head = document.createElement('div')
   head.className = 'day-tip-head'
@@ -45,6 +92,20 @@ function renderTooltip(tip: HTMLElement, bar: HTMLElement, noun: string): void {
 
   const totalEl = document.createElement('strong')
   totalEl.className = 'day-tip-total'
+
+  if (filter) {
+    const count = barCount(bar, filter)
+    const dot = document.createElement('i')
+    dot.className = `day-tip-dot ${filter}`
+    dot.setAttribute('aria-hidden', 'true')
+    totalEl.append(dot, `${formatCount(count)} ${modeLabel(filter)} ${count === 1 ? noun : `${noun}s`}`)
+    head.append(dateEl, totalEl)
+    tip.replaceChildren(head)
+    return
+  }
+
+  const total = Number(bar.dataset.count ?? 0)
+  const modeRows = readModeRows(bar)
   if (modeRows === null && total > 0) {
     const dot = document.createElement('i')
     dot.className = 'day-tip-dot players'
@@ -149,9 +210,10 @@ function barFromPointer(days: HTMLElement, bars: HTMLElement[], target: EventTar
 }
 
 /**
- * Interactive popover for the "Per day" bar charts on /stats:
+ * Interactive popover and mode filtering for the "Per day" bar charts on /stats:
  * hover and keyboard navigation on desktop, tap-to-inspect and tap-outside-to-dismiss on touch,
- * clamped to the card and viewport so edge days never clip off-screen.
+ * clamped to the card and viewport so edge days never clip off-screen, plus per-mode filtering
+ * on the stacked Games chart via legend buttons or desktop bar-segment clicks.
  */
 export function initStatsDayCharts(): void {
   const charts = Array.from(document.querySelectorAll<HTMLElement>('.daychart'))
@@ -176,6 +238,16 @@ export function initStatsDayCharts(): void {
     if (bars.length === 0) continue
 
     const noun = days.dataset.noun ?? 'game'
+    const isFilterable = bars[0]!.dataset.practice !== undefined
+    const legendButtons = isFilterable
+      ? Array.from(chart.querySelectorAll<HTMLButtonElement>('.legend-btn[data-mode]'))
+      : []
+    const peakEl = chart.querySelector<HTMLElement>('.chart-stats [data-stat="peak"]')
+    const avgEl = chart.querySelector<HTMLElement>('.chart-stats [data-stat="avg"]')
+    const initialDaysLabel = days.getAttribute('aria-label') ?? ''
+    const initialBarLabels = bars.map(bar => bar.getAttribute('aria-label') ?? '')
+
+    let activeFilter: ModeKey | null = null
     let activeBar: HTMLElement | null = null
     let pinnedBar: HTMLElement | null = null
     let focusedBar: HTMLElement | null = null
@@ -199,7 +271,7 @@ export function initStatsDayCharts(): void {
       days.dataset.active = ''
       if (tip.id) bar.setAttribute('aria-describedby', tip.id)
       if (changed || tip.hidden) {
-        renderTooltip(tip, bar, noun)
+        renderTooltip(tip, bar, noun, activeFilter)
         tip.hidden = false
         positionTooltip(chart, days, tip, bar)
       }
@@ -219,6 +291,100 @@ export function initStatsDayCharts(): void {
       pinnedBar = null
       focusedBar = null
       hide()
+    }
+
+    const applyFilter = (nextFilter: ModeKey | null) => {
+      if (!isFilterable || activeFilter === nextFilter) return
+      activeFilter = nextFilter
+
+      if (activeFilter) {
+        chart.dataset.filter = activeFilter
+      } else {
+        delete chart.dataset.filter
+      }
+
+      let maxCount = 0
+      let peakBar: HTMLElement | null = null
+      let totalSum = 0
+      const counts = bars.map(bar => {
+        const count = barCount(bar, activeFilter)
+        totalSum += count
+        if (count > maxCount) {
+          maxCount = count
+          peakBar = bar
+        }
+        return count
+      })
+
+      for (let i = 0; i < bars.length; i++) {
+        const bar = bars[i]!
+        const count = counts[i]!
+        const fill = bar.firstElementChild as HTMLElement | null
+        if (fill) fill.style.height = barHeightPercent(count, maxCount)
+        if (activeFilter) {
+          bar.setAttribute(
+            'aria-label',
+            `${bar.dataset.day ?? ''} · ${formatCount(count)} ${modeLabel(activeFilter)} ${count === 1 ? noun : `${noun}s`}`
+          )
+        } else {
+          bar.setAttribute('aria-label', initialBarLabels[i]!)
+        }
+      }
+
+      if (peakEl) {
+        if (maxCount > 0 && peakBar) {
+          const small = document.createElement('small')
+          small.textContent = `on ${barShortDate(peakBar)}`
+          peakEl.replaceChildren(`${formatCount(maxCount)} `, small)
+        } else {
+          const nil = document.createElement('span')
+          nil.className = 'nil'
+          nil.textContent = '–'
+          peakEl.replaceChildren(nil)
+        }
+      }
+
+      if (avgEl) {
+        const avg = bars.length > 0 ? totalSum / bars.length : 0
+        avgEl.textContent = avg > 0 && avg < 0.5 ? '<1' : formatCount(Math.round(avg))
+      }
+
+      if (activeFilter) {
+        const firstDate = barShortDate(bars[0]!)
+        const peakText = maxCount > 0 && peakBar
+          ? `busiest ${formatCount(maxCount)} on ${barShortDate(peakBar)}`
+          : 'none'
+        days.setAttribute('aria-label', `${modeLabel(activeFilter)} ${noun}s per day, ${firstDate} to today; ${peakText}`)
+      } else {
+        days.setAttribute('aria-label', initialDaysLabel)
+      }
+
+      for (const btn of legendButtons) {
+        const btnMode = btn.dataset.mode
+        const pressed = activeFilter === null ? btnMode === 'all' : btnMode === activeFilter
+        btn.setAttribute('aria-pressed', pressed ? 'true' : 'false')
+      }
+
+      if (activeBar && !tip.hidden) {
+        renderTooltip(tip, activeBar, noun, activeFilter)
+        positionTooltip(chart, days, tip, activeBar)
+      }
+    }
+
+    const toggleFilter = (mode: ModeKey) => {
+      applyFilter(activeFilter === mode ? null : mode)
+    }
+
+    for (const btn of legendButtons) {
+      btn.addEventListener('click', () => {
+        const raw = btn.dataset.mode
+        if (raw === 'all') {
+          applyFilter(null)
+          return
+        }
+        const mode = parseModeKey(raw)
+        if (mode) toggleFilter(mode)
+      })
     }
 
     const focusBar = (bar: HTMLElement | undefined) => {
@@ -253,7 +419,8 @@ export function initStatsDayCharts(): void {
     days.addEventListener('click', event => {
       const bar = barFromPointer(days, bars, event.target, event.clientX)
       if (!bar) return
-      const isTouch = lastPointerType === 'touch' || window.matchMedia?.('(hover: none)').matches === true
+      const isTouch = lastPointerType === 'touch'
+        || (lastPointerType === '' && window.matchMedia?.('(hover: none)').matches === true)
       if (isTouch) {
         if (pinnedBar === bar) {
           pinnedBar = null
@@ -263,10 +430,17 @@ export function initStatsDayCharts(): void {
           setRoving(bar)
           show(bar)
         }
-      } else {
+        return
+      }
+      const segMode = isFilterable ? modeFromSegment(days, event.target) : null
+      if (segMode) {
+        toggleFilter(segMode)
         setRoving(bar)
         show(bar)
+        return
       }
+      setRoving(bar)
+      show(bar)
     })
 
     days.addEventListener('focusin', event => {
