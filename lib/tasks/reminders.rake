@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 namespace :reminders do
-  desc "Send due midnight Pacific results and missed-day nudge emails (run every 5 minutes by setgame-reminders.timer)"
+  desc "Send due 12:15 AM Pacific results and missed-day nudge emails (run every 5 minutes by setgame-reminders.timer)"
   task send: :environment do
     logger = ActiveSupport::Logger.new($stdout)
     counts = Reminder.run!(logger: logger)

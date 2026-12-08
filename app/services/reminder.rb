@@ -1,9 +1,9 @@
 # frozen_string_literal: true
 
-# Midnight Pacific results & missed-day nudge emails.
+# Daily 12:15 AM Pacific results & missed-day nudge emails.
 #
-# Schedule: right at midnight Pacific (America/Los_Angeles), once yesterday's
-# leaderboard has closed:
+# Schedule: 12:15 AM Pacific (America/Los_Angeles), using standings as of
+# 12:15 AM PT so late finishers up to 12:15 AM PT are included:
 #   - Played yesterday (Puzzle and/or Daily Deal): send a results email with
 #     final rank & percentile across ALL players (including anonymous), time vs
 #     median & best, streak, and a "Play today's puzzle" button.
@@ -25,12 +25,13 @@ module Reminder
   # Kept for legacy Account validation compatibility.
   TIMES = (0...48).map { |i| i * 30 }.freeze
   DEFAULT_MINUTES = 480
+  SEND_OFFSET = 15.minutes
   CATCH_UP = 3.hours
   # Resend allows a few requests a second; stay well under it.
   SEND_INTERVAL = 0.6
   # Days missed after last_played_on for each nudge:
-  # - day after a missed day: played D, missed D+1 -> nudge_1 at midnight starting D+2 (missed_days == 1)
-  # - one week later: nudge_2 at midnight starting D+9 (7 days after nudge_1, missed_days == 8)
+  # - day after a missed day: played D, missed D+1 -> nudge_1 at 12:15 AM PT on D+2 (missed_days == 1)
+  # - one week later: nudge_2 at 12:15 AM PT on D+9 (7 days after nudge_1, missed_days == 8)
   FIRST_NUDGE_MISSED_DAYS = 1
   SECOND_NUDGE_MISSED_DAYS = 8
 
@@ -52,16 +53,16 @@ module Reminder
 
     pt = now.in_time_zone(DailyPuzzle::TIME_ZONE)
     deal_on = pt.to_date
-    midnight = pt.beginning_of_day
-    return nil unless pt >= midnight && pt < midnight + CATCH_UP
-    # Turned on after today's midnight PT: first eligible send is tomorrow's midnight.
-    return nil if account.reminder_on_since && account.reminder_on_since > midnight
+    send_at = pt.beginning_of_day + SEND_OFFSET
+    return nil unless pt >= send_at && pt < send_at + CATCH_UP
+    # Turned on after today's 12:15 AM PT send: first eligible send is tomorrow at 12:15 AM PT.
+    return nil if account.reminder_on_since && account.reminder_on_since > send_at
 
     existing = account.reminder_deliveries.where(deal_on: deal_on).or(account.reminder_deliveries.where(local_on: deal_on))
     return nil if existing.where.not(status: "failed").exists? || existing.where("attempts >= ?", ReminderDelivery::MAX_ATTEMPTS).exists?
 
     result_on = deal_on - 1.day
-    results = DailyStanding.results_for(account.player_id, result_on, summaries: summaries)
+    results = DailyStanding.results_for(account.player_id, result_on, summaries: summaries, as_of: send_at)
     if results.any?
       return Plan.new(
         account: account,
@@ -118,7 +119,7 @@ module Reminder
     daily_count > puzzle_count ? "daily" : "puzzle"
   end
 
-  # Sends every due midnight results / nudge email. Safe to run repeatedly or
+  # Sends every due 12:15 AM PT results / nudge email. Safe to run repeatedly or
   # from overlapping processes: each day is claimed atomically before sending.
   def self.run!(now: Time.current, logger: Rails.logger, pause: SEND_INTERVAL)
     counts = Hash.new(0)
@@ -216,11 +217,13 @@ module Reminder
     retried == 1 ? ReminderDelivery.find_by!(account: plan.account, deal_on: plan.deal_on) : nil
   end
 
-  # Next midnight Pacific after max(account.reminder_on_since, now).
+  # Next 12:15 AM Pacific after max(account.reminder_on_since, now).
   def self.next_at(account, now: Time.current)
     since = [account.reminder_on_since, now].compact.max.in_time_zone(DailyPuzzle::TIME_ZONE)
-    midnight = since.beginning_of_day
-    midnight >= since ? midnight : (midnight + 1.day)
+    target = since.beginning_of_day + SEND_OFFSET
+    return target if target >= since
+
+    (since.to_date + 1.day).in_time_zone(DailyPuzzle::TIME_ZONE).beginning_of_day + SEND_OFFSET
   end
 
   # Signed links. Play offers to sign the browser in for a couple of days; unsubscribe never expires.

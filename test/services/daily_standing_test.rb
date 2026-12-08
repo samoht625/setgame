@@ -89,4 +89,27 @@ class DailyStandingTest < ActiveSupport::TestCase
       assert_nil DailyStatus.for(player_id).dig(:me, :yesterday)
     end
   end
+
+  test "as_of 12:15 AM PT includes late finishers up to 12:15 AM PT and excludes finishers after 12:15 AM PT" do
+    cutoff = ActiveSupport::TimeZone[DailyPuzzle::TIME_ZONE].local(2026, 11, 11, 0, 15)
+    early_player = SecureRandom.uuid
+    late_before_cutoff = SecureRandom.uuid
+    late_after_cutoff = SecureRandom.uuid
+
+    PuzzleRun.create!(id: SecureRandom.uuid, player_id: early_player, puzzle_on: DAY, cards: ClassicPuzzle.new(DAY).cards,
+                      started_at: cutoff - 6.hours, completed_at: cutoff - 6.hours + 40.seconds, elapsed_ms: 40_000)
+    PuzzleRun.create!(id: SecureRandom.uuid, player_id: late_before_cutoff, puzzle_on: DAY, cards: ClassicPuzzle.new(DAY).cards,
+                      started_at: cutoff - 20.minutes, completed_at: cutoff - 5.minutes, elapsed_ms: 25_000)
+    PuzzleRun.create!(id: SecureRandom.uuid, player_id: late_after_cutoff, puzzle_on: DAY, cards: ClassicPuzzle.new(DAY).cards,
+                      started_at: cutoff - 20.minutes, completed_at: cutoff + 10.minutes, elapsed_ms: 15_000)
+
+    early = DailyStanding.for_player("puzzle", DAY, early_player, as_of: cutoff)
+    assert_equal [2, 2, 25_000], [early.rank, early.total, early.best_ms],
+                 "includes the 12:10 AM PT finisher, excludes the 12:25 AM PT finisher"
+
+    late_in = DailyStanding.for_player("puzzle", DAY, late_before_cutoff, as_of: cutoff)
+    assert_equal [1, 2], [late_in.rank, late_in.total]
+
+    assert_nil DailyStanding.for_player("puzzle", DAY, late_after_cutoff, as_of: cutoff)
+  end
 end

@@ -117,7 +117,7 @@ const SignInDialog: React.FC = () => {
               <h2 id={titleId} className="text-base font-semibold">{options.reminder ? 'Results email' : 'Sign in'}</h2>
               {options.reminder ? (
                 <p className="mt-1 text-balance text-sm text-neutral-500 dark:text-neutral-400">
-                  Get your final rank, median &amp; best, and streak at midnight Pacific on days you play.
+                  Get your final rank, median &amp; best, and streak at 12:15 AM Pacific on days you play.
                 </p>
               ) : (
                 <p className="mt-1 text-sm text-neutral-500 dark:text-neutral-400">Keep your streak on any device.</p>
@@ -147,7 +147,7 @@ const SignInDialog: React.FC = () => {
               />
               {error && <p id={errorId} role="alert" className="mt-1.5 px-4 text-xs text-rose-700 dark:text-rose-300">{ERRORS[error]}</p>}
               {!options.reminder && (
-                <p className="mt-2 px-4 text-xs text-neutral-500 dark:text-neutral-400">Includes midnight Pacific results emails on days you play. Turn off anytime.</p>
+                <p className="mt-2 px-4 text-xs text-neutral-500 dark:text-neutral-400">Includes 12:15 AM Pacific results emails on days you play. Turn off anytime.</p>
               )}
               <button type="submit" disabled={sending} className={`${primaryButton} mt-3 w-full`}>
                 {sending ? 'Sending…' : 'Email me a link'}

@@ -139,7 +139,7 @@ const DailyCard: React.FC<DailyCardProps> = ({
                 ) : staleRank ? (
                   <span>{staleRank}</span>
                 ) : (
-                  <span>Your rank: pending, results at midnight</span>
+                  <span>Your rank: pending, results at 12:15 AM PT</span>
                 )}
               </p>
               {showEmailCapture && <ResultsEmailCapture kind={kind} day={status?.date} />}
@@ -184,7 +184,7 @@ const DailyCard: React.FC<DailyCardProps> = ({
               className="mt-2 inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full px-3 text-xs font-medium text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-800 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-neutral-100"
             >
               <BellIcon />
-              Email me results at midnight
+              Email me results at 12:15 AM PT
             </button>
           )}
           {yesterday && (

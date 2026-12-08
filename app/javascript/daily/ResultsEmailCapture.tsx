@@ -89,7 +89,7 @@ const ResultsEmailCapture: React.FC<ResultsEmailCaptureProps> = ({ kind, day }) 
         <form onSubmit={event => { event.preventDefault(); void send() }} noValidate aria-label="See where you landed" {...ignore}>
           <p className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">See where you landed</p>
           <p className="mt-0.5 text-xs text-neutral-500 dark:text-neutral-400">
-            Get your final rank, median &amp; best at midnight PT.
+            Get your final rank, median &amp; best at 12:15 AM PT.
           </p>
           <div className="mt-2.5 flex items-center gap-2">
             <input

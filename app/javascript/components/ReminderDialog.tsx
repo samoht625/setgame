@@ -65,7 +65,7 @@ const ReminderDialog: React.FC = () => {
             <CloseIcon />
           </button>
           <p className={`mt-2 text-balance text-sm leading-relaxed transition-colors ${setting.enabled ? 'text-neutral-700 dark:text-neutral-200' : 'text-neutral-500 dark:text-neutral-400'}`}>
-            We’ll email your final rank, median &amp; best times, and streak at midnight Pacific on days you play.
+            We’ll email your final rank, median &amp; best times, and streak at 12:15 AM Pacific on days you play.
           </p>
           <div className="mt-4 flex items-center gap-3">
             <button

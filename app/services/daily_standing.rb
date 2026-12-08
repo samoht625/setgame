@@ -40,9 +40,11 @@ module DailyStanding
   end
 
   # Aggregate stats across ALL players (including anonymous) for one day & mode.
-  def day_summary(kind, date)
+  # When `as_of` is given, only runs completed at or before `as_of` are counted
+  # (used at 12:15 AM PT so results reflect standings as of 12:15 AM PT even on retries).
+  def day_summary(kind, date, as_of: nil)
     kind = kind.to_s
-    times = elapsed_times(kind, date)
+    times = elapsed_times(kind, date, as_of: as_of)
     puzzle = puzzle_for(kind, date)
     Summary.new(
       kind: kind,
@@ -55,8 +57,8 @@ module DailyStanding
   end
 
   # One player's standing for a day, ranked against ALL finishers.
-  # Returns nil if the player did not finish that mode on that date.
-  def for_player(kind, date, player_id, summary: nil)
+  # Returns nil if the player did not finish that mode on that date (or after `as_of`).
+  def for_player(kind, date, player_id, summary: nil, as_of: nil)
     kind = kind.to_s
     puzzle = puzzle_for(kind, date)
     entry = if kind == "puzzle"
@@ -66,11 +68,12 @@ module DailyStanding
       puzzle.score_for(player_id)
     end
     return nil unless entry
+    return nil if as_of && entry.completed_at > as_of
 
-    summary ||= day_summary(kind, date)
+    summary ||= day_summary(kind, date, as_of: as_of)
     return nil if summary.total.zero?
 
-    rank = puzzle.rank_of(entry)
+    rank = rank_of(kind, date, entry, as_of: as_of)
     streak = puzzle.streak_for(player_id)
     marks = kind == "puzzle" ? entry.marks : (entry.claims ? ShareGrid.daily_marks(entry.claims) : "")
     token = DailyShare.token(
@@ -99,10 +102,10 @@ module DailyStanding
   end
 
   # Both daily games this player finished on `date` (Puzzle first, then Daily Deal).
-  def results_for(player_id, date, summaries: {})
+  def results_for(player_id, date, summaries: {}, as_of: nil)
     %w[puzzle daily].filter_map do |kind|
-      summary = summaries[kind] ||= day_summary(kind, date)
-      for_player(kind, date, player_id, summary: summary)
+      summary = summaries[kind] ||= day_summary(kind, date, as_of: as_of)
+      for_player(kind, date, player_id, summary: summary, as_of: as_of)
     end
   end
 
@@ -125,12 +128,23 @@ module DailyStanding
     }
   end
 
-  def elapsed_times(kind, date)
-    if kind.to_s == "puzzle"
-      PuzzleRun.finished.where(puzzle_on: date).order(:elapsed_ms).pluck(:elapsed_ms)
+  def elapsed_times(kind, date, as_of: nil)
+    finished_scope(kind, date, as_of: as_of).order(:elapsed_ms).pluck(:elapsed_ms)
+  end
+
+  def rank_of(kind, date, entry, as_of: nil)
+    finished_scope(kind, date, as_of: as_of)
+      .where("elapsed_ms < ? OR (elapsed_ms = ? AND completed_at < ?)", entry.elapsed_ms, entry.elapsed_ms, entry.completed_at)
+      .count + 1
+  end
+
+  def finished_scope(kind, date, as_of: nil)
+    scope = if kind.to_s == "puzzle"
+      PuzzleRun.finished.where(puzzle_on: date)
     else
-      SoloScore.where(daily_on: date).order(:elapsed_ms).pluck(:elapsed_ms)
+      SoloScore.where(daily_on: date)
     end
+    as_of ? scope.where("completed_at <= ?", as_of) : scope
   end
 
   def puzzle_for(kind, date)

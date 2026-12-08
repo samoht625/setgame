@@ -1,9 +1,10 @@
 # frozen_string_literal: true
 
-# Aggregate, anonymous metrics for the midnight results email loop:
+# Aggregate, anonymous metrics for the 12:15 AM PT results email loop:
 #   1. Finish-screen email capture rate (prompts shown vs. emails confirmed)
 #   2. Next-day return rate for subscribers vs. everyone else (last WINDOW_DAYS
 #      days whose next Pacific day has fully completed).
+#   3. Delivery counts by email type over the last WINDOW_DAYS days.
 module EmailMetrics
   WINDOW_DAYS = 30
   ZONE = DailyPuzzle::TIME_ZONE
@@ -15,12 +16,14 @@ module EmailMetrics
     capture = capture_metrics
     retention = next_day_return(today: today, window_days: window_days)
     active_subscribers = Account.with_reminder.count
+    deliveries = delivery_metrics(today: today, window_days: window_days)
 
     capture.merge(
       active_subscribers: active_subscribers,
       window_days: window_days,
       subscribers: retention[:subscribers],
       others: retention[:others],
+      deliveries: deliveries,
       has_data: capture[:prompts_shown].positive? ||
         capture[:emails_confirmed].positive? ||
         active_subscribers.positive? ||
@@ -42,10 +45,22 @@ module EmailMetrics
     }
   end
 
+  def delivery_metrics(today:, window_days: WINDOW_DAYS)
+    since = today - (window_days - 1).days
+    sent = ReminderDelivery.where(status: "sent", deal_on: since..today).group(:email_type).count
+    failed = ReminderDelivery.where(status: "failed", deal_on: since..today).count
+    {
+      results: sent.fetch("results", 0),
+      nudge_1: sent.fetch("nudge_1", 0),
+      nudge_2: sent.fetch("nudge_2", 0),
+      failed: failed
+    }
+  end
+
   # For every daily finisher (player_id, day) in the completed window
   # (today - window_days - 1 .. today - 2), checks whether that player played
   # any daily game on day + 1, split by whether they were subscribed to the
-  # midnight results email for day + 1.
+  # 12:15 AM PT results email for day + 1.
   def next_day_return(today:, window_days: WINDOW_DAYS)
     end_day = today - 2.days
     start_day = end_day - (window_days - 1).days
@@ -87,12 +102,12 @@ module EmailMetrics
 
     completed_by_day.each do |day, players|
       next_day = day + 1.day
-      next_midnight = next_day.in_time_zone(ZONE).beginning_of_day
+      next_send_at = next_day.in_time_zone(ZONE).beginning_of_day + Reminder::SEND_OFFSET
       returned_set = active_next_by_day[next_day]
 
       players.each do |pid|
         created_at = subscribed_since[pid]
-        subscriber = emailed_days.include?([pid, next_day]) || (created_at && created_at <= next_midnight)
+        subscriber = emailed_days.include?([pid, next_day]) || (created_at && created_at <= next_send_at)
         returned = returned_set.include?(pid)
         if subscriber
           sub_total += 1

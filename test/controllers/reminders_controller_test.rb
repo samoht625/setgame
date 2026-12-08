@@ -21,7 +21,7 @@ class RemindersControllerTest < ActionDispatch::IntegrationTest
     refute @account.reload.reminder_enabled
   end
 
-  test "the off page has a one-tap Turn back on, which enables midnight results emails" do
+  test "the off page has a one-tap Turn back on, which enables 12:15 AM PT results emails" do
     token = Reminder.unsubscribe_token(@account)
     post "/reminders/unsubscribe", params: { t: token }
     assert_select "h1", "Daily emails are off"
@@ -31,7 +31,7 @@ class RemindersControllerTest < ActionDispatch::IntegrationTest
     post "/reminders/resubscribe", params: { t: token }
     assert_response :success
     assert_select "h1", "Daily emails are on"
-    assert_match(/midnight Pacific/i, response.body)
+    assert_match(/12:15 AM Pacific/i, response.body)
     assert @account.reload.reminder_enabled
 
     post "/reminders/resubscribe", params: { t: "nope" }
@@ -117,7 +117,7 @@ class RemindersControllerTest < ActionDispatch::IntegrationTest
 
     mail = ResendMail.deliveries.last
     assert_equal "Confirm your Set Daily results email", mail[:subject]
-    assert_match(/midnight Pacific/i, mail[:html])
+    assert_match(/12:15 AM Pacific/i, mail[:html])
     assert_match(/>Confirm</, mail[:html])
     assert_nil Account.find_by(email: "new@example.com"), "nothing is sent to an unproven address"
     assert_equal 1, EmailCaptureEvent.where(event_type: "submitted", kind: "puzzle").count
@@ -172,7 +172,7 @@ class RemindersControllerTest < ActionDispatch::IntegrationTest
     mail = ResendMail.deliveries.last
     assert_equal "Sign in to Set Daily", mail[:subject]
     assert_match(/>Sign in</, mail[:html])
-    refute_match(/midnight Pacific/i, mail[:text])
+    refute_match(/12:15 AM Pacific/i, mail[:text])
   end
 
   test "reminder settings need a signed-in browser" do

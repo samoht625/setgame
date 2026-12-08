@@ -162,7 +162,7 @@ test('the daily is one shared deal: played once, clocked from first paint, then 
   await expect(results).toBeVisible()
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.locator('[data-card-id]')).toHaveCount(0)
-  await expect(results.getByText('Your rank: pending, results at midnight')).toBeVisible()
+  await expect(results.getByText('Your rank: pending, results at 12:15 AM PT')).toBeVisible()
   await expect(results.getByText(/miss/i)).toHaveCount(0)
   await expect(results.getByText('1-day streak', { exact: true })).toBeVisible()
   await expect(results.locator('[aria-current="true"]')).toBeVisible()
@@ -196,7 +196,7 @@ test('the daily is one shared deal: played once, clocked from first paint, then 
   // Coming back later shows the same card, not the game.
   await page.unroute('**/api/daily/games')
   await page.reload()
-  await expect(results.getByText('Your rank: pending, results at midnight')).toBeVisible()
+  await expect(results.getByText('Your rank: pending, results at 12:15 AM PT')).toBeVisible()
   await expect(results.getByRole('button', { name: 'Share', exact: true })).toBeVisible()
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.locator('[data-card-id]')).toHaveCount(0)

@@ -65,7 +65,7 @@ const App: React.FC = () => {
     url.searchParams.delete('reminder')
     window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash)
     const email = signedInEmail()
-    if (signedIn && email) showToast(resultsEmail ? 'Results email on · arrives at midnight PT' : `Signed in as ${email}`)
+    if (signedIn && email) showToast(resultsEmail ? 'Results email on · arrives at 12:15 AM PT' : `Signed in as ${email}`)
     else if (wantsSignIn && !email) openSignInDialog({ source: 'expired', reminder: resultsEmail })
   }, [])
 

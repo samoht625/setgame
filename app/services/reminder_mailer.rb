@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Builds and delivers the midnight Pacific results email and missed-day nudges.
+# Builds and delivers the 12:15 AM Pacific results email and missed-day nudges.
 # Every email includes RFC 8058 one-click unsubscribe headers plus a plain
 # unsubscribe link in the body.
 module ReminderMailer
@@ -77,7 +77,7 @@ module ReminderMailer
     if plan.email_type == "nudge_1"
       subject = "You missed yesterday’s Set #{game_name} ##{yesterday_number}"
       headline = "You missed yesterday’s #{game_name}"
-      line = "Today’s #{game_name} (##{today_number}) is live. Play today and we’ll email your final rank at midnight PT."
+      line = "Today’s #{game_name} (##{today_number}) is live. Play today and we’ll email your final rank at 12:15 AM PT."
     else
       subject = "Set #{game_name} ##{today_number} is waiting"
       headline = "Today’s #{game_name} is ready"
