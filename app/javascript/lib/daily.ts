@@ -106,13 +106,14 @@ export function formatRankSummary(rank: number, total: number, percentile?: numb
   return `#${rank} of ${total}, top ${pct}%`
 }
 
-export type YesterdayShare = {
+/** A closed day's final result, as its archive page shares it. */
+export type FinalRankShare = {
   kind: 'daily' | 'puzzle'
   number: number
   elapsedMs: number
   rank: number
   total: number
-  percentile: number
+  percentile?: number
   medianMs: number | null
   bestMs: number | null
   streak?: number
@@ -120,7 +121,7 @@ export type YesterdayShare = {
   token?: string
 }
 
-export function yesterdayRankShareLink(result: YesterdayShare): ShareLink {
+export function finalRankShareLink(result: FinalRankShare): ShareLink {
   const name = result.kind === 'puzzle' ? 'Set Puzzle' : 'Set Daily Deal'
   const base = result.kind === 'puzzle' ? PUZZLE_URL : DAILY_URL
   const title = `${name} #${result.number}`
