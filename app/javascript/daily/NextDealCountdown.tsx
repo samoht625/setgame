@@ -31,7 +31,7 @@ const NextDealCountdown: React.FC<NextDealCountdownProps> = ({
 
   if (!stale && msLeft > 0) {
     return (
-      <span className="text-[11px] text-neutral-500 dark:text-neutral-400">
+      <span className="text-xs text-neutral-500 dark:text-neutral-400">
         Next {noun} in {formatCountdown(msLeft)}
       </span>
     )

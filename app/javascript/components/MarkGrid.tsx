@@ -28,8 +28,15 @@ const LEGENDS: { marks: string; intro: string; rows: Record<string, string> }[] 
 /** Squares to a row, as in the shared text (shareGrid in lib/daily.ts); a short last row fills from the left. */
 const COLUMNS = 9
 
+// A handful of squares in one row (the Puzzle's) are drawn larger than a few rows of them (the Daily Deal's).
+const SIZES = {
+  small: { square: 'size-3 rounded-[3px]', gap: 'gap-1', column: '0.75rem' },
+  large: { square: 'size-[1.125rem] rounded-[4px]', gap: 'gap-[5px]', column: '1.125rem' }
+}
+
 /** g/y/r per set found (Daily Deal) or h/m per attempt (Puzzle), as a quiet grid of squares with a legend on hover or tap. */
-const MarkGrid: React.FC<{ marks: string; label: string }> = ({ marks, label }) => {
+const MarkGrid: React.FC<{ marks: string; label: string; size?: keyof typeof SIZES }> = ({ marks, label, size = 'small' }) => {
+  const { square, gap, column } = SIZES[size]
   const legendId = useId()
   const [open, setOpen] = useState(false)
   const list = Array.from(marks).filter(mark => MARKS[mark])
@@ -43,11 +50,11 @@ const MarkGrid: React.FC<{ marks: string; label: string }> = ({ marks, label }) 
       role="img"
       aria-label={`${label}: ${summary}`}
       data-share-grid={list.join('')}
-      className="inline-grid gap-1"
-      style={{ gridTemplateColumns: `repeat(${Math.min(list.length, COLUMNS)}, 0.75rem)` }}
+      className={`inline-grid ${gap}`}
+      style={{ gridTemplateColumns: `repeat(${Math.min(list.length, COLUMNS)}, ${column})` }}
     >
       {list.map((mark, index) => (
-        <span key={index} data-mark={mark} className={`size-3 rounded-[3px] ${MARKS[mark]!.className}`} />
+        <span key={index} data-mark={mark} className={`${square} ${MARKS[mark]!.className}`} />
       ))}
     </div>
   )

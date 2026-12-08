@@ -109,10 +109,15 @@ export function puzzleShareLink(result: DailyShare): ShareLink {
   return resultLink('Set Puzzle', PUZZLE_URL, result)
 }
 
+/** The share of a day's finishers a rank is within (17 for the top 17%), or null when there is nobody to be ahead of. */
+export function topPercent(rank: number, total: number, percentile?: number): number | null {
+  if (total <= 1) return null
+  return percentile ?? Math.min(100, Math.max(1, Math.ceil((rank * 100) / total)))
+}
+
 export function formatRankSummary(rank: number, total: number, percentile?: number): string {
-  if (total <= 1) return `#${rank} of ${total}`
-  const pct = percentile ?? Math.min(100, Math.max(1, Math.ceil((rank * 100) / total)))
-  return `#${rank} of ${total}, top ${pct}%`
+  const pct = topPercent(rank, total, percentile)
+  return pct === null ? `#${rank} of ${total}` : `#${rank} of ${total}, top ${pct}%`
 }
 
 /** A closed day's final result, as its archive page shares it. */

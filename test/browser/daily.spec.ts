@@ -166,7 +166,7 @@ test('the daily is one shared deal: played once, clocked from first paint, then 
   await expect(results.locator('[data-rank-status="live"]')).toHaveText(/^#\d+ of \d+ so far today$/)
   await expect(results.getByText(/pending/i)).toHaveCount(0)
   await expect(results.getByText(/miss/i)).toHaveCount(0)
-  await expect(results.getByText('1-day streak', { exact: true })).toBeVisible()
+  await expect(results.locator('[data-streak]')).toHaveText('1 day streak')
   await expect(results.locator('[aria-current="true"]')).toBeVisible()
   await expect(results.getByText(/^Next deal in /)).toBeVisible()
   await expect(results.getByRole('button', { name: /practice/i })).toHaveCount(0)
