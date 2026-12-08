@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useRef, useState } from 'react'
 import { CloseIcon } from './Hud'
-import { EMAIL_PATTERN, requestSignIn, type SignInRequest } from '../lib/account'
+import { EMAIL_PATTERN, requestSignIn, SIGN_IN_ERRORS, type SignInError } from '../lib/account'
 import { track } from '../lib/analytics'
 import { primaryButton } from '../lib/buttons'
 import ResendLine from './ResendLine'
@@ -10,16 +10,9 @@ const RESEND_SECONDS = 30
 
 type OpenOptions = { reminder?: boolean; source?: 'menu' | 'card' | 'expired' }
 
-/** Opens the sign-in dialog; with reminder, signing in also confirms the midnight results email. */
+/** Opens the sign-in dialog; with reminder, signing in also confirms the 12:15 AM PT results email. */
 export function openSignInDialog(options: OpenOptions = {}): void {
   window.dispatchEvent(new CustomEvent<OpenOptions>(OPEN_EVENT, { detail: options }))
-}
-
-const ERRORS: Record<Exclude<SignInRequest, 'sent'> | 'empty', string> = {
-  empty: 'Enter your email.',
-  invalid_email: 'That doesn’t look like an email.',
-  rate_limited: 'Too many tries. Try again in a few minutes.',
-  failed: 'Couldn’t send the email. Try again.'
 }
 
 /**
@@ -33,7 +26,7 @@ const SignInDialog: React.FC = () => {
   const [email, setEmail] = useState('')
   const [step, setStep] = useState<'form' | 'sent'>('form')
   const [sending, setSending] = useState(false)
-  const [error, setError] = useState<keyof typeof ERRORS | null>(null)
+  const [error, setError] = useState<SignInError | null>(null)
   const [cooldown, setCooldown] = useState(0)
   const titleId = useId()
   const errorId = useId()
@@ -117,7 +110,7 @@ const SignInDialog: React.FC = () => {
               <h2 id={titleId} className="text-base font-semibold">{options.reminder ? 'Results email' : 'Sign in'}</h2>
               {options.reminder ? (
                 <p className="mt-1 text-balance text-sm text-neutral-500 dark:text-neutral-400">
-                  Get your final rank, median &amp; best, and streak at 12:15 AM Pacific on days you play.
+                  Your final rank, the median and the best time, emailed at 12:15 AM Pacific on days you play.
                 </p>
               ) : (
                 <p className="mt-1 text-sm text-neutral-500 dark:text-neutral-400">Keep your streak on any device.</p>
@@ -145,7 +138,7 @@ const SignInDialog: React.FC = () => {
                   error ? 'border-rose-400 focus:border-rose-500 dark:border-rose-500' : 'border-neutral-300 focus:border-neutral-500 dark:border-neutral-500 dark:focus:border-neutral-300'
                 }`}
               />
-              {error && <p id={errorId} role="alert" className="mt-1.5 px-4 text-xs text-rose-700 dark:text-rose-300">{ERRORS[error]}</p>}
+              {error && <p id={errorId} role="alert" className="mt-1.5 px-4 text-xs text-rose-700 dark:text-rose-300">{SIGN_IN_ERRORS[error]}</p>}
               {!options.reminder && (
                 <p className="mt-2 px-4 text-xs text-neutral-500 dark:text-neutral-400">Includes 12:15 AM Pacific results emails on days you play. Turn off anytime.</p>
               )}
@@ -159,7 +152,7 @@ const SignInDialog: React.FC = () => {
               <p className="mt-1 text-sm leading-relaxed text-neutral-500 dark:text-neutral-400">
                 We sent {options.reminder ? 'a confirm link' : 'a sign-in link'} to <span className="break-all text-neutral-900 dark:text-neutral-100">{email.trim()}</span>.
               </p>
-              {error && <p role="alert" className="mt-2 text-xs text-rose-700 dark:text-rose-300">{ERRORS[error]}</p>}
+              {error && <p role="alert" className="mt-2 text-xs text-rose-700 dark:text-rose-300">{SIGN_IN_ERRORS[error]}</p>}
               <button type="button" onClick={close} className={`${primaryButton} mt-4 w-full cursor-pointer`}>Done</button>
               <ResendLine cooldown={cooldown} onResend={() => send(true)} className="mt-1" />
             </div>
