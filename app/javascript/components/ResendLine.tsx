@@ -6,10 +6,14 @@ interface ResendLineProps {
   /** Sends the link again; resolves true once it's on its way. */
   onResend: () => Promise<boolean>
   className?: string
+  /** Smaller text, for a spot inside a card. */
+  compact?: boolean
+  /** Another quiet action on the same line. */
+  children?: React.ReactNode
 }
 
 /** "Didn't get it? Resend" under a sent sign-in or confirm link: muted text, a plain text button, a countdown, then "Sent" for a moment. */
-const ResendLine: React.FC<ResendLineProps> = ({ cooldown, onResend, className = '' }) => {
+const ResendLine: React.FC<ResendLineProps> = ({ cooldown, onResend, className = '', compact = false, children }) => {
   const [sending, setSending] = useState(false)
   const [sent, setSent] = useState(false)
 
@@ -28,7 +32,7 @@ const ResendLine: React.FC<ResendLineProps> = ({ cooldown, onResend, className =
 
   const waiting = sending || sent || cooldown > 0
   return (
-    <p className={`flex min-h-10 items-center justify-center gap-1 text-sm text-neutral-500 dark:text-neutral-400 ${className}`}>
+    <p className={`flex flex-wrap items-center justify-center gap-x-1 text-neutral-500 dark:text-neutral-400 ${compact ? 'min-h-9 text-xs' : 'min-h-10 text-sm'} ${className}`}>
       <span>Didn’t get it?</span>
       <button
         type="button"
@@ -38,6 +42,7 @@ const ResendLine: React.FC<ResendLineProps> = ({ cooldown, onResend, className =
       >
         {sending ? 'Sending…' : sent ? 'Sent' : cooldown > 0 ? `Resend in ${cooldown}s` : 'Resend'}
       </button>
+      {children}
     </p>
   )
 }

@@ -75,13 +75,21 @@ class ArchivedDay
   end
 
   # The player's own ranked result from the day itself, or nil when they
-  # didn't finish it then.
+  # didn't finish it then: where they finished among everyone who did
+  # (DailyStanding, which the results email is written from too), and a
+  # token to share it with.
   def result_for(player_id)
     record = puzzle? ? game.run_for(player_id) : game.score_for(player_id)
     return unless record && (!puzzle? || record.finished?)
 
-    marks = puzzle? ? record.marks : (record.claims ? ShareGrid.daily_marks(record.claims) : "")
-    { elapsed_ms: record.elapsed_ms, misses: record.misses, rank: game.rank_of(record), total: total, marks: marks }
+    standing = DailyStanding.for_player(kind, date, player_id)
+    return unless standing
+
+    {
+      elapsed_ms: record.elapsed_ms, misses: record.misses, rank: standing.rank, total: standing.total, marks: standing.marks,
+      percentile: standing.percentile, median_ms: standing.median_ms, best_ms: standing.best_ms,
+      streak: standing.streak, share_token: standing.share_token
+    }
   end
 
   # The same game's neighbouring days in the archive.

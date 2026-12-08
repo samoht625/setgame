@@ -162,7 +162,9 @@ test('the daily is one shared deal: played once, clocked from first paint, then 
   await expect(results).toBeVisible()
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.locator('[data-card-id]')).toHaveCount(0)
-  await expect(results.getByText('Your rank: pending, results at 12:15 AM PT')).toBeVisible()
+  // Where the run stands right now; the day's final rank is the 12:15 AM PT email's to tell.
+  await expect(results.locator('[data-rank-status="live"]')).toHaveText(/^#\d+ of \d+ so far today$/)
+  await expect(results.getByText(/pending/i)).toHaveCount(0)
   await expect(results.getByText(/miss/i)).toHaveCount(0)
   await expect(results.getByText('1-day streak', { exact: true })).toBeVisible()
   await expect(results.locator('[aria-current="true"]')).toBeVisible()
@@ -196,7 +198,7 @@ test('the daily is one shared deal: played once, clocked from first paint, then 
   // Coming back later shows the same card, not the game.
   await page.unroute('**/api/daily/games')
   await page.reload()
-  await expect(results.getByText('Your rank: pending, results at 12:15 AM PT')).toBeVisible()
+  await expect(results.locator('[data-rank-status="live"]')).toHaveText(/^#\d+ of \d+ so far today$/)
   await expect(results.getByRole('button', { name: 'Share', exact: true })).toBeVisible()
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.locator('[data-card-id]')).toHaveCount(0)
@@ -327,28 +329,6 @@ test('the result card offers the Puzzle until it is done, then Practice, and not
   await expect(results.getByRole('link', { name: 'Puzzle', exact: true })).toHaveCount(0)
 })
 
-test('a signed-out finisher sees the inline See where you landed email capture and can submit their email', async ({ page }) => {
-  await page.goto('/daily')
-  await seedFinishedRun(page, [4, 8, 12, 20, 28, 36, 48, 60, 72, 92, 112, 132].map(s => s * 1000), 2)
-  let body: Record<string, unknown> | null = null
-  await page.route('**/api/sign_in', route => { body = route.request().postDataJSON(); return route.fulfill({ json: { ok: true } }) })
-  await page.reload()
-  const results = page.getByRole('region', { name: /Daily Deal #/ })
-  await expect(results).toBeVisible()
-  const capture = results.locator('[data-email-capture]')
-  await expect(capture).toBeVisible()
-  await expect(capture.getByText('See where you landed')).toBeVisible()
-  const field = capture.getByLabel('Email')
-  await expect(field).not.toBeFocused()
-  await expect(field).toHaveAttribute('data-1p-ignore', 'true')
-  await field.fill('player@example.com')
-  await capture.getByRole('button', { name: 'Email my rank' }).click()
-  await expect(capture.getByRole('status').filter({ hasText: 'Check your email' })).toBeVisible()
-  await expect(capture.getByText('We sent a confirm link to player@example.com.')).toBeVisible()
-  await expect(capture.getByRole('button', { name: /Resend in \d+s/ })).toBeDisabled()
-  expect(body).toMatchObject({ email: 'player@example.com', results_email: true, capture_source: 'finish', capture_kind: 'daily' })
-})
-
 test('the results email settings dialog is titled Results email', async ({ page }) => {
   // Signed in as far as the page knows: the server's account meta tags, added to the page.
   await page.route('**/daily', async route => {
@@ -421,7 +401,7 @@ test.describe('on a phone', () => {
     await page.reload()
 
     const results = page.getByRole('region', { name: 'Daily Deal #7' })
-    await expect(results.getByText('1st of 1')).toBeVisible()
+    await expect(results.getByText('#1 of 1 so far today')).toBeVisible()
     await expect(results.getByRole('img', { name: 'Your pace on each set: 4 quick, 4 typical, 3 slow' }).locator('[data-mark]')).toHaveCount(11)
     await expect(results.getByRole('tooltip')).toBeHidden()
     await results.getByRole('button', { name: /Your pace on each set/ }).tap()

@@ -17,17 +17,20 @@ class DailyArchiveTest < ActiveSupport::TestCase
     SoloGame.create!(id: SecureRandom.uuid, player_id: SecureRandom.uuid, seed: DailyPuzzle.new(date).seed.to_s, status: "open", started_at: Time.current, daily_on: date)
   end
 
-  test "a day closes two hours after it ends in Pacific time, and not a second sooner" do
+  test "a day closes at 12:15 AM Pacific, 15 minutes after it ends, and not a second sooner" do
     day = Date.new(2026, 11, 14)
 
     assert_equal day - 1, DailyPuzzle.last_closed_date(pacific(2026, 11, 14, 23, 59, 59)), "still being played"
     assert_equal day - 1, DailyPuzzle.last_closed_date(pacific(2026, 11, 15, 0, 0, 1)), "ended a second ago: runs started before midnight can still finish"
-    assert_equal day - 1, DailyPuzzle.last_closed_date(pacific(2026, 11, 15, 1, 59, 59))
-    assert_equal day, DailyPuzzle.last_closed_date(pacific(2026, 11, 15, 2, 0, 0))
+    assert_equal day - 1, DailyPuzzle.last_closed_date(pacific(2026, 11, 15, 0, 14, 59))
+    assert_equal day, DailyPuzzle.last_closed_date(pacific(2026, 11, 15, 0, 15, 0))
 
-    refute DailyPuzzle.closed?(day, pacific(2026, 11, 15, 1, 59, 59))
-    assert DailyPuzzle.closed?(day, pacific(2026, 11, 15, 2, 0, 0))
-    assert DailyPuzzle.closed?(day - 30, pacific(2026, 11, 15, 2, 0, 0))
+    refute DailyPuzzle.closed?(day, pacific(2026, 11, 15, 0, 14, 59))
+    assert DailyPuzzle.closed?(day, pacific(2026, 11, 15, 0, 15, 0))
+    assert DailyPuzzle.closed?(day - 30, pacific(2026, 11, 15, 0, 15, 0))
+    assert_equal pacific(2026, 11, 15, 0, 15, 0), DailyPuzzle.closes_at(day)
+    refute DailyPuzzle.closed?(day, DailyPuzzle.closes_at(day) - 0.001)
+    assert DailyPuzzle.closed?(day, DailyPuzzle.closes_at(day))
     refute DailyPuzzle.closed?(day + 1, pacific(2026, 11, 15, 23, 59, 59)), "today is never closed"
     refute DailyPuzzle.closed?(day + 2, pacific(2026, 11, 15, 12)), "nor is tomorrow"
   end
@@ -41,13 +44,24 @@ class DailyArchiveTest < ActiveSupport::TestCase
     assert_equal Date.new(2026, 11, 13), DailyPuzzle.last_closed_date(evening.in_time_zone("Asia/Tokyo"))
   end
 
-  test "the two hours are real hours across a daylight saving change" do
-    # Clocks go back at 2am on Nov 1, 2026: Oct 31 ends at 07:00 UTC and closes at 09:00 UTC.
-    assert_equal Date.new(2026, 10, 30), DailyPuzzle.last_closed_date(Time.utc(2026, 11, 1, 8, 59, 59))
-    assert_equal Date.new(2026, 10, 31), DailyPuzzle.last_closed_date(Time.utc(2026, 11, 1, 9, 0, 0))
-    # Clocks go forward at 2am on Mar 14, 2027: Mar 13 ends at 08:00 UTC and closes at 10:00 UTC.
-    assert_equal Date.new(2027, 3, 12), DailyPuzzle.last_closed_date(Time.utc(2027, 3, 14, 9, 59, 59))
-    assert_equal Date.new(2027, 3, 13), DailyPuzzle.last_closed_date(Time.utc(2027, 3, 14, 10, 0, 0))
+  test "the cutoff is 12:15 AM Pacific in daylight and standard time, and on the nights the clocks change" do
+    # Clocks go back at 2am on Nov 1, 2026: Oct 31 ends at 07:00 UTC and closes at 07:15 UTC.
+    assert_equal Date.new(2026, 10, 30), DailyPuzzle.last_closed_date(Time.utc(2026, 11, 1, 7, 14, 59))
+    assert_equal Date.new(2026, 10, 31), DailyPuzzle.last_closed_date(Time.utc(2026, 11, 1, 7, 15, 0))
+    assert_equal Time.utc(2026, 11, 1, 7, 15), DailyPuzzle.closes_at(Date.new(2026, 10, 31))
+    # Clocks go forward at 2am on Mar 14, 2027: Mar 13 ends at 08:00 UTC and closes at 08:15 UTC.
+    assert_equal Date.new(2027, 3, 12), DailyPuzzle.last_closed_date(Time.utc(2027, 3, 14, 8, 14, 59))
+    assert_equal Date.new(2027, 3, 13), DailyPuzzle.last_closed_date(Time.utc(2027, 3, 14, 8, 15, 0))
+    assert_equal Time.utc(2027, 3, 14, 8, 15), DailyPuzzle.closes_at(Date.new(2027, 3, 13))
+  end
+
+  test "the cutoff is one number, in config/daily.json, and the copy that says 12:15 AM matches it" do
+    config = JSON.parse(Rails.root.join("config/daily.json").read)
+    assert_equal config.fetch("results_cutoff_minutes").minutes, DailyPuzzle::RESULTS_CUTOFF
+    assert_equal "12:15 AM", DailyPuzzle.closes_at(Date.new(2026, 11, 14)).strftime("%-l:%M %p"),
+                 "pages, emails and tests say 12:15 AM PT in words: change them with the cutoff"
+    refute Reminder.const_defined?(:SEND_OFFSET), "the results email has no time of its own"
+    refute DailyPuzzle.const_defined?(:FINISH_GRACE)
   end
 
   test "the archive holds launch day through the last closed day, numbered like the game" do
@@ -119,12 +133,12 @@ class DailyArchiveTest < ActiveSupport::TestCase
   test "the archives follow the clock and each game's own launch" do
     create_daily_game(Date.new(2026, 10, 3))
 
-    before = pacific(2026, 10, 26, 1, 59, 59)
+    before = pacific(2026, 10, 26, 0, 14, 59)
     assert DailyArchive.for("puzzle", before).empty?, "the Puzzle's launch day has ended but not closed"
     assert_equal 22, DailyArchive.for("daily", before).size
     assert_equal Date.new(2026, 10, 3), DailyArchive.for("daily", before).day(1).date
 
-    after = pacific(2026, 10, 26, 2, 0, 0)
+    after = pacific(2026, 10, 26, 0, 15, 0)
     assert_equal [1], DailyArchive.for("puzzle", after).days.map(&:number)
     assert_equal 23, DailyArchive.for("daily", after).size
     assert_equal %w[puzzle daily], DailyArchive.all(after).map(&:kind), "the Puzzle first, as wherever the two are listed"

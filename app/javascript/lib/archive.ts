@@ -27,8 +27,26 @@ export type ArchiveDay = {
   | { kind: 'daily'; seed: number }
 )
 
-/** The player's ranked result from the day itself. */
-export type RankedResult = { elapsedMs: number; misses: number | null; rank?: number; total?: number; marks?: string }
+/**
+ * The player's ranked result from the day itself. The server's record of it
+ * says where it finished among everyone's; this browser's own save of the
+ * run has only the time, the misses and the marks.
+ */
+export type RankedResult = {
+  elapsedMs: number
+  misses: number | null
+  rank?: number
+  total?: number
+  marks?: string
+  /** The share of finishers this result is within, e.g. 17 for the top 17%. */
+  percentile?: number
+  medianMs?: number | null
+  bestMs?: number | null
+  /** The player's streak as of that day. */
+  streak?: number
+  /** Signed by the server; lets link previews show this result. */
+  token?: string
+}
 
 /** A finished practice run. */
 export type PracticeResult = { elapsedMs: number; misses: number; marks?: string; finishedAtMs: number }
@@ -126,6 +144,20 @@ export function savedRankedResult(day: Pick<ArchiveDay, 'kind' | 'date'>): Ranke
   }
 }
 
+/** ArchivedDay#result_for. */
+type ServerResult = {
+  elapsed_ms: number
+  misses: number | null
+  rank: number
+  total: number
+  marks: string
+  percentile?: number
+  median_ms?: number | null
+  best_ms?: number | null
+  streak?: number
+  share_token?: string
+}
+
 /**
  * The player's ranked result for this day from the server, which remembers
  * every day they played; null when they didn't finish it. A browser the
@@ -135,8 +167,19 @@ export async function fetchRankedResult(day: ArchiveDay, signal?: AbortSignal): 
   if (isNewPlayer()) return null
   const res = await apiFetch(`/api/archive/${day.kind}/${day.number}`, { headers: headers(false), credentials: 'same-origin', signal })
   if (!res.ok) throw new Error('Could not load the result')
-  const result = ((await res.json()) as { result: { elapsed_ms: number; misses: number | null; rank: number; total: number; marks: string } | null }).result
-  return result && { elapsedMs: result.elapsed_ms, misses: result.misses, rank: result.rank, total: result.total, marks: result.marks || undefined }
+  const result = ((await res.json()) as { result: ServerResult | null }).result
+  return result && {
+    elapsedMs: result.elapsed_ms,
+    misses: result.misses,
+    rank: result.rank,
+    total: result.total,
+    marks: result.marks || undefined,
+    percentile: result.percentile,
+    medianMs: result.median_ms,
+    bestMs: result.best_ms,
+    streak: result.streak,
+    token: result.share_token || undefined
+  }
 }
 
 /**

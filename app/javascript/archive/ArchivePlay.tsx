@@ -26,7 +26,8 @@ import {
   type PracticeRun,
   type RankedResult
 } from '../lib/archive'
-import { ordinal } from '../lib/daily'
+import { secondaryButtonSmall } from '../lib/buttons'
+import { finalRankShareLink, ordinal, shareLink } from '../lib/daily'
 import { getSavedName } from '../lib/player_name'
 import { isSet } from '../lib/rules'
 import { applySoloClaim, isRoundOver, restoreSoloDeal, startSoloDeal } from '../lib/solo_deal'
@@ -70,6 +71,11 @@ const ArchivePlay: React.FC<{ day: ArchiveDay }> = ({ day }) => {
   const { toast, rejectedCards, showToast, dismissToast, flashRejection, clearRejection } = useFeedback()
   const [claimAnimationKey, setClaimAnimationKey] = useState(0)
   const autoReveal = useAutoCompleteReveal()
+  const [shareNote, setShareNote] = useState<string | null>(null)
+  const shareNoteTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(() => () => {
+    if (shareNoteTimerRef.current) clearTimeout(shareNoteTimerRef.current)
+  }, [])
 
   const putRun = (next: PracticeRun | null) => {
     runRef.current = next
@@ -234,16 +240,50 @@ const ArchivePlay: React.FC<{ day: ArchiveDay }> = ({ day }) => {
   const name = `${NAMES[day.kind]} #${day.number}`
   const toastNode = toast && <Toast message={toast} onClose={dismissToast} />
 
+  /** Shares the day's final result: the rank, how it compares and the marks. */
+  const shareRanked = async (rank: number, total: number, result: RankedResult) => {
+    const outcome = await shareLink(finalRankShareLink({
+      kind: day.kind,
+      number: day.number,
+      elapsedMs: result.elapsedMs,
+      rank,
+      total,
+      percentile: result.percentile,
+      medianMs: result.medianMs ?? null,
+      bestMs: result.bestMs ?? null,
+      streak: result.streak,
+      marks: result.marks,
+      token: result.token
+    }))
+    track('archive_share', { mode: day.kind, number: day.number, outcome })
+    if (outcome === 'shared' || outcome === 'cancelled') return
+    if (shareNoteTimerRef.current) clearTimeout(shareNoteTimerRef.current)
+    setShareNote(outcome === 'copied' ? 'Result copied — paste it anywhere' : 'Couldn’t copy your result')
+    shareNoteTimerRef.current = setTimeout(() => setShareNote(null), 3000)
+  }
+
   if (shown === 'ranked' && ranked) {
-    const standing = ranked.rank !== undefined && ranked.total !== undefined ? `${ordinal(ranked.rank)} of ${ranked.total}` : null
+    const { rank, total } = ranked
+    const placed = rank !== undefined && total !== undefined
     return (
       <ResultCard
         state="ranked"
         label="Your result on the day"
         elapsedMs={ranked.elapsedMs}
-        details={[standing, ranked.misses === null ? null : missCount(ranked.misses)]}
+        details={[placed ? `${ordinal(rank)} of ${total}` : null, ranked.misses === null ? null : missCount(ranked.misses)]}
+        field={[
+          placed && total > 1 && ranked.percentile !== undefined ? `Top ${ranked.percentile}%` : null,
+          ranked.medianMs != null ? `Median ${formatTime(ranked.medianMs)}` : null,
+          ranked.bestMs != null ? `Best ${formatTime(ranked.bestMs)}` : null
+        ]}
         marks={ranked.marks}
         marksLabel={day.kind === 'puzzle' ? 'Your attempts' : 'Your pace on each set'}
+        action={placed && (
+          <button type="button" onClick={() => void shareRanked(rank, total, ranked)} className={`${secondaryButtonSmall} cursor-pointer`}>
+            Share result
+          </button>
+        )}
+        actionNote={shareNote}
         note={`You played ${name} when it was live, and that result stands.`}
       />
     )
@@ -344,12 +384,17 @@ interface ResultCardProps {
   elapsedMs: number
   /** Short facts under the time; empty ones are left out. */
   details: (string | null)[]
+  /** How the time compares with everyone's that day; empty ones are left out. */
+  field?: (string | null | false)[]
   marks?: string
   marksLabel: string
+  /** One quiet action under the result, and what became of it. */
+  action?: React.ReactNode
+  actionNote?: string | null
   note: string
 }
 
-const ResultCard: React.FC<ResultCardProps> = ({ state, label, elapsedMs, details, marks, marksLabel, note }) => (
+const ResultCard: React.FC<ResultCardProps> = ({ state, label, elapsedMs, details, field = [], marks, marksLabel, action, actionNote, note }) => (
   <section
     data-archive-result={state}
     aria-label={label}
@@ -360,7 +405,12 @@ const ResultCard: React.FC<ResultCardProps> = ({ state, label, elapsedMs, detail
       <h2 className="text-xs font-medium uppercase tracking-wide text-neutral-600 dark:text-neutral-300">{label}</h2>
       <div className="mt-1 text-4xl font-semibold tabular-nums tracking-tight text-neutral-900 dark:text-neutral-100">{formatTime(elapsedMs)}</div>
       <p className="mt-0.5 text-sm text-neutral-600 dark:text-neutral-300">{details.filter(Boolean).join(' · ')}</p>
+      {field.some(Boolean) && (
+        <p data-archive-field className="mt-0.5 text-xs tabular-nums text-neutral-500 dark:text-neutral-400">{field.filter(Boolean).join(' · ')}</p>
+      )}
       {marks && <div className="mt-2"><MarkGrid marks={marks} label={marksLabel} /></div>}
+      {action && <div className="mt-3">{action}</div>}
+      {actionNote && <p role="status" className="mt-2 text-xs text-neutral-600 dark:text-neutral-300">{actionNote}</p>}
     </div>
     <p className="mt-3 border-t border-neutral-100 pt-3 text-center text-xs leading-relaxed text-neutral-600 dark:border-neutral-700 dark:text-neutral-300">{note}</p>
   </section>

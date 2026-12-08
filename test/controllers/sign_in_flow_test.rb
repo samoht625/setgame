@@ -90,6 +90,8 @@ class SignInFlowTest < ActionDispatch::IntegrationTest
     assert_select "h1", "Sign in to Set Daily?"
     assert_select "strong", "mallory@example.com"
     assert_select "button[type=submit]", "Sign in"
+    assert_select "a.btn.quiet[href='/']", "Not you? Play without signing in", "the way out is a button like the rest, not a bare link"
+    assert_select "title", "Sign in | Set Daily"
     assert_select "meta[name='color-scheme'][content='light dark']"
     assert_select "meta[name='theme-color'][media=?][content=?]", "(prefers-color-scheme: light)", "#f5f5f5"
     assert_select "meta[name='theme-color'][media=?][content=?]", "(prefers-color-scheme: dark)", "#111214"

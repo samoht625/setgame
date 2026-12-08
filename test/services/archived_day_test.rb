@@ -91,12 +91,12 @@ class ArchivedDayTest < ActiveSupport::TestCase
       assert_nil ArchivedDay.find(nil, "1")
     end
 
-    assert_nil ArchivedDay.find("puzzle", "21", Time.utc(2026, 11, 15, 9, 59, 59)), "a second before the day closes"
-    assert ArchivedDay.find("puzzle", "21", Time.utc(2026, 11, 15, 10, 0, 0)), "the second it closes"
+    assert_nil ArchivedDay.find("puzzle", "21", Time.utc(2026, 11, 15, 8, 14, 59)), "a second before the day closes"
+    assert ArchivedDay.find("puzzle", "21", Time.utc(2026, 11, 15, 8, 15, 0)), "the second it closes"
   end
 
   test "a day that has not closed cannot be built, even directly" do
-    now = Time.utc(2026, 11, 15, 9, 59, 59)
+    now = Time.utc(2026, 11, 15, 8, 14, 59)
     open_archive = DailyArchive.for("puzzle", now)
     today = DailyArchive::Day.new("puzzle", 22, DAY + 1)
     ended = DailyArchive::Day.new("puzzle", 21, DAY)
@@ -109,7 +109,7 @@ class ArchivedDayTest < ActiveSupport::TestCase
     assert ArchivedDay.new(ended, archive: later, now: NOON)
   end
 
-  test "a player's own result from the day comes back with their rank" do
+  test "a player's own result from the day comes back with where it finished among everyone's" do
     travel_to NOON do
       me = SecureRandom.uuid
       create_puzzle_run(DAY, elapsed_ms: 20_000)
@@ -119,12 +119,22 @@ class ArchivedDayTest < ActiveSupport::TestCase
       create_daily_score(DAY, elapsed_ms: 90_000, player_id: me, events: claims)
       create_daily_score(DAY, elapsed_ms: 99_000)
 
-      assert_equal({ elapsed_ms: 31_000, misses: 1, rank: 2, total: 2, marks: "hhmhhhh" }, ArchivedDay.find("puzzle", "21").result_for(me))
+      puzzle = ArchivedDay.find("puzzle", "21").result_for(me)
+      assert_equal(
+        { elapsed_ms: 31_000, misses: 1, rank: 2, total: 2, marks: "hhmhhhh", percentile: 100, median_ms: 25_500, best_ms: 20_000, streak: 1 },
+        puzzle.except(:share_token)
+      )
+      # The same standing the 12:15 AM PT results email and the share preview are written from.
+      standing = DailyStanding.for_player("puzzle", DAY, me)
+      assert_equal [standing.rank, standing.total, standing.percentile, standing.share_token], puzzle.values_at(:rank, :total, :percentile, :share_token)
+      shared = DailyShare.verify(puzzle[:share_token], kind: "puzzle")
+      assert_equal [21, 31_000, 2, 2], [shared.number, shared.elapsed_ms, shared.rank, shared.total], "the token shares that day's result"
       assert_nil ArchivedDay.find("puzzle", "20").result_for(me), "started that day but never finished"
       assert_nil ArchivedDay.find("puzzle", "21").result_for(SecureRandom.uuid)
 
       deal = ArchivedDay.find("daily", "1").result_for(me)
       assert_equal [90_000, 2, 1, 2], deal.values_at(:elapsed_ms, :misses, :rank, :total)
+      assert_equal [50, 94_500, 90_000], deal.values_at(:percentile, :median_ms, :best_ms)
       assert_match(/\A[gyr]{2}\z/, deal[:marks])
       assert_nil ArchivedDay.find("daily", "1").result_for(SecureRandom.uuid)
     end

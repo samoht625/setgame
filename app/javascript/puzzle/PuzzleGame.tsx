@@ -22,7 +22,7 @@ import { missMessage, newToRules } from '../rules/Tour'
 import FoundSets from './FoundSets'
 import { afterNextPaint } from '../lib/after_paint'
 import { seconds, track } from '../lib/analytics'
-import { dailyDate, dayClosed, puzzleShareLink, shareLink, type DailyShare } from '../lib/daily'
+import { DAY_CLOSED_ERROR, LATE_RUN_NOTE, LATE_RUN_TOAST, dailyDate, dayClosed, puzzleShareLink, shareLink, type DailyShare } from '../lib/daily'
 import { getPlayerId } from '../lib/player_id'
 import { getSavedName, onNameChange, saveName } from '../lib/player_name'
 import { isSet } from '../lib/rules'
@@ -56,7 +56,8 @@ type PuzzleRun = {
   misses: number
   /** Every attempt in order: h(it) or m(iss), for the share grid. */
   attempts?: string
-  submission?: 'pending' | 'submitted' | 'rejected'
+  // 'late': finished after its day closed at 12:15 AM PT.
+  submission?: 'pending' | 'submitted' | 'rejected' | 'late'
   /** The friend's time on the shared link this run was started from. */
   rivalMs?: number
 }
@@ -246,9 +247,11 @@ const PuzzleGame: React.FC = () => {
     setSubmitting(false)
     const latest = runRef.current
     if (latest?.gameId !== finished.gameId) return
-    putRun({ ...latest, submission: res.ok ? 'submitted' : res.retryable ? 'pending' : 'rejected' })
-    if (res.ok) refreshStatus()
-    else if (!res.retryable) showToast('This run couldn’t be verified', 'error')
+    const late = !res.ok && res.error === DAY_CLOSED_ERROR
+    putRun({ ...latest, submission: res.ok ? 'submitted' : res.retryable ? 'pending' : late ? 'late' : 'rejected' })
+    // A late run's day is over: the card moves on to today's standings.
+    if (res.ok || late) refreshStatus()
+    if (!res.ok && !res.retryable) showToast(late ? LATE_RUN_TOAST : 'This run couldn’t be verified', 'error')
   }
 
   const claim = (cards: number[], thirdCardMissing = false, atMs = Date.now()) => {
@@ -344,7 +347,7 @@ const PuzzleGame: React.FC = () => {
   const serverResult = status?.me.result ?? null
   const finishedRun = run?.status === 'finished' ? run : null
   const statusMatchesRun = status !== null && finishedRun !== null && status.date === finishedRun.date
-  const staleRun = status !== null && finishedRun !== null && status.date !== finishedRun.date
+  const staleRun = finishedRun !== null && (finishedRun.submission === 'late' || (status !== null && status.date !== finishedRun.date))
   const result: DailyShare | null = finishedRun
     ? {
         number: finishedRun.number,
@@ -405,6 +408,8 @@ const PuzzleGame: React.FC = () => {
             Retry submission
           </button>
         </div>
+      ) : finishedRun.submission === 'late' ? (
+        <p role="status" data-late-run className="mt-2 text-balance text-xs text-neutral-600 dark:text-neutral-300">{LATE_RUN_NOTE}</p>
       ) : finishedRun.submission === 'rejected' ? (
         <p role="status" className="mt-2 text-xs text-rose-700 dark:text-rose-300">This run couldn’t be verified, so it isn’t ranked.</p>
       ) : null

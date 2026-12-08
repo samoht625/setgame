@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8">
-    <title>Sign in | <%= ApplicationHelper::SITE_NAME %></title>
+    <title><%= content_for(:title).presence || "Sign in" %> | <%= ApplicationHelper::SITE_NAME %></title>
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
     <meta name="color-scheme" content="light dark">
     <meta name="theme-color" content="#f5f5f5" media="(prefers-color-scheme: light)">
@@ -26,6 +26,8 @@
       .btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 24px;border-radius:999px;font:500 14px/1 inherit;font-family:inherit;text-decoration:none;cursor:pointer;border:1px solid transparent}
       .primary{background:#171717;color:#fff}.primary:hover{background:#404040}
       .secondary{background:#fff;color:#404040;border-color:#d4d4d4}.secondary:hover{background:#f5f5f5}
+      .quiet{min-height:36px;padding:0 12px;margin-top:6px;font-size:12px;color:#525252;background:transparent}.quiet:hover{background:#f5f5f5;color:#171717}
+      .btn:focus-visible{outline:2px solid #737373;outline-offset:2px}
       @media (prefers-color-scheme:dark){
         body{background:#111214;color:#f5f5f5}
         .card{background:#171717;border-color:#525252}
@@ -33,6 +35,8 @@
         .spinner{border-color:#525252;border-top-color:#e5e5e5}
         .primary{background:#f5f5f5;color:#171717}.primary:hover{background:#d4d4d4}
         .secondary{background:#171717;color:#e5e5e5;border-color:#737373}.secondary:hover{background:#262626}
+        .quiet{color:#d4d4d4}.quiet:hover{background:#262626;color:#f5f5f5}
+        .btn:focus-visible{outline-color:#a3a3a3}
       }
     </style>
   </head>

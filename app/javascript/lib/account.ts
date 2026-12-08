@@ -4,6 +4,15 @@ import { browserTimeZone } from './reminder'
 import { showToast, toastAfterReload } from './toast'
 
 export type SignInRequest = 'sent' | 'invalid_email' | 'rate_limited' | 'failed'
+export type SignInError = Exclude<SignInRequest, 'sent'> | 'empty'
+
+/** What the email field says when a link couldn't be sent, wherever it is asked for. */
+export const SIGN_IN_ERRORS: Record<SignInError, string> = {
+  empty: 'Enter your email.',
+  invalid_email: 'That doesn’t look like an email.',
+  rate_limited: 'Too many tries. Try again in a few minutes.',
+  failed: 'Couldn’t send the email. Try again.'
+}
 
 export type SignInRequestOptions = {
   resultsEmail?: boolean
@@ -49,6 +58,35 @@ export function recordEmailCapturePrompt(kind: 'daily' | 'puzzle', day?: string)
     }).catch(() => {})
   } catch {
     // Best-effort funnel metric.
+  }
+}
+
+const PENDING_KEY = 'setgame_results_email_pending'
+// Must match SignInToken::LIFETIME: after it the emailed link no longer works.
+const PENDING_MS = 30 * 60_000
+
+/**
+ * The address a results-email confirm link was sent to from this tab and
+ * hasn't been confirmed here yet, while that link still works. Both games'
+ * result cards read it, so the second one doesn't ask again.
+ */
+export function pendingResultsEmail(now: number = Date.now()): string | null {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(PENDING_KEY) || 'null') as { email?: unknown; at?: unknown } | null
+    if (typeof saved?.email !== 'string' || typeof saved.at !== 'number') return null
+    return now - saved.at < PENDING_MS && EMAIL_PATTERN.test(saved.email) ? saved.email : null
+  } catch {
+    return null
+  }
+}
+
+/** Remembers where the confirm link went; null forgets it. */
+export function rememberPendingResultsEmail(email: string | null, now: number = Date.now()): void {
+  try {
+    if (email) sessionStorage.setItem(PENDING_KEY, JSON.stringify({ email, at: now }))
+    else sessionStorage.removeItem(PENDING_KEY)
+  } catch {
+    // Without storage the card asks again after a reload.
   }
 }
 

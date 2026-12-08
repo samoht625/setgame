@@ -19,20 +19,19 @@ module Api
 
       display_name = sanitize_name(params[:display_name])
 
-      score = nil
-      ApplicationRecord.transaction do
-        score = SoloScore.create!(
+      score = DailyPuzzle.record_finish(game.daily_on) do |now|
+        SoloScore.create!(
           solo_game: game,
           player_id: current_player_id,
           display_name: display_name,
           elapsed_ms: params[:elapsed_ms].to_i,
-          completed_at: Time.current,
+          completed_at: now,
           events: events,
           daily_on: game.daily_on,
           misses: params[:misses].presence&.to_i&.clamp(0, 9_999)
-        )
-        game.mark_completed!(sets_found: events.length)
+        ).tap { game.mark_completed!(sets_found: events.length) }
       end
+      return render json: { error: "day_closed" }, status: :unprocessable_entity unless score
 
       if game.daily_on
         puzzle = DailyPuzzle.new(game.daily_on)

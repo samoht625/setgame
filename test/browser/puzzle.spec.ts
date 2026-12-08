@@ -67,7 +67,7 @@ test('the Puzzle is 12 cards with exactly 6 sets; finding them all lands on a re
   for (const set of sets.slice(1)) await claim(page, set)
   const card = page.getByRole('region', { name: /^Puzzle #\d+$/ })
   await expect(card).toBeVisible()
-  await expect(card.getByText(/^\d+(st|nd|rd|th) of \d+$/)).toBeVisible()
+  await expect(card.locator('[data-rank-status="live"]')).toHaveText(/^#\d+ of \d+ so far today$/)
   await expect(card.getByRole('link', { name: 'Daily Deal', exact: true })).toHaveAttribute('href', '/daily')
   // Once today's Daily Deal try is used too (here or on another device), it offers Practice instead; rechecked on focus.
   await page.route('**/api/daily', route => route.fulfill({ json: { date: '', number: 1, next_at: new Date(Date.now() + 3600_000).toISOString(), total: 0, leaderboard: [], me: { attempted: true, streak: 0, result: null } } }))

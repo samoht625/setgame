@@ -26,7 +26,7 @@ const CARD = { card: '[data-game-card]', title: '[data-card-title]' }
 const RESULT = {
   streak: '[data-game-card] [data-streak]',
   actions: '[data-game-card] a[href]',
-  standings: '[data-game-card] > div:nth-of-type(2)',
+  standings: '[data-game-card] [data-standings]',
   entries: '[data-game-card] ol'
 }
 const BOARD = { board: 'main [aria-busy]' }

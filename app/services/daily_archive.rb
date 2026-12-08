@@ -7,7 +7,7 @@ require "date"
 # share links and result cards show.
 #
 # A day is in the archive only once it has closed (DailyPuzzle.last_closed_date):
-# today, a day still inside its finishing grace, a day before launch and
+# today, a day that ended less than 15 minutes ago, a day before launch and
 # anything that isn't a plain day number are simply not there. Everything
 # that shows a past day's board or solution goes through here, so none of it
 # can be reached for a day that is still being played.

@@ -177,6 +177,28 @@ test('a player who finished the day sees that result instead of a game', async (
   expect(await stored(page, ARCHIVE_SAVE)).toBeNull()
 })
 
+test('the day’s final result is here in full: the rank, how the time compares, and a way to share it', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await playAsNewPlayer(page)
+  await page.route('**/api/archive/puzzle/1', route => route.fulfill({
+    json: {
+      kind: 'puzzle', number: 1, date: FIRST_DATE,
+      result: { elapsed_ms: 47_000, misses: 0, rank: 7, total: 43, marks: 'hhhhhh', percentile: 17, median_ms: 135_000, best_ms: 29_000, streak: 28, share_token: 'tok-en' }
+    }
+  }))
+  await page.goto(FIRST)
+  const result = page.locator('[data-archive-result="ranked"]')
+  await expect(result).toContainText('0:47')
+  await expect(result).toContainText('7th of 43 · 0 misses')
+  await expect(result.locator('[data-archive-field]')).toHaveText('Top 17% · Median 2:15 · Best 0:29')
+
+  await result.getByRole('button', { name: 'Share result', exact: true }).click()
+  await expect(result.getByRole('status')).toHaveText('Result copied — paste it anywhere')
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+    'Set Puzzle #1 · 0:47\n🏆 #7 of 43, top 17% · 🔥 28 days\nMedian 2:15 · Best 0:29\n✅✅✅✅✅✅\nhttps://setdaily.app/?r=tok-en'
+  )
+})
+
 test('the day’s own save in this browser counts as having played, and is left as it was', async ({ page }) => {
   const ranked = { date: FIRST_DATE, status: 'finished', elapsedMs: 61_000, misses: 1, attempts: 'hhmhhhh' }
   await page.addInitScript(save => localStorage.setItem('setgame_puzzle_v1', save), JSON.stringify(ranked))
@@ -185,6 +207,9 @@ test('the day’s own save in this browser counts as having played, and is left 
   await expect(result).toBeVisible()
   await expect(result).toContainText('1:01')
   await expect(result).toContainText('1 miss')
+  // This browser's save has no rank, so there is nothing to compare or share.
+  await expect(result.locator('[data-archive-field]')).toHaveCount(0)
+  await expect(result.getByRole('button', { name: 'Share result' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Start practice', exact: true })).toHaveCount(0)
   expect(await stored(page, 'setgame_puzzle_v1')).toEqual(ranked)
 })
