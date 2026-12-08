@@ -51,12 +51,14 @@ class ReminderTest < ActiveSupport::TestCase
                  [delivery.status, delivery.email_type, delivery.deal_on, delivery.local_on, delivery.kinds]
   end
 
+  # No run is recorded on a day after 12:15 AM PT any more (DailyPuzzle.record_finish). One from
+  # before that rule, when a run could finish until 2:00 AM, is still left out of the email.
   test "standings reflect finishers as of 12:15 AM PT, including 12:00-12:15 AM finishers and excluding post-12:15 AM finishers" do
-    # Player finished at 12:10 AM PT (inside grace before 12:15 AM PT) -> included!
+    # Player finished at 12:10 AM PT (before the day closes at 12:15 AM PT) -> included!
     finish_puzzle(YESTERDAY, player_id: @account.player_id, elapsed_ms: 45_000, completed_at: SEND_AT_PT - 5.minutes)
     # Faster anonymous finisher at 12:14 AM PT -> included!
     finish_puzzle(YESTERDAY, player_id: SecureRandom.uuid, elapsed_ms: 30_000, completed_at: SEND_AT_PT - 1.minute)
-    # Even faster anonymous finisher at 12:30 AM PT -> excluded from 12:15 AM PT standings even during 1:00 AM PT catch-up!
+    # Even faster anonymous finisher recorded at 12:30 AM PT -> excluded from 12:15 AM PT standings even during 1:00 AM PT catch-up!
     finish_puzzle(YESTERDAY, player_id: SecureRandom.uuid, elapsed_ms: 15_000, completed_at: SEND_AT_PT + 15.minutes)
 
     counts = Reminder.run!(now: SEND_AT_PT + 45.minutes, pause: 0)

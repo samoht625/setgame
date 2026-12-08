@@ -40,8 +40,10 @@ module DailyStanding
   end
 
   # Aggregate stats across ALL players (including anonymous) for one day & mode.
-  # When `as_of` is given, only runs completed at or before `as_of` are counted
-  # (used at 12:15 AM PT so results reflect standings as of 12:15 AM PT even on retries).
+  # When `as_of` is given, only runs completed at or before `as_of` are counted.
+  # The results email passes the day's cutoff (DailyPuzzle.closes_at). Nothing
+  # finishes on a day after that, so it only matters for days from before
+  # the cutoff was 12:15 AM, when a run could finish until 2:00 AM.
   def day_summary(kind, date, as_of: nil)
     kind = kind.to_s
     times = elapsed_times(kind, date, as_of: as_of)

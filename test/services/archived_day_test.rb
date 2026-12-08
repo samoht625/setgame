@@ -91,12 +91,12 @@ class ArchivedDayTest < ActiveSupport::TestCase
       assert_nil ArchivedDay.find(nil, "1")
     end
 
-    assert_nil ArchivedDay.find("puzzle", "21", Time.utc(2026, 11, 15, 9, 59, 59)), "a second before the day closes"
-    assert ArchivedDay.find("puzzle", "21", Time.utc(2026, 11, 15, 10, 0, 0)), "the second it closes"
+    assert_nil ArchivedDay.find("puzzle", "21", Time.utc(2026, 11, 15, 8, 14, 59)), "a second before the day closes"
+    assert ArchivedDay.find("puzzle", "21", Time.utc(2026, 11, 15, 8, 15, 0)), "the second it closes"
   end
 
   test "a day that has not closed cannot be built, even directly" do
-    now = Time.utc(2026, 11, 15, 9, 59, 59)
+    now = Time.utc(2026, 11, 15, 8, 14, 59)
     open_archive = DailyArchive.for("puzzle", now)
     today = DailyArchive::Day.new("puzzle", 22, DAY + 1)
     ended = DailyArchive::Day.new("puzzle", 21, DAY)

@@ -7,9 +7,9 @@ class ArchiveControllerTest < ActionDispatch::IntegrationTest
   TODAY = DAY + 1
   # Noon Pacific on TODAY: DAY (Puzzle #21) closed ten hours ago and Puzzle #22 is live.
   NOON = Time.utc(2026, 11, 15, 20)
-  # DAY ends at midnight Pacific (08:00 UTC) and closes two hours later.
+  # DAY ends at midnight Pacific (08:00 UTC) and closes at 12:15 AM.
   ENDED = Time.utc(2026, 11, 15, 8, 0, 0)
-  CLOSED = Time.utc(2026, 11, 15, 10, 0, 0)
+  CLOSED = Time.utc(2026, 11, 15, 8, 15, 0)
 
   def create_daily_score(date, elapsed_ms:, player_id: SecureRandom.uuid, name: nil)
     game = SoloGame.create!(id: SecureRandom.uuid, player_id: player_id, seed: DailyPuzzle.new(date).seed.to_s, status: "completed", started_at: Time.current, daily_on: date)
@@ -185,7 +185,7 @@ class ArchiveControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "a day opens the moment it closes, two hours after it ends" do
+  test "a day opens the moment it closes, at 12:15 AM Pacific" do
     create_daily_score(DAY - 3, elapsed_ms: 200_000)
     board = ClassicPuzzle.new(DAY).cards.to_json
     seed = DailyPuzzle.new(DAY).seed.to_s
@@ -200,11 +200,11 @@ class ArchiveControllerTest < ActionDispatch::IntegrationTest
       end
     end
 
-    [ENDED, ENDED + 1.second, CLOSED - 1.second].each do |in_grace|
-      travel_to in_grace do
+    [ENDED, ENDED + 1.second, CLOSED - 1.second].each do |ended|
+      travel_to ended do
         paths.each do |path|
           get path, headers: { "X-Player-Id" => SecureRandom.uuid }
-          assert_response :not_found, "#{path} at #{in_grace}: ended, but runs can still finish"
+          assert_response :not_found, "#{path} at #{ended}: ended, but runs can still finish"
           refute_includes response.body, board
           refute_includes response.body, seed
           refute_includes response.body, "archive-board"
@@ -239,7 +239,7 @@ class ArchiveControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "the first day ever opens when it closes and has no day before it" do
-    launch_closes = Time.utc(2026, 10, 26, 9)
+    launch_closes = Time.utc(2026, 10, 26, 7, 15)
 
     travel_to launch_closes - 1.second do
       get "/puzzle/1"

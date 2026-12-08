@@ -56,10 +56,10 @@ class SitemapTest < ActiveSupport::TestCase
     refute_includes listed, "https://setdaily.app/daily/4"
     refute_includes listed, "https://setdaily.app/puzzle/23"
 
-    in_grace = urls(sitemap(last_closed: TODAY - 2).to_xml)
-    refute_includes in_grace.keys, "https://setdaily.app/puzzle/21", "yesterday, until it has closed"
-    assert_includes in_grace.keys, "https://setdaily.app/puzzle/20"
-    assert_equal "2026-11-14", in_grace.fetch("https://setdaily.app/archive")
+    ended = urls(sitemap(last_closed: TODAY - 2).to_xml)
+    refute_includes ended.keys, "https://setdaily.app/puzzle/21", "yesterday, until it has closed"
+    assert_includes ended.keys, "https://setdaily.app/puzzle/20"
+    assert_equal "2026-11-14", ended.fetch("https://setdaily.app/archive")
   end
 
   test "with nothing archived it is the site's pages alone" do
@@ -90,12 +90,12 @@ class SitemapTest < ActiveSupport::TestCase
   end
 
   test "the current sitemap follows the clock: a day joins when it closes" do
-    before = urls(Sitemap.current(Time.utc(2026, 11, 15, 9, 59, 59)))
+    before = urls(Sitemap.current(Time.utc(2026, 11, 15, 8, 14, 59)))
     refute_includes before.keys, "https://setdaily.app/puzzle/21"
     assert_includes before.keys, "https://setdaily.app/puzzle/20"
     assert_equal "2026-11-15", before.fetch("https://setdaily.app/"), "today is already the 15th"
 
-    after = urls(Sitemap.current(Time.utc(2026, 11, 15, 10, 0, 0)))
+    after = urls(Sitemap.current(Time.utc(2026, 11, 15, 8, 15, 0)))
     assert_includes after.keys, "https://setdaily.app/puzzle/21"
     refute_includes after.keys, "https://setdaily.app/puzzle/22"
     assert_empty after.keys.grep(%r{/daily/}), "no Daily Deal has been played in this database"
@@ -116,7 +116,7 @@ class SitemapTest < ActiveSupport::TestCase
       refute_includes midnight.keys, "https://setdaily.app/daily/6", "the 15th has ended but not closed"
       refute_includes midnight.keys, "https://setdaily.app/puzzle/22"
 
-      closed = urls(Sitemap.current(Time.utc(2026, 11, 16, 10, 0, 0)))
+      closed = urls(Sitemap.current(Time.utc(2026, 11, 16, 8, 15, 0)))
       assert_includes closed.keys, "https://setdaily.app/daily/6"
       assert_includes closed.keys, "https://setdaily.app/puzzle/22"
       refute_includes closed.keys, "https://setdaily.app/puzzle/23"

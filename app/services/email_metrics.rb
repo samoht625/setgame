@@ -102,7 +102,7 @@ module EmailMetrics
 
     completed_by_day.each do |day, players|
       next_day = day + 1.day
-      next_send_at = next_day.in_time_zone(ZONE).beginning_of_day + Reminder::SEND_OFFSET
+      next_send_at = DailyPuzzle.closes_at(day)
       returned_set = active_next_by_day[next_day]
 
       players.each do |pid|

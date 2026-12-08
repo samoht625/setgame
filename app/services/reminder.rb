@@ -2,8 +2,10 @@
 
 # Daily 12:15 AM Pacific results & missed-day nudge emails.
 #
-# Schedule: 12:15 AM Pacific (America/Los_Angeles), using standings as of
-# 12:15 AM PT so late finishers up to 12:15 AM PT are included:
+# Schedule: 12:15 AM Pacific (America/Los_Angeles), the moment yesterday
+# closes (DailyPuzzle.closes_at). Nothing is ranked on a day after that, so
+# the standings the email is written from are final, and they are the ones
+# on the day's archive page, which opens at the same moment:
 #   - Played yesterday (Puzzle and/or Daily Deal): send a results email with
 #     final rank & percentile across ALL players (including anonymous), time vs
 #     median & best, streak, and a "Play today's puzzle" button.
@@ -25,7 +27,6 @@ module Reminder
   # Kept for legacy Account validation compatibility.
   TIMES = (0...48).map { |i| i * 30 }.freeze
   DEFAULT_MINUTES = 480
-  SEND_OFFSET = 15.minutes
   CATCH_UP = 3.hours
   # Resend allows a few requests a second; stay well under it.
   SEND_INTERVAL = 0.6
@@ -53,7 +54,8 @@ module Reminder
 
     pt = now.in_time_zone(DailyPuzzle::TIME_ZONE)
     deal_on = pt.to_date
-    send_at = pt.beginning_of_day + SEND_OFFSET
+    result_on = deal_on - 1.day
+    send_at = DailyPuzzle.closes_at(result_on)
     return nil unless pt >= send_at && pt < send_at + CATCH_UP
     # Turned on after today's 12:15 AM PT send: first eligible send is tomorrow at 12:15 AM PT.
     return nil if account.reminder_on_since && account.reminder_on_since > send_at
@@ -61,7 +63,6 @@ module Reminder
     existing = account.reminder_deliveries.where(deal_on: deal_on).or(account.reminder_deliveries.where(local_on: deal_on))
     return nil if existing.where.not(status: "failed").exists? || existing.where("attempts >= ?", ReminderDelivery::MAX_ATTEMPTS).exists?
 
-    result_on = deal_on - 1.day
     results = DailyStanding.results_for(account.player_id, result_on, summaries: summaries, as_of: send_at)
     if results.any?
       return Plan.new(
@@ -124,6 +125,8 @@ module Reminder
   def self.run!(now: Time.current, logger: Rails.logger, pause: SEND_INTERVAL)
     counts = Hash.new(0)
     summaries = {}
+    # A finish accepted just before the cutoff may still be on its way into the database.
+    DailyPuzzle.settle_finishes!
     Account.with_reminder.find_each do |account|
       plan = due(account, now: now, summaries: summaries)
       next unless plan
@@ -220,10 +223,8 @@ module Reminder
   # Next 12:15 AM Pacific after max(account.reminder_on_since, now).
   def self.next_at(account, now: Time.current)
     since = [account.reminder_on_since, now].compact.max.in_time_zone(DailyPuzzle::TIME_ZONE)
-    target = since.beginning_of_day + SEND_OFFSET
-    return target if target >= since
-
-    (since.to_date + 1.day).in_time_zone(DailyPuzzle::TIME_ZONE).beginning_of_day + SEND_OFFSET
+    target = DailyPuzzle.closes_at(since.to_date - 1)
+    target >= since ? target : DailyPuzzle.closes_at(since.to_date)
   end
 
   # Signed links. Play offers to sign the browser in for a couple of days; unsubscribe never expires.

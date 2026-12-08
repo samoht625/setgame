@@ -5,11 +5,13 @@
 class DailyPuzzle
   TIME_ZONE = "America/Los_Angeles"
   LEADERBOARD_SIZE = 20
-  # A run started before midnight can still be finished this long into the
-  # next day (no verified Daily Deal runs longer). After that the day is
-  # closed: nothing can be ranked on it any more, and only then does it open
-  # in the archive with its solution (see DailyArchive).
-  FINISH_GRACE = 2.hours
+  # A day closes this long after it ends at midnight Pacific: 12:15 AM. It is
+  # the one cutoff for a day's results. A run started before midnight can be
+  # finished until then; at that moment the standings are final, the results
+  # email is written from them (Reminder) and the day opens in the archive
+  # with its solution (DailyArchive). The number is in config/daily.json,
+  # which the pages read too (lib/daily.ts).
+  RESULTS_CUTOFF = JSON.parse(Rails.root.join("config/daily.json").read).fetch("results_cutoff_minutes").minutes
 
   attr_reader :date
 
@@ -20,12 +22,44 @@ class DailyPuzzle
   # The latest day that is closed. Every "has this day ended?" question, for
   # both dailies, is answered here, by the same clock and zone as today.
   def self.last_closed_date(now = Time.current)
-    today(now - FINISH_GRACE).date - 1
+    today(now - RESULTS_CUTOFF).date - 1
   end
 
   def self.closed?(date, now = Time.current)
     date <= last_closed_date(now)
   end
+
+  # The moment `date` closes: 12:15 AM Pacific on the day after.
+  def self.closes_at(date)
+    (date + 1).in_time_zone(TIME_ZONE) + RESULTS_CUTOFF
+  end
+
+  # Where a finished run is written, so that a closed day's standings never
+  # change. The block gets the time to record the finish at; once `date` has
+  # closed it isn't called and nil comes back. That time is read while
+  # holding the database's write lock, so a finish that counts is committed
+  # before anything that takes the lock after the cutoff (settle_finishes!).
+  # `date` is nil for a game that belongs to no day.
+  def self.record_finish(date)
+    ApplicationRecord.transaction do
+      hold_write_lock
+      now = Time.current
+      yield now unless date && closed?(date, now)
+    end
+  end
+
+  # Waits for any finish still being written. Called at or after a day's
+  # cutoff, it returns once every finish that counts for that day can be read.
+  def self.settle_finishes!
+    ApplicationRecord.transaction { hold_write_lock }
+  end
+
+  # SQLite has one write lock and a transaction takes it as it begins
+  # (BEGIN IMMEDIATE), but Rails only begins one at its first statement.
+  def self.hold_write_lock
+    ApplicationRecord.connection.execute("SELECT 1")
+  end
+  private_class_method :hold_write_lock
 
   # The first day anyone played a Daily Deal (day #1); nil before then.
   # Once a Daily Deal exists, the launch date never changes, so memoize it.

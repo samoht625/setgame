@@ -7,8 +7,8 @@ module Api
     DAY = Date.new(2026, 11, 14)
     # 11:50pm Pacific on DAY, ten minutes before it ends.
     LATE = Time.utc(2026, 11, 15, 7, 50)
-    # DAY ends at 08:00 UTC and closes at 10:00 UTC.
-    CLOSED = Time.utc(2026, 11, 15, 10, 0, 0)
+    # DAY ends at 08:00 UTC and closes at 08:15 UTC: 12:15 AM Pacific.
+    CLOSED = Time.utc(2026, 11, 15, 8, 15, 0)
     NOON = Time.utc(2026, 11, 15, 20)
 
     setup do
@@ -190,7 +190,7 @@ module Api
       end
     end
 
-    test "a Puzzle run started before midnight can finish in the next two hours, and not after the day closes" do
+    test "a Puzzle run started before midnight can finish until 12:15 AM, and not after the day closes" do
       early, late = nil
       late_headers = { "X-Player-Id" => SecureRandom.uuid }
       travel_to LATE do
@@ -200,14 +200,14 @@ module Api
       end
 
       travel_to CLOSED - 1.second do
-        finish_puzzle(early, elapsed_ms: 7_000_000)
+        finish_puzzle(early, elapsed_ms: 1_400_000)
         assert_response :success
-        assert_equal 1, ClassicPuzzle.new(DAY).total, "inside the grace the run still counts for the day it was started on"
+        assert_equal 1, ClassicPuzzle.new(DAY).total, "before 12:15 AM the run still counts for the day it was started on"
       end
 
       travel_to CLOSED do
         before = snapshot
-        finish_puzzle(late, headers: late_headers, elapsed_ms: 7_000_000)
+        finish_puzzle(late, headers: late_headers, elapsed_ms: 1_400_000)
         assert_response :unprocessable_entity
         assert_equal "day_closed", JSON.parse(response.body).fetch("error")
         assert_equal before, snapshot, "a closed day's runs are never touched"
@@ -220,7 +220,7 @@ module Api
       end
     end
 
-    test "a Daily Deal started before midnight can finish in the next two hours, and not after the day closes" do
+    test "a Daily Deal started before midnight can finish until 12:15 AM, and not after the day closes" do
       early, late = nil
       late_headers = { "X-Player-Id" => SecureRandom.uuid }
       travel_to LATE do
