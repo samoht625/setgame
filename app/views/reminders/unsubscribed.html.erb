@@ -1,5 +1,5 @@
 <h1>Daily emails are off</h1>
-<p>You won’t get any more reminders.</p>
+<p>You won’t get any more results or missed-day emails.</p>
 <%= form_with url: "/reminders/resubscribe", method: :post, data: { turbo: false } do %>
   <%= hidden_field_tag :t, @token %>
   <button type="submit" class="btn secondary">Turn back on</button>

@@ -10,7 +10,6 @@ import { signedInEmail, signInEnabled } from '../lib/player_id'
 import { signOut } from '../lib/account'
 import { openReminderDialog } from './ReminderDialog'
 import { useReminder } from '../hooks/useReminder'
-import { reminderLabel } from '../lib/reminder'
 import { getSavedName, onNameChange } from '../lib/player_name'
 import { useStreak } from '../hooks/useStreak'
 import { useTwoCardMode } from '../hooks/useTwoCardMode'
@@ -146,7 +145,7 @@ const Header: React.FC<HeaderProps> = ({ mode, page, onSwitchMode, othersOnline 
               {
                 items: [
                   { label: 'Your name', detail: name ?? undefined, onSelect: openNameDialog },
-                  ...(email ? [{ label: 'Reminder', detail: reminder?.enabled ? reminderLabel(reminder.minutes) : 'Off', onSelect: openReminderDialog }] : []),
+                  ...(email ? [{ label: 'Results email', detail: reminder?.enabled ? 'On' : 'Off', onSelect: openReminderDialog }] : []),
                   { label: 'Sound', onSelect: sound.toggle, checked: sound.enabled },
                   { label: 'Two-card sets', info: 'Pick two cards and the game picks the third', onSelect: twoCard.toggle, checked: twoCard.enabled }
                 ]

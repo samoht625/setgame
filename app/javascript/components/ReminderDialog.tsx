@@ -1,5 +1,4 @@
 import React, { useEffect, useRef, useState } from 'react'
-import TimeSelect from './TimeSelect'
 import { CloseIcon } from './Hud'
 import { getReminder, saveReminder, DEFAULT_REMINDER_MINUTES, type ReminderSetting } from '../lib/reminder'
 import { primaryButtonSmall, secondaryButtonSmall } from '../lib/buttons'
@@ -10,7 +9,7 @@ export function openReminderDialog(): void {
   window.dispatchEvent(new Event(OPEN_EVENT))
 }
 
-/** "Reminder" from the header menu (signed in). Every change saves as it's made. */
+/** "Results email" from the header menu (signed in). Every change saves as it's made. */
 const ReminderDialog: React.FC = () => {
   const ref = useRef<HTMLDialogElement | null>(null)
   const [open, setOpen] = useState(false)
@@ -54,7 +53,7 @@ const ReminderDialog: React.FC = () => {
       {open && (
         <div className="relative p-5">
           <h2 id="reminder-dialog-title" className="pr-8 text-base font-semibold">
-            Daily reminder
+            Results email
             <span className="ml-1.5 text-sm font-normal text-neutral-400 dark:text-neutral-400">{setting.enabled ? 'On' : 'Off'}</span>
           </h2>
           <button
@@ -65,14 +64,8 @@ const ReminderDialog: React.FC = () => {
           >
             <CloseIcon />
           </button>
-          <p className={`mt-2 text-balance text-sm leading-7 transition-colors ${setting.enabled ? 'text-neutral-700 dark:text-neutral-200' : 'text-neutral-500 dark:text-neutral-400'}`}>
-            Email me at{' '}
-            <TimeSelect
-              value={setting.minutes}
-              disabled={saving}
-              onChange={minutes => (setting.enabled ? void apply({ ...setting, minutes }) : setSetting({ ...setting, minutes }))}
-            />
-            {' '}if I haven’t played.
+          <p className={`mt-2 text-balance text-sm leading-relaxed transition-colors ${setting.enabled ? 'text-neutral-700 dark:text-neutral-200' : 'text-neutral-500 dark:text-neutral-400'}`}>
+            We’ll email your final rank, median &amp; best times, and streak at 12:15 AM Pacific on days you play.
           </p>
           <div className="mt-4 flex items-center gap-3">
             <button

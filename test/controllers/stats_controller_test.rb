@@ -427,6 +427,29 @@ class StatsControllerTest < ActionDispatch::IntegrationTest
     assert_select ".kind-iqr.clipped", 0
   end
 
+  test "does not expose results email metrics on public stats" do
+    reset_games
+    EmailCaptureEvent.delete_all
+    Account.delete_all
+    travel_to pacific(2026, 11, 19, 12, 0) do
+      day_a = Date.new(2026, 11, 17)
+      finish(pacific(2026, 11, 17, 14, 0), "practice-only")
+      sub = Account.create!(email: "sub@example.com", player_id: SecureRandom.uuid, reminder_enabled: true, created_at: pacific(2026, 11, 17, 9, 0))
+      finish_puzzle(pacific(2026, 11, 17, 15, 0), sub.player_id)
+      finish_puzzle(pacific(2026, 11, 18, 15, 0), sub.player_id)
+      EmailCaptureEvent.record!(player_id: sub.player_id, day_on: day_a, kind: "puzzle", event_type: "shown")
+      EmailCaptureEvent.record!(player_id: sub.player_id, day_on: day_a, kind: "puzzle", event_type: "confirmed", account_id: sub.id)
+
+      get "/stats"
+      assert_response :success
+      assert_select "h2#h-results-email", 0
+      assert_select ".email-metrics", 0
+      refute_includes response.body, "Email capture rate"
+      refute_includes response.body, "Next-day return"
+      refute_includes response.body, "sub@example.com"
+    end
+  end
+
   private
 
   def pacific(*args)

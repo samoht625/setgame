@@ -1,53 +1,102 @@
 # frozen_string_literal: true
 
-# The reminder email: one headline (the streak at risk, or which game is
-# ready), a Play button that signs this browser in, and a one-tap
-# way to turn it off. Nothing else.
+# Builds and delivers the 12:15 AM Pacific results email and missed-day nudges.
+# Every email includes RFC 8058 one-click unsubscribe headers plus a plain
+# unsubscribe link in the body.
 module ReminderMailer
-  def self.deliver(plan, streaks: nil)
-    deliver_message(message(plan, streaks: streaks), plan.account.email)
+  NAMES = { "daily" => "Daily Deal", "puzzle" => "Puzzle" }.freeze
+
+  def self.deliver(plan)
+    deliver_message(message(plan), plan.account.email)
   end
 
   def self.deliver_message(msg, to)
     ResendMail.deliver(to: to, subject: msg[:subject], html: msg[:html], text: msg[:text], headers: msg[:headers])
   end
 
-  NAMES = { "daily" => "Daily Deal", "puzzle" => "Puzzle" }.freeze
+  def self.message(plan, base: ApplicationHelper::SITE_URL)
+    account = plan.account
+    unsubscribe_url = "#{base}/reminders/unsubscribe?#{{ t: Reminder.unsubscribe_token(account) }.to_query}"
+    headers = {
+      "List-Unsubscribe" => "<#{unsubscribe_url}>",
+      "List-Unsubscribe-Post" => "List-Unsubscribe=One-Click"
+    }
 
-  def self.finished_runs(player_id, kind)
-    kind == "daily" ? SoloScore.where(player_id: player_id).where.not(daily_on: nil).count : PuzzleRun.finished.where(player_id: player_id).count
+    case plan.email_type
+    when "results"
+      results_message(plan, base: base, unsubscribe_url: unsubscribe_url, headers: headers)
+    when "nudge_1", "nudge_2"
+      nudge_message(plan, base: base, unsubscribe_url: unsubscribe_url, headers: headers)
+    else
+      raise ArgumentError, "unknown email_type: #{plan.email_type.inspect}"
+    end
   end
 
-  # `streaks` stands in for the player's real ones in a test send, e.g. { "daily" => 4 }.
-  def self.message(plan, base: ApplicationHelper::SITE_URL, streaks: nil)
-    account = plan.account
-    # The same streaks the games show: through yesterday until today's is played.
-    streaks = {
-      "daily" => DailyPuzzle.new(plan.deal_on).streak_for(account.player_id),
-      "puzzle" => ClassicPuzzle.new(plan.deal_on).streak_for(account.player_id)
-    }.merge(streaks.to_h)
-    # About one unplayed game: the one this player has finished more (Daily Deal on a tie); its streak, if any.
-    game = plan.kinds.max_by { |kind| [finished_runs(account.player_id, kind), kind == "daily" ? 1 : 0] } || "daily"
-    streak = streaks[game]
-    number = game == "daily" ? DailyPuzzle.new(plan.deal_on).number : ClassicPuzzle.new(plan.deal_on).number
-    headline = streak.positive? ? "Keep your #{streak}-day streak" : "Today’s #{NAMES[game]} is ready"
-    unsubscribe_url = "#{base}/reminders/unsubscribe?#{{ t: Reminder.unsubscribe_token(account) }.to_query}"
+  def self.results_message(plan, base:, unsubscribe_url:, headers:)
+    primary = plan.results.first
+    play_kind = plan.results.any? { |r| r.kind == "puzzle" } ? "puzzle" : primary.kind
+    play_url = "#{base}/play?#{{ t: Reminder.play_token(plan.account, plan.deal_on), to: play_kind }.to_query}"
+    cta_label = play_kind == "puzzle" ? "Play today’s puzzle" : "Play today’s Daily Deal"
+
+    today_puzzle_number = ClassicPuzzle.new(plan.deal_on).number
+    today_daily_number = DailyPuzzle.new(plan.deal_on).number
+    today_number = play_kind == "puzzle" ? today_puzzle_number : today_daily_number
+
+    subject = if plan.results.length > 1
+      "Set Daily results · #{primary.game_name} ##{primary.number} (#{primary.rank_summary})"
+    else
+      "Set #{primary.game_name} ##{primary.number} results · #{primary.rank_summary}"
+    end
+
     assigns = {
-      headline: headline,
-      line: streak.positive? ? "Play today’s #{NAMES[game]}." : nil,
-      play_url: "#{base}/play?#{{ t: Reminder.play_token(account, plan.deal_on), to: game }.to_query}",
+      date_label: plan.result_on.strftime("%b %-d"),
+      results: plan.results,
+      play_url: play_url,
+      cta_label: cta_label,
+      today_number: today_number,
+      today_game_name: NAMES[play_kind],
       unsubscribe_url: unsubscribe_url
     }
-    # The day's number makes every subject new, so mail apps never thread days together.
-    subject = ["Set #{NAMES[game]} ##{number}", (streak.positive? ? "#{streak}-day streak" : nil)].compact.join(" · ")
+
+    {
+      subject: subject,
+      html: ApplicationController.render(template: "reminder_mailer/results", formats: [:html], layout: false, assigns: assigns),
+      text: ApplicationController.render(template: "reminder_mailer/results", formats: [:text], layout: false, assigns: assigns),
+      headers: headers
+    }
+  end
+
+  def self.nudge_message(plan, base:, unsubscribe_url:, headers:)
+    game = plan.preferred_game == "daily" ? "daily" : "puzzle"
+    game_name = NAMES[game]
+    today_number = game == "daily" ? DailyPuzzle.new(plan.deal_on).number : ClassicPuzzle.new(plan.deal_on).number
+    yesterday_number = game == "daily" ? DailyPuzzle.new(plan.result_on).number : ClassicPuzzle.new(plan.result_on).number
+    play_url = "#{base}/play?#{{ t: Reminder.play_token(plan.account, plan.deal_on), to: game }.to_query}"
+    cta_label = game == "puzzle" ? "Play today’s puzzle" : "Play today’s Daily Deal"
+
+    if plan.email_type == "nudge_1"
+      subject = "You missed yesterday’s Set #{game_name} ##{yesterday_number}"
+      headline = "You missed yesterday’s #{game_name}"
+      line = "Today’s #{game_name} (##{today_number}) is live. Play today and we’ll email your final rank at 12:15 AM PT."
+    else
+      subject = "Set #{game_name} ##{today_number} is waiting"
+      headline = "Today’s #{game_name} is ready"
+      line = "It’s been a week since your last game. Jump back in whenever you’re ready — we won’t email you again until you play."
+    end
+
+    assigns = {
+      headline: headline,
+      line: line,
+      play_url: play_url,
+      cta_label: cta_label,
+      unsubscribe_url: unsubscribe_url
+    }
+
     {
       subject: subject,
       html: ApplicationController.render(template: "reminder_mailer/reminder", formats: [:html], layout: false, assigns: assigns),
       text: ApplicationController.render(template: "reminder_mailer/reminder", formats: [:text], layout: false, assigns: assigns),
-      headers: {
-        "List-Unsubscribe" => "<#{unsubscribe_url}>",
-        "List-Unsubscribe-Post" => "List-Unsubscribe=One-Click"
-      }
+      headers: headers
     }
   end
 end

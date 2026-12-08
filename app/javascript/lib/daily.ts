@@ -100,6 +100,47 @@ export function puzzleShareLink(result: DailyShare): ShareLink {
   return resultLink('Set Puzzle', PUZZLE_URL, result)
 }
 
+export function formatRankSummary(rank: number, total: number, percentile?: number): string {
+  if (total <= 1) return `#${rank} of ${total}`
+  const pct = percentile ?? Math.min(100, Math.max(1, Math.ceil((rank * 100) / total)))
+  return `#${rank} of ${total}, top ${pct}%`
+}
+
+export type YesterdayShare = {
+  kind: 'daily' | 'puzzle'
+  number: number
+  elapsedMs: number
+  rank: number
+  total: number
+  percentile: number
+  medianMs: number | null
+  bestMs: number | null
+  streak?: number
+  marks?: string
+  token?: string
+}
+
+export function yesterdayRankShareLink(result: YesterdayShare): ShareLink {
+  const name = result.kind === 'puzzle' ? 'Set Puzzle' : 'Set Daily Deal'
+  const base = result.kind === 'puzzle' ? PUZZLE_URL : DAILY_URL
+  const title = `${name} #${result.number}`
+  const standingParts = [`🏆 ${formatRankSummary(result.rank, result.total, result.percentile)}`]
+  if (result.streak && result.streak >= 2) standingParts.push(`🔥 ${result.streak} days`)
+  const compareParts: string[] = []
+  if (result.medianMs !== null) compareParts.push(`Median ${formatTime(result.medianMs)}`)
+  if (result.bestMs !== null) compareParts.push(`Best ${formatTime(result.bestMs)}`)
+  return {
+    title,
+    text: [
+      `${title} · ${formatTime(result.elapsedMs)}`,
+      standingParts.join(' · '),
+      compareParts.join(' · '),
+      shareGrid(result.marks)
+    ].filter(Boolean).join('\n'),
+    url: result.token ? `${base}?r=${encodeURIComponent(result.token)}` : base
+  }
+}
+
 const ORDINAL_SUFFIXES: Partial<Record<Intl.LDMLPluralRule, string>> = { one: 'st', two: 'nd', few: 'rd' }
 const ordinalRules = new Intl.PluralRules('en-US', { type: 'ordinal' })
 

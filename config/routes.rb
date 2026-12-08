@@ -28,6 +28,7 @@ Rails.application.routes.draw do
     post "sign_in", to: "sign_in#create"
     delete "sign_in", to: "sign_in#destroy"
     patch "reminder", to: "reminders#update"
+    post "email_capture/prompt", to: "email_capture#prompt"
     patch "settings", to: "settings#update"
   end
 
@@ -47,6 +48,9 @@ Rails.application.routes.draw do
 
   # Anonymous stats over every found set
   get '/stats' => 'stats#show', as: :stats
+
+  # Private admin metrics for the results email loop (gated by SETGAME_ADMIN_TOKEN)
+  get '/admin/email_metrics' => 'admin/email_metrics#show', as: :admin_email_metrics
 
   # Today's Daily Deal. Its shared result links point here.
   get '/daily' => 'home#daily', as: :daily

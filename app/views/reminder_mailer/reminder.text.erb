@@ -1,5 +1,5 @@
 <%= [@headline, @line].compact.join("\n") %>
 
-Play: <%= @play_url %>
+<%= @cta_label || "Play today's puzzle" %>: <%= @play_url %>
 
-Don't want these? Turn off daily emails: <%= @unsubscribe_url %>
+Don't want these? Unsubscribe: <%= @unsubscribe_url %>

@@ -1,22 +1,41 @@
 # frozen_string_literal: true
 
-# Opt-in reminder emails.
+# Daily 12:15 AM Pacific results & missed-day nudge emails.
 #
-# Send rule: once a day, at the account's chosen local time, look at the
-# current deal day (Pacific, like the games). Finished both the Daily Deal
-# and the Puzzle: skip. Finished one: the email is about the other. Neither:
-# it's about the Daily Deal and mentions the Puzzle. At most one reminder per
-# account per local day and per deal day; a run that's late (the host was down)
-# still sends up to CATCH_UP after the chosen time, never later.
+# Schedule: 12:15 AM Pacific (America/Los_Angeles), using standings as of
+# 12:15 AM PT so late finishers up to 12:15 AM PT are included:
+#   - Played yesterday (Puzzle and/or Daily Deal): send a results email with
+#     final rank & percentile across ALL players (including anonymous), time vs
+#     median & best, streak, and a "Play today's puzzle" button.
+#   - Missed yesterday after playing the day before (1 missed day): send one
+#     "you missed yesterday" nudge (`nudge_1`).
+#   - Still hasn't played a week later (7 days after `nudge_1`, i.e. 8 missed
+#     days): send one final nudge (`nudge_2`).
+#   - Anything else (never played, days between nudges, or past `nudge_2`):
+#     send nothing until they play again.
+#
+# Guardrails:
+#   - At most one email per account per Pacific day (enforced by unique indexes
+#     on reminder_deliveries).
+#   - Never send a results email when the player did not finish a daily game
+#     yesterday.
+#   - Catch-up window (CATCH_UP) handles delayed runs or retries on transient
+#     Resend errors, while never sending late in the day.
 module Reminder
-  # Half-hourly choices, minutes after local midnight.
+  # Kept for legacy Account validation compatibility.
   TIMES = (0...48).map { |i| i * 30 }.freeze
   DEFAULT_MINUTES = 480
+  SEND_OFFSET = 15.minutes
   CATCH_UP = 3.hours
   # Resend allows a few requests a second; stay well under it.
   SEND_INTERVAL = 0.6
+  # Days missed after last_played_on for each nudge:
+  # - day after a missed day: played D, missed D+1 -> nudge_1 at 12:15 AM PT on D+2 (missed_days == 1)
+  # - one week later: nudge_2 at 12:15 AM PT on D+9 (7 days after nudge_1, missed_days == 8)
+  FIRST_NUDGE_MISSED_DAYS = 1
+  SECOND_NUDGE_MISSED_DAYS = 8
 
-  Plan = Struct.new(:account, :local_on, :deal_on, :kinds, keyword_init: true)
+  Plan = Struct.new(:account, :deal_on, :result_on, :email_type, :results, :preferred_game, keyword_init: true)
 
   def self.label(minutes)
     hour, minute = minutes.to_i.divmod(60)
@@ -28,37 +47,85 @@ module Reminder
     minutes if minutes && TIMES.include?(minutes)
   end
 
-  # The account's reminder for `now`, or nil when it isn't due: not yet the
-  # chosen time today, past the catch-up window, or already decided today.
-  def self.due(account, now: Time.current)
-    local = now.in_time_zone(account.zone)
-    chosen = local.beginning_of_day + account.reminder_minutes.minutes
-    return nil unless local >= chosen && local < chosen + CATCH_UP
-    # Turned on (or moved) after today's time had passed: the first one is tomorrow's.
-    return nil if account.reminder_on_since && account.reminder_on_since > chosen
+  # The account's scheduled email for `now`, or nil when nothing is due.
+  def self.due(account, now: Time.current, summaries: {})
+    return nil unless account.reminder_enabled?
 
-    deal_on = DailyPuzzle.today(now).date
-    existing = account.reminder_deliveries.where(local_on: local.to_date).or(account.reminder_deliveries.where(deal_on: deal_on))
+    pt = now.in_time_zone(DailyPuzzle::TIME_ZONE)
+    deal_on = pt.to_date
+    send_at = pt.beginning_of_day + SEND_OFFSET
+    return nil unless pt >= send_at && pt < send_at + CATCH_UP
+    # Turned on after today's 12:15 AM PT send: first eligible send is tomorrow at 12:15 AM PT.
+    return nil if account.reminder_on_since && account.reminder_on_since > send_at
+
+    existing = account.reminder_deliveries.where(deal_on: deal_on).or(account.reminder_deliveries.where(local_on: deal_on))
     return nil if existing.where.not(status: "failed").exists? || existing.where("attempts >= ?", ReminderDelivery::MAX_ATTEMPTS).exists?
 
-    Plan.new(account: account, local_on: local.to_date, deal_on: deal_on, kinds: remaining(account.player_id, deal_on))
+    result_on = deal_on - 1.day
+    results = DailyStanding.results_for(account.player_id, result_on, summaries: summaries, as_of: send_at)
+    if results.any?
+      return Plan.new(
+        account: account,
+        deal_on: deal_on,
+        result_on: result_on,
+        email_type: "results",
+        results: results,
+        preferred_game: results.first.kind
+      )
+    end
+
+    last_played = last_played_on(account.player_id, before: deal_on)
+    return nil unless last_played
+
+    missed_days = (result_on - last_played).to_i
+    if missed_days == FIRST_NUDGE_MISSED_DAYS && !nudge_sent?(account, "nudge_1", after: last_played)
+      Plan.new(
+        account: account,
+        deal_on: deal_on,
+        result_on: result_on,
+        email_type: "nudge_1",
+        results: [],
+        preferred_game: preferred_game(account.player_id)
+      )
+    elsif missed_days == SECOND_NUDGE_MISSED_DAYS && !nudge_sent?(account, "nudge_2", after: last_played)
+      Plan.new(
+        account: account,
+        deal_on: deal_on,
+        result_on: result_on,
+        email_type: "nudge_2",
+        results: [],
+        preferred_game: preferred_game(account.player_id)
+      )
+    end
   end
 
-  # What's left to play on the deal day: %w[daily puzzle], one of them, or [].
-  def self.remaining(player_id, deal_on)
-    kinds = []
-    kinds << "daily" unless SoloScore.exists?(player_id: player_id, daily_on: deal_on)
-    kinds << "puzzle" unless PuzzleRun.finished.exists?(player_id: player_id, puzzle_on: deal_on)
-    kinds
+  # Latest Pacific day strictly before `before` on which this player finished
+  # either a Puzzle or a Daily Deal.
+  def self.last_played_on(player_id, before:)
+    [
+      PuzzleRun.finished.where(player_id: player_id).where("puzzle_on < ?", before).maximum(:puzzle_on),
+      SoloScore.where(player_id: player_id).where("daily_on < ?", before).maximum(:daily_on)
+    ].compact.max
   end
 
-  # Sends every due reminder. Safe to run as often as you like, and from
-  # overlapping processes: a reminder is claimed by inserting its row before
-  # anything is sent.
+  def self.nudge_sent?(account, email_type, after:)
+    account.reminder_deliveries.where(email_type: email_type, status: "sent").where("deal_on > ?", after).exists?
+  end
+
+  # The mode this player finishes more (Puzzle wins on a tie since it is the front door).
+  def self.preferred_game(player_id)
+    puzzle_count = PuzzleRun.finished.where(player_id: player_id).count
+    daily_count = SoloScore.where(player_id: player_id).where.not(daily_on: nil).count
+    daily_count > puzzle_count ? "daily" : "puzzle"
+  end
+
+  # Sends every due 12:15 AM PT results / nudge email. Safe to run repeatedly or
+  # from overlapping processes: each day is claimed atomically before sending.
   def self.run!(now: Time.current, logger: Rails.logger, pause: SEND_INTERVAL)
     counts = Hash.new(0)
+    summaries = {}
     Account.with_reminder.find_each do |account|
-      plan = due(account, now: now)
+      plan = due(account, now: now, summaries: summaries)
       next unless plan
 
       outcome = deliver(plan, logger: logger)
@@ -70,56 +137,93 @@ module Reminder
 
   # Claims the day, then sends or skips. Returns :sent, :skipped, :failed or :taken.
   def self.deliver(plan, logger: Rails.logger)
-    delivery = claim(plan)
-    return :taken unless delivery
-
-    if plan.kinds.empty?
-      delivery.update!(status: "skipped", kinds: "")
-      logger.info("[Reminder] skipped account=#{plan.account.id} deal=#{plan.deal_on} (both finished)")
+    if plan.email_type == "results" && Array(plan.results).empty?
+      logger.warn("[Reminder] refused results email with no played results account=#{plan.account.id} deal=#{plan.deal_on}")
       return :skipped
     end
 
+    delivery = claim(plan)
+    return :taken unless delivery
+
+    kinds = plan.results.any? ? plan.results.map(&:kind).join(",") : plan.preferred_game.to_s
     result = ReminderMailer.deliver(plan)
     if result.ok?
-      delivery.update!(status: "sent", kinds: plan.kinds.join(","), resend_id: result.id, error: nil)
-      logger.info("[Reminder] sent account=#{plan.account.id} deal=#{plan.deal_on} kinds=#{plan.kinds.join(',')} resend_id=#{result.id}")
+      delivery.update!(status: "sent", email_type: plan.email_type, kinds: kinds, resend_id: result.id, error: nil)
+      logger.info("[Reminder] sent account=#{plan.account.id} deal=#{plan.deal_on} type=#{plan.email_type} kinds=#{kinds} resend_id=#{result.id}")
       :sent
     else
-      delivery.update!(status: "failed", kinds: plan.kinds.join(","), error: result.error.to_s.first(300))
-      logger.warn("[Reminder] failed account=#{plan.account.id} deal=#{plan.deal_on} attempt=#{delivery.attempts}: #{result.error.to_s.first(200)}")
+      delivery.update!(status: "failed", email_type: plan.email_type, kinds: kinds, error: result.error.to_s.first(300))
+      logger.warn("[Reminder] failed account=#{plan.account.id} deal=#{plan.deal_on} type=#{plan.email_type} attempt=#{delivery.attempts}: #{result.error.to_s.first(200)}")
       :failed
     end
   end
 
   # A one-off send outside the schedule (testing): records nothing, so the
-  # day's scheduled reminder still happens. Returns ResendMail::Result.
-  def self.send_test!(account, now: Time.current, logger: Rails.logger, streaks: nil)
+  # scheduled run still happens normally. Returns ResendMail::Result.
+  def self.send_test!(account, now: Time.current, logger: Rails.logger, email_type: "results")
     deal_on = DailyPuzzle.today(now).date
-    kinds = remaining(account.player_id, deal_on).presence || %w[daily puzzle]
-    plan = Plan.new(account: account, local_on: now.in_time_zone(account.zone).to_date, deal_on: deal_on, kinds: kinds)
-    result = ReminderMailer.deliver(plan, streaks: streaks)
-    logger.info("[Reminder] test send account=#{account.id} deal=#{deal_on} kinds=#{kinds.join(',')} ok=#{result.ok?} resend_id=#{result.id}")
+    result_on = deal_on - 1.day
+    results = if email_type == "results"
+      DailyStanding.results_for(account.player_id, result_on).presence || [sample_result(result_on)]
+    else
+      []
+    end
+    plan = Plan.new(
+      account: account,
+      deal_on: deal_on,
+      result_on: result_on,
+      email_type: email_type,
+      results: results,
+      preferred_game: results.first&.kind || preferred_game(account.player_id)
+    )
+    result = ReminderMailer.deliver(plan)
+    logger.info("[Reminder] test send account=#{account.id} deal=#{deal_on} type=#{email_type} ok=#{result.ok?} resend_id=#{result.id}")
     result
+  end
+
+  def self.sample_result(date)
+    puzzle = ClassicPuzzle.new(date)
+    DailyStanding::PlayerResult.new(
+      kind: "puzzle",
+      date: date,
+      number: puzzle.number,
+      elapsed_ms: 48_000,
+      rank: 42,
+      total: 310,
+      percentile: 14,
+      median_ms: 72_000,
+      best_ms: 19_000,
+      streak: 5,
+      marks: "hhhhhh",
+      share_token: DailyShare.token(kind: "puzzle", number: puzzle.number, elapsed_ms: 48_000, rank: 42, total: 310, streak: 5, marks: "hhhhhh")
+    )
   end
 
   # The day's row, newly made or a failed one retried, marked sending. Nil
   # when another run already has it.
   def self.claim(plan)
-    ReminderDelivery.create!(account: plan.account, local_on: plan.local_on, deal_on: plan.deal_on, status: "sending", attempts: 1)
+    ReminderDelivery.create!(
+      account: plan.account,
+      local_on: plan.deal_on,
+      deal_on: plan.deal_on,
+      email_type: plan.email_type,
+      status: "sending",
+      attempts: 1
+    )
   rescue ActiveRecord::RecordNotUnique
-    retried = ReminderDelivery.where(account: plan.account, local_on: plan.local_on, deal_on: plan.deal_on, status: "failed")
+    retried = ReminderDelivery.where(account: plan.account, deal_on: plan.deal_on, status: "failed")
       .where("attempts < ?", ReminderDelivery::MAX_ATTEMPTS)
-      .update_all(["status = 'sending', attempts = attempts + 1, updated_at = ?", Time.current])
-    retried == 1 ? ReminderDelivery.find_by!(account: plan.account, local_on: plan.local_on) : nil
+      .update_all(["status = 'sending', email_type = ?, attempts = attempts + 1, updated_at = ?", plan.email_type, Time.current])
+    retried == 1 ? ReminderDelivery.find_by!(account: plan.account, deal_on: plan.deal_on) : nil
   end
 
-  # When the account's next reminder can go out (whether or not there will be
-  # anything left to play then): its chosen local time, today or tomorrow.
+  # Next 12:15 AM Pacific after max(account.reminder_on_since, now).
   def self.next_at(account, now: Time.current)
-    local = now.in_time_zone(account.zone)
-    today = local.beginning_of_day + account.reminder_minutes.minutes
-    since = [account.reminder_on_since, now].compact.max
-    today >= since ? today : (local.beginning_of_day + 1.day + account.reminder_minutes.minutes)
+    since = [account.reminder_on_since, now].compact.max.in_time_zone(DailyPuzzle::TIME_ZONE)
+    target = since.beginning_of_day + SEND_OFFSET
+    return target if target >= since
+
+    (since.to_date + 1.day).in_time_zone(DailyPuzzle::TIME_ZONE).beginning_of_day + SEND_OFFSET
   end
 
   # Signed links. Play offers to sign the browser in for a couple of days; unsubscribe never expires.

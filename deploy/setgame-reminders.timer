@@ -1,5 +1,5 @@
 [Unit]
-Description=Send due Set reminder emails every 5 minutes
+Description=Check for due Set 12:15 AM Pacific results emails every 5 minutes (handles DST & retries)
 
 [Timer]
 OnCalendar=*:0/5

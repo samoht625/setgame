@@ -38,7 +38,7 @@ module Api
         get "/api/daily", headers: @headers
         assert_response :success
         me = JSON.parse(response.body).fetch("me")
-        assert_equal({ "attempted" => true, "streak" => 0, "result" => nil }, me)
+        assert_equal({ "attempted" => true, "streak" => 0, "result" => nil, "yesterday" => nil }, me)
       end
 
       travel_to Time.utc(2026, 10, 4, 7) do
@@ -79,8 +79,11 @@ module Api
         assert_equal(
           { "attempted" => true, "streak" => 2, "result" => { "display_name" => "Daily", "elapsed_ms" => elapsed_ms, "misses" => 3, "rank" => 2, "total" => 2,
                                                          "streak" => 2, "replay" => true } },
-          me.merge("result" => result.except("share_token", "marks"))
+          me.except("yesterday").merge("result" => result.except("share_token", "marks"))
         )
+        yesterday = me.fetch("yesterday")
+        assert_equal({ "kind" => "daily", "date" => "2026-10-02", "number" => 1, "elapsed_ms" => 50_000, "rank" => 1, "total" => 1 },
+                     yesterday.slice("kind", "date", "number", "elapsed_ms", "rank", "total"))
         assert_match(/\A[gyr]+\z/, result.fetch("marks"))
         shared = DailyShare.verify(result.fetch("share_token"))
         assert_equal [2, elapsed_ms, 2, 2, 2, result.fetch("marks")], [shared.number, shared.elapsed_ms, shared.rank, shared.total, shared.streak, shared.marks]

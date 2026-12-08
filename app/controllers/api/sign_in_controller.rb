@@ -1,10 +1,10 @@
 # frozen_string_literal: true
 
 module Api
-  # Optional email sign-in. The response never says whether an email already
-  # has an account.
+  # Optional email sign-in and finish-screen midnight results email capture.
+  # The response never says whether an email already has an account.
   class SignInController < BaseController
-    # Emails a one-tap sign-in link.
+    # Emails a one-tap sign-in / confirm link.
     def create
       return render json: { error: "unavailable" }, status: :service_unavailable unless SignInMailer.enabled?
 
@@ -12,10 +12,40 @@ module Api
       return render json: { error: "invalid_email" }, status: :unprocessable_entity unless email
       return render json: { error: "rate_limited" }, status: :too_many_requests if SignInToken.rate_limited?(email: email, ip: request.remote_ip)
 
-      reminder = Reminder.valid_minutes(params[:reminder_minutes]) if params[:reminder_minutes].present?
-      record, token = SignInToken.issue!(email: email, ip: request.remote_ip, return_to: params[:return_to].to_s, time_zone: params[:time_zone], reminder_minutes: reminder)
-      sent = SignInMailer.deliver(to: email, url: sign_in_url(token: token), reminder: reminder && Reminder.label(reminder))
+      results_email = ActiveModel::Type::Boolean.new.cast(params[:results_email])
+      reminder = if params[:reminder_minutes].present?
+        Reminder.valid_minutes(params[:reminder_minutes])
+      elsif results_email
+        Reminder::DEFAULT_MINUTES
+      end
+
+      capture_source = params[:capture_source].to_s.presence
+      capture_kind = params[:capture_kind].to_s.presence
+      # Remember this anonymous browser's verified player_id so even opening
+      # the confirm link on another device still attaches today's run.
+      anonymous_player_id = current_account.nil? && !Account.owns_player?(current_player_id) ? current_player_id : nil
+
+      record, token = SignInToken.issue!(
+        email: email,
+        ip: request.remote_ip,
+        return_to: params[:return_to].to_s,
+        time_zone: params[:time_zone],
+        reminder_minutes: reminder,
+        capture_source: capture_source,
+        capture_kind: capture_kind,
+        player_id: anonymous_player_id
+      )
+      sent = SignInMailer.deliver(to: email, url: sign_in_url(token: token), results_email: record.results_email?)
       return render json: { error: "send_failed" }, status: :bad_gateway unless sent
+
+      if record.capture_source == "finish" && record.capture_kind.present?
+        EmailCaptureEvent.record!(
+          player_id: current_player_id,
+          day_on: DailyPuzzle.today.date,
+          kind: record.capture_kind,
+          event_type: "submitted"
+        )
+      end
 
       cookies.signed[SignInToken::REQUEST_COOKIE] = secure_cookie(record.id, SignInToken::LIFETIME)
       render json: { ok: true }

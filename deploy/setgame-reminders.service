@@ -1,5 +1,5 @@
 [Unit]
-Description=Set reminder emails (sends what's due, then exits)
+Description=Set 12:15 AM Pacific results & nudge emails (sends what's due, then exits)
 After=network-online.target setgame.service
 
 [Service]

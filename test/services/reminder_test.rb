@@ -4,228 +4,233 @@ require "test_helper"
 require "minitest/mock"
 
 class ReminderTest < ActiveSupport::TestCase
-  # 8:00 AM in Los Angeles on Oct 20 (15:00 UTC).
-  LA_8AM = Time.utc(2026, 10, 20, 15)
+  # 12:15 AM Pacific on Nov 10, 2026 (PST = UTC-8, so 08:15 UTC).
+  SEND_AT_PT = Time.utc(2026, 11, 10, 8, 15)
+  YESTERDAY = Date.new(2026, 11, 9)
+  TODAY = Date.new(2026, 11, 10)
 
   setup do
     ResendMail.deliveries.clear
-    # Turned on well before the days these tests send on.
-    @account = travel_to(LA_8AM - 30.days) do
+    @account = travel_to(SEND_AT_PT - 30.days) do
       Account.create!(email: "rose@example.com", player_id: SecureRandom.uuid, time_zone: "America/Los_Angeles",
                       reminder_enabled: true, reminder_minutes: 480)
     end
   end
 
-  test "labels and times" do
-    assert_equal "8:00 AM", Reminder.label(480)
-    assert_equal "12:30 PM", Reminder.label(750)
-    assert_equal "12:00 AM", Reminder.label(0)
-    assert_equal 48, Reminder::TIMES.length
-    assert_nil Reminder.valid_minutes(485)
-  end
+  test "sends 12:15 AM PT results email with rank, percentile, median, best, streak, play button, and one-click unsubscribe" do
+    # 3 anonymous players + @account (2nd fastest of 4 => top 50%).
+    finish_puzzle(YESTERDAY, player_id: SecureRandom.uuid, elapsed_ms: 19_000)
+    finish_puzzle(YESTERDAY - 1.day, player_id: @account.player_id, elapsed_ms: 55_000)
+    finish_puzzle(YESTERDAY, player_id: @account.player_id, elapsed_ms: 48_000)
+    finish_puzzle(YESTERDAY, player_id: SecureRandom.uuid, elapsed_ms: 72_000)
+    finish_puzzle(YESTERDAY, player_id: SecureRandom.uuid, elapsed_ms: 90_000)
 
-  test "neither played: one email about the Daily Deal that mentions the Puzzle" do
-    counts = Reminder.run!(now: LA_8AM, pause: 0)
+    counts = Reminder.run!(now: SEND_AT_PT, pause: 0)
     assert_equal({ sent: 1 }, counts.to_h.symbolize_keys)
+
     mail = ResendMail.deliveries.sole
-    assert_equal "Set Daily Deal ##{DailyPuzzle.new(Date.new(2026, 10, 20)).number}", mail[:subject]
-    assert_equal "Today’s Daily Deal is ready\n\nPlay:", mail[:text][/\A.*?Play:/m]
-    assert_match(/to=daily$/, mail[:text])
-    assert_match %r{/play\?}, mail[:text]
+    assert_includes mail[:subject], "#2 of 4, top 50%"
+    assert_includes mail[:html], "#2 of 4"
+    assert_includes mail[:html], "top 50%"
+    assert_includes mail[:html], "0:48"   # player's time
+    assert_includes mail[:html], "1:00"   # median of [19s, 48s, 72s, 90s] = 60s
+    assert_includes mail[:html], "0:19"   # best
+    assert_includes mail[:html], "2-day streak"
+    assert_includes mail[:html], "Play today’s puzzle"
+    assert_match %r{/play\?}, mail[:html]
+    assert_match %r{to=puzzle}, mail[:text]
+
     assert_match %r{\A<https://setdaily\.app/reminders/unsubscribe\?t=.+>\z}, mail[:headers]["List-Unsubscribe"]
     assert_equal "List-Unsubscribe=One-Click", mail[:headers]["List-Unsubscribe-Post"]
-    refute_match(/free/i, mail[:html])
+    unsubscribe = mail[:headers]["List-Unsubscribe"][1..-2]
+    assert_includes mail[:html], ERB::Util.html_escape(unsubscribe)
+    assert_includes mail[:text], unsubscribe
+
     delivery = ReminderDelivery.sole
-    assert_equal ["sent", Date.new(2026, 10, 20), Date.new(2026, 10, 20), "daily,puzzle"], [delivery.status, delivery.local_on, delivery.deal_on, delivery.kinds]
+    assert_equal ["sent", "results", TODAY, TODAY, "puzzle"],
+                 [delivery.status, delivery.email_type, delivery.deal_on, delivery.local_on, delivery.kinds]
   end
 
-  test "finished only the Daily Deal: the email is about the Puzzle, with its streak" do
-    travel_to LA_8AM do
-      finish_daily(Date.new(2026, 10, 20))
-      finish_puzzle(Date.new(2026, 10, 18))
-      finish_puzzle(Date.new(2026, 10, 19))
-    end
-    Reminder.run!(now: LA_8AM, pause: 0)
+  test "standings reflect finishers as of 12:15 AM PT, including 12:00-12:15 AM finishers and excluding post-12:15 AM finishers" do
+    # Player finished at 12:10 AM PT (inside grace before 12:15 AM PT) -> included!
+    finish_puzzle(YESTERDAY, player_id: @account.player_id, elapsed_ms: 45_000, completed_at: SEND_AT_PT - 5.minutes)
+    # Faster anonymous finisher at 12:14 AM PT -> included!
+    finish_puzzle(YESTERDAY, player_id: SecureRandom.uuid, elapsed_ms: 30_000, completed_at: SEND_AT_PT - 1.minute)
+    # Even faster anonymous finisher at 12:30 AM PT -> excluded from 12:15 AM PT standings even during 1:00 AM PT catch-up!
+    finish_puzzle(YESTERDAY, player_id: SecureRandom.uuid, elapsed_ms: 15_000, completed_at: SEND_AT_PT + 15.minutes)
+
+    counts = Reminder.run!(now: SEND_AT_PT + 45.minutes, pause: 0)
+    assert_equal({ sent: 1 }, counts.to_h.symbolize_keys)
+
     mail = ResendMail.deliveries.sole
-    assert_equal "Set Puzzle ##{ClassicPuzzle.new(Date.new(2026, 10, 20)).number} · 2-day streak", mail[:subject]
-    assert_match "Keep your 2-day streak\nPlay today’s Puzzle.\n\nPlay:", mail[:text]
-    refute_match "waiting too", mail[:text]
-    assert_match(/to=puzzle$/, mail[:text])
+    assert_includes mail[:subject], "#2 of 2, top 100%"
+    assert_includes mail[:html], "0:30"
+    refute_includes mail[:html], "0:15"
   end
 
-  test "finished only the Puzzle: the email is about the Daily Deal, with its streak" do
-    travel_to LA_8AM do
-      finish_puzzle(Date.new(2026, 10, 20))
-      finish_daily(Date.new(2026, 10, 19))
-    end
-    Reminder.run!(now: LA_8AM, pause: 0)
+  test "includes both Puzzle and Daily Deal in a single email when both were played yesterday" do
+    finish_puzzle(YESTERDAY, player_id: @account.player_id, elapsed_ms: 42_000)
+    finish_daily(YESTERDAY, player_id: @account.player_id, elapsed_ms: 125_000)
+
+    counts = Reminder.run!(now: SEND_AT_PT, pause: 0)
+    assert_equal({ sent: 1 }, counts.to_h.symbolize_keys)
+    assert_equal 1, ResendMail.deliveries.length, "at most one email per day per person"
+
     mail = ResendMail.deliveries.sole
-    assert_equal "Set Daily Deal ##{DailyPuzzle.new(Date.new(2026, 10, 20)).number} · 1-day streak", mail[:subject]
-    assert_match "Play today’s Daily Deal.", mail[:html]
-    assert_match(/to=daily$/, mail[:text])
+    assert_includes mail[:html], "Puzzle ##{ClassicPuzzle.new(YESTERDAY).number}"
+    assert_includes mail[:html], "Daily Deal ##{DailyPuzzle.new(YESTERDAY).number}"
+    assert_equal "puzzle,daily", ReminderDelivery.sole.kinds
   end
 
-  test "finished both: skipped, and decided for the day" do
-    travel_to LA_8AM do
-      finish_daily(Date.new(2026, 10, 20))
-      finish_puzzle(Date.new(2026, 10, 20))
-    end
-    assert_equal({ skipped: 1 }, Reminder.run!(now: LA_8AM, pause: 0).to_h.symbolize_keys)
+  test "never sends a results email when the player did not play yesterday" do
+    # Never played at all -> nothing sent.
+    assert_empty Reminder.run!(now: SEND_AT_PT, pause: 0)
     assert_empty ResendMail.deliveries
-    assert_equal "skipped", ReminderDelivery.sole.status
-    assert_empty Reminder.run!(now: LA_8AM + 30.minutes, pause: 0)
+
+    # Defense-in-depth inside deliver: refuses a results plan with empty results.
+    bad_plan = Reminder::Plan.new(account: @account, deal_on: TODAY, result_on: YESTERDAY, email_type: "results", results: [])
+    assert_equal :skipped, Reminder.deliver(bad_plan)
+    assert_empty ResendMail.deliveries
   end
 
-  test "only at the chosen time, with a catch-up window" do
-    assert_empty Reminder.run!(now: LA_8AM - 1.minute, pause: 0)
-    assert_empty Reminder.run!(now: LA_8AM + Reminder::CATCH_UP, pause: 0), "too late to be useful"
-    assert_equal 1, Reminder.run!(now: LA_8AM + 2.hours, pause: 0)[:sent], "the host was down at 8: still sent at 10"
-  end
+  test "nudge cadence: one nudge the day after a missed day, one more a week later, then nothing until they play again" do
+    # Played on Nov 9.
+    finish_puzzle(YESTERDAY, player_id: @account.player_id, elapsed_ms: 45_000)
 
-  test "never twice a day, across runs and restarts" do
-    Reminder.run!(now: LA_8AM, pause: 0)
-    Reminder.run!(now: LA_8AM + 5.minutes, pause: 0)
-    Reminder.run!(now: LA_8AM + 2.hours, pause: 0)
-    assert_equal 1, ResendMail.deliveries.length
-    plan = Reminder.due(@account, now: LA_8AM)
-    assert_nil plan
+    # Nov 10 12:15 AM PT: results email for Nov 9.
+    assert_equal({ sent: 1 }, Reminder.run!(now: SEND_AT_PT, pause: 0).to_h.symbolize_keys)
+    assert_equal "results", ReminderDelivery.last.email_type
 
-    # Two overlapping runs racing for the same day: only one claim wins.
-    other = Reminder::Plan.new(account: @account, local_on: Date.new(2026, 10, 20), deal_on: Date.new(2026, 10, 20), kinds: %w[daily])
-    assert_equal :taken, Reminder.deliver(other)
-    assert_equal 1, ResendMail.deliveries.length
+    # Missed Nov 10 -> Nov 11 12:15 AM PT: nudge_1 ("you missed yesterday").
+    assert_equal({ sent: 1 }, Reminder.run!(now: SEND_AT_PT + 1.day, pause: 0).to_h.symbolize_keys)
+    assert_equal "nudge_1", ReminderDelivery.last.email_type
+    assert_match(/missed yesterday/i, ResendMail.deliveries.last[:subject])
+    assert_match(/missed yesterday/i, ResendMail.deliveries.last[:text])
 
-    # Next day, again.
-    Reminder.run!(now: LA_8AM + 1.day, pause: 0)
+    # Nov 12..Nov 17 (6 days between nudge_1 and nudge_2): silence.
+    (2..7).each do |offset|
+      assert_empty Reminder.run!(now: SEND_AT_PT + offset.days, pause: 0), "no email on day +#{offset}"
+    end
     assert_equal 2, ResendMail.deliveries.length
+
+    # Nov 18 12:15 AM PT (7 days after nudge_1): nudge_2.
+    assert_equal({ sent: 1 }, Reminder.run!(now: SEND_AT_PT + 8.days, pause: 0).to_h.symbolize_keys)
+    assert_equal "nudge_2", ReminderDelivery.last.email_type
+    assert_match(/won’t email you again until you play/i, ResendMail.deliveries.last[:text])
+
+    # Nov 19..Nov 30: nothing until they play again!
+    (9..20).each do |offset|
+      assert_empty Reminder.run!(now: SEND_AT_PT + offset.days, pause: 0), "silent after second nudge on day +#{offset}"
+    end
+    assert_equal 3, ResendMail.deliveries.length
+
+    # Player comes back on Nov 25!
+    comeback_day = Date.new(2026, 11, 25)
+    finish_puzzle(comeback_day, player_id: @account.player_id, elapsed_ms: 39_000)
+
+    # Nov 26 12:15 AM PT: results email resumes!
+    comeback_send = Time.utc(2026, 11, 26, 8, 15)
+    assert_equal({ sent: 1 }, Reminder.run!(now: comeback_send, pause: 0).to_h.symbolize_keys)
+    assert_equal "results", ReminderDelivery.last.email_type
+
+    # Misses Nov 26 -> Nov 27 12:15 AM PT: nudge_1 triggers again for the new gap.
+    assert_equal({ sent: 1 }, Reminder.run!(now: comeback_send + 1.day, pause: 0).to_h.symbolize_keys)
+    assert_equal "nudge_1", ReminderDelivery.last.email_type
   end
 
-  test "a refused send is retried on the next runs, a few times at most" do
+  test "only sends at 12:15 AM PT with catch-up window, and respects DST" do
+    finish_puzzle(YESTERDAY, player_id: @account.player_id, elapsed_ms: 45_000)
+
+    assert_empty Reminder.run!(now: SEND_AT_PT - 15.minutes, pause: 0), "midnight PT waits until 12:15 AM PT"
+    assert_empty Reminder.run!(now: SEND_AT_PT - 1.minute, pause: 0), "12:14 AM PT waits until 12:15 AM PT"
+    assert_empty Reminder.run!(now: SEND_AT_PT + Reminder::CATCH_UP, pause: 0), "past catch-up window (3:15 AM PT)"
+    assert_equal 1, Reminder.run!(now: SEND_AT_PT + 2.hours, pause: 0)[:sent], "host down at 12:15 AM: caught up at 2:15 AM PT"
+
+    # Daylight time (PDT = UTC-7): July 10 12:15 AM PT is 07:15 UTC.
+    july_yesterday = Date.new(2027, 7, 9)
+    finish_puzzle(july_yesterday, player_id: @account.player_id, elapsed_ms: 41_000)
+    assert_empty Reminder.run!(now: Time.utc(2027, 7, 10, 7, 14), pause: 0)
+    assert_equal 1, Reminder.run!(now: Time.utc(2027, 7, 10, 7, 15), pause: 0)[:sent]
+  end
+
+  test "legacy 8 AM reminder subscribers transition silently on day 1 with no re-opt-in or spurious nudges" do
+    # Legacy active subscriber (8 AM Eastern, nil reminder_on_since, legacy delivery row with nil email_type).
+    legacy_active = Account.create!(email: "legacy-active@example.com", player_id: SecureRandom.uuid,
+                                    time_zone: "America/New_York", reminder_enabled: true, reminder_minutes: 480)
+    legacy_active.update_columns(reminder_on_since: nil)
+    ReminderDelivery.create!(account: legacy_active, local_on: YESTERDAY, deal_on: YESTERDAY,
+                             status: "sent", email_type: nil, attempts: 1)
+    finish_puzzle(YESTERDAY, player_id: legacy_active.player_id, elapsed_ms: 51_000)
+
+    # Legacy dormant subscriber who hasn't played in 20 days -> silent on Day 1.
+    legacy_dormant = Account.create!(email: "legacy-dormant@example.com", player_id: SecureRandom.uuid,
+                                     time_zone: "Europe/London", reminder_enabled: true, reminder_minutes: 540)
+    legacy_dormant.update_columns(reminder_on_since: nil)
+    finish_puzzle(YESTERDAY - 20.days, player_id: legacy_dormant.player_id, elapsed_ms: 60_000)
+
+    counts = Reminder.run!(now: SEND_AT_PT, pause: 0)
+    assert_equal({ sent: 1 }, counts.to_h.symbolize_keys)
+    assert_equal ["legacy-active@example.com"], ResendMail.deliveries.sole[:to]
+    assert_equal "results", ReminderDelivery.find_by!(account: legacy_active, deal_on: TODAY).email_type
+    assert_nil ReminderDelivery.find_by(account: legacy_dormant, deal_on: TODAY)
+  end
+
+  test "at most one email per day per person across repeated runs and races" do
+    finish_puzzle(YESTERDAY, player_id: @account.player_id, elapsed_ms: 45_000)
+
+    Reminder.run!(now: SEND_AT_PT, pause: 0)
+    Reminder.run!(now: SEND_AT_PT + 5.minutes, pause: 0)
+    Reminder.run!(now: SEND_AT_PT + 2.hours, pause: 0)
+    assert_equal 1, ResendMail.deliveries.length
+    assert_nil Reminder.due(@account, now: SEND_AT_PT)
+
+    # Overlapping process racing on the same day loses the unique-index claim.
+    plan = Reminder::Plan.new(account: @account, deal_on: TODAY, result_on: YESTERDAY, email_type: "results",
+                              results: DailyStanding.results_for(@account.player_id, YESTERDAY, as_of: SEND_AT_PT))
+    assert_equal :taken, Reminder.deliver(plan)
+    assert_equal 1, ResendMail.deliveries.length
+  end
+
+  test "failed sends retry up to MAX_ATTEMPTS within the catch-up window" do
+    finish_puzzle(YESTERDAY, player_id: @account.player_id, elapsed_ms: 45_000)
     failing = ResendMail::Result.new(ok: false, status: 429, error: "rate limited")
+
     ReminderMailer.stub(:deliver, failing) do
-      Reminder.run!(now: LA_8AM, pause: 0)
-      Reminder.run!(now: LA_8AM + 5.minutes, pause: 0)
+      Reminder.run!(now: SEND_AT_PT, pause: 0)
+      Reminder.run!(now: SEND_AT_PT + 5.minutes, pause: 0)
     end
     assert_equal ["failed", 2], ReminderDelivery.sole.slice(:status, :attempts).values
-    Reminder.run!(now: LA_8AM + 10.minutes, pause: 0)
+
+    Reminder.run!(now: SEND_AT_PT + 10.minutes, pause: 0)
     assert_equal ["sent", 3], ReminderDelivery.sole.slice(:status, :attempts).values
     assert_equal 1, ResendMail.deliveries.length
 
     ReminderDelivery.sole.update!(status: "failed")
-    assert_empty Reminder.run!(now: LA_8AM + 15.minutes, pause: 0), "gives up after #{ReminderDelivery::MAX_ATTEMPTS} attempts"
+    assert_empty Reminder.run!(now: SEND_AT_PT + 15.minutes, pause: 0), "gives up after MAX_ATTEMPTS"
   end
 
-  test "time zones: 8 AM in Paris is still the previous Pacific deal day" do
-    @account.update!(time_zone: "Europe/Paris")
-    paris_8am = Time.utc(2026, 10, 21, 6) # 8:00 Paris (CEST) = 23:00 Oct 20 Pacific
-    assert_empty Reminder.run!(now: paris_8am - 1.minute, pause: 0)
-    Reminder.run!(now: paris_8am, pause: 0)
-    delivery = ReminderDelivery.sole
-    assert_equal [Date.new(2026, 10, 21), Date.new(2026, 10, 20)], [delivery.local_on, delivery.deal_on]
-    assert_equal "Set Daily Deal ##{DailyPuzzle.new(Date.new(2026, 10, 20)).number}", ResendMail.deliveries.sole[:subject]
+  test "turned on after 12:15 AM PT waits until next 12:15 AM PT; turned off gets nothing" do
+    late = Account.create!(email: "late@example.com", player_id: SecureRandom.uuid)
+    finish_puzzle(YESTERDAY, player_id: late.player_id, elapsed_ms: 50_000)
 
-    # Tokyo at 8 AM is the afternoon before in Los Angeles.
-    tokyo = travel_to(LA_8AM - 1.day) { Account.create!(email: "t@example.com", player_id: SecureRandom.uuid, time_zone: "Asia/Tokyo", reminder_enabled: true, reminder_minutes: 480) }
-    plan = Reminder.due(tokyo, now: Time.utc(2026, 10, 20, 23))
-    assert_equal [Date.new(2026, 10, 21), Date.new(2026, 10, 20)], [plan.local_on, plan.deal_on]
+    travel_to(SEND_AT_PT + 15.minutes) { late.update!(reminder_enabled: true) }
+    assert_nil Reminder.due(late, now: SEND_AT_PT + 20.minutes)
+    assert_equal SEND_AT_PT + 1.day, Reminder.next_at(late, now: SEND_AT_PT + 20.minutes)
 
-    # No zone saved: Pacific.
-    @account.update!(time_zone: nil)
-    assert_equal ActiveSupport::TimeZone["America/Los_Angeles"], @account.zone
-  end
-
-  test "neither played: about the game this player finishes more, with that game's streak" do
-    travel_to LA_8AM do
-      finish_daily(Date.new(2026, 10, 19))
-      finish_puzzle(Date.new(2026, 10, 10)); finish_puzzle(Date.new(2026, 10, 19))
-    end
-    Reminder.run!(now: LA_8AM, pause: 0)
-    mail = ResendMail.deliveries.sole
-    assert_equal "Set Puzzle ##{ClassicPuzzle.new(Date.new(2026, 10, 20)).number} · 1-day streak", mail[:subject]
-    assert_match "Keep your 1-day streak\nPlay today’s Puzzle.\n", mail[:text]
-    assert_match(/to=puzzle$/, mail[:text])
-    refute_match(/Daily Deal|waiting too|done today|Sent at/, mail[:text])
-  end
-
-  test "a tie goes to the Daily Deal" do
-    travel_to LA_8AM do
-      finish_daily(Date.new(2026, 10, 10))
-      finish_puzzle(Date.new(2026, 10, 19))
-    end
-    Reminder.run!(now: LA_8AM, pause: 0)
-    mail = ResendMail.deliveries.sole
-    assert_equal "Set Daily Deal ##{DailyPuzzle.new(Date.new(2026, 10, 20)).number}", mail[:subject], "the Puzzle streak isn't this game's"
-    refute_match "streak", mail[:text]
-  end
-
-  test "every day's subject is new, and nothing ties the emails into a thread" do
-    # Deal numbers count from the first deal anyone played; with none, every day is #1.
-    SoloGame.create!(id: SecureRandom.uuid, player_id: SecureRandom.uuid, seed: "1", status: "completed",
-                     started_at: LA_8AM, completed_at: LA_8AM, daily_on: Date.new(2026, 10, 1))
-    Reminder.run!(now: LA_8AM + 10.days, pause: 0)
-    Reminder.run!(now: LA_8AM + 11.days, pause: 0)
-    first, second = ResendMail.deliveries
-    refute_equal first[:subject], second[:subject]
-    assert_equal %w[List-Unsubscribe List-Unsubscribe-Post], first[:headers].keys
-  end
-
-  test "a streak only in the game already played today: the general line for the one left" do
-    travel_to LA_8AM do
-      finish_daily(Date.new(2026, 10, 19)); finish_daily(Date.new(2026, 10, 20))
-    end
-    Reminder.run!(now: LA_8AM, pause: 0)
-    mail = ResendMail.deliveries.sole
-    assert_equal "Set Puzzle ##{ClassicPuzzle.new(Date.new(2026, 10, 20)).number}", mail[:subject]
-    refute_match "streak", mail[:text]
-    assert_match(/to=puzzle$/, mail[:text])
-  end
-
-  test "the email is just a headline, an optional line, Play and the opt-out" do
-    Reminder.run!(now: LA_8AM, pause: 0)
-    text = ResendMail.deliveries.sole[:text]
-    assert_equal ["Today’s Daily Deal is ready", "", "Play: …", "", "Don't want these? Turn off daily emails: …"],
-                 text.lines.map { |l| l.chomp.sub(%r{https://\S+}, "…") }
-  end
-
-  test "the email says plainly how to turn it off, right under Play" do
-    Reminder.run!(now: LA_8AM, pause: 0)
-    mail = ResendMail.deliveries.sole
-    unsubscribe = mail[:headers]["List-Unsubscribe"][1..-2]
-    assert_includes mail[:html], %(Don’t want these? <a href="#{ERB::Util.html_escape(unsubscribe)}")
-    assert_includes mail[:html], "Turn off daily emails</a>"
-    assert_includes mail[:text], "Don't want these? Turn off daily emails: #{unsubscribe}"
-    assert_operator mail[:html].index("Turn off daily emails"), :>, mail[:html].index(">Play</a>")
-  end
-
-  test "turned on after today's time: nothing until tomorrow's, no catch-up" do
-    late = Account.create!(email: "late@example.com", player_id: SecureRandom.uuid, time_zone: "America/Los_Angeles")
-    travel_to(LA_8AM + 1.hour) { late.update!(reminder_enabled: true, reminder_minutes: 480) }
-    assert_nil Reminder.due(late, now: LA_8AM + 1.hour + 5.minutes)
-    assert_nil Reminder.due(late, now: LA_8AM + 2.hours)
-    assert_equal LA_8AM + 1.day, Reminder.next_at(late, now: LA_8AM + 1.hour)
-    assert Reminder.due(late, now: LA_8AM + 1.day)
-
-    # Moving the time later today still sends today.
-    travel_to(LA_8AM + 1.hour) { late.update!(reminder_minutes: 20 * 60) }
-    assert Reminder.due(late, now: LA_8AM + 12.hours)
-    assert_equal LA_8AM + 12.hours, Reminder.next_at(late, now: LA_8AM + 1.hour)
-  end
-
-  test "accounts with the reminder off get nothing" do
     @account.update!(reminder_enabled: false)
-    assert_empty Reminder.run!(now: LA_8AM, pause: 0)
+    finish_puzzle(YESTERDAY, player_id: @account.player_id, elapsed_ms: 50_000)
+    assert_empty Reminder.run!(now: SEND_AT_PT, pause: 0)
   end
 
-  test "a test send goes out without using up the day" do
-    assert Reminder.send_test!(@account, now: LA_8AM - 2.hours).ok?
+  test "test send delivers preview without recording a delivery row" do
+    assert Reminder.send_test!(@account, now: SEND_AT_PT + 6.hours).ok?
     assert_equal 1, ResendMail.deliveries.length
     assert_empty ReminderDelivery.all
-    Reminder.run!(now: LA_8AM, pause: 0)
-    assert_equal 2, ResendMail.deliveries.length
+    assert_includes ResendMail.deliveries.sole[:html], "#42 of 310"
   end
 
   test "play and unsubscribe tokens are signed and scoped to their purpose" do
-    play = Reminder.play_token(@account, Date.new(2026, 10, 20))
+    play = Reminder.play_token(@account, TODAY)
     unsub = Reminder.unsubscribe_token(@account)
     assert_equal @account, Reminder.account_for(:play, play)
     assert_equal @account, Reminder.account_for(:unsubscribe, unsub)
@@ -240,13 +245,19 @@ class ReminderTest < ActiveSupport::TestCase
 
   private
 
-  def finish_daily(date)
-    game = SoloGame.create!(id: SecureRandom.uuid, player_id: @account.player_id, seed: "1", status: "completed", started_at: Time.current, completed_at: Time.current, daily_on: date)
-    SoloScore.create!(solo_game: game, player_id: @account.player_id, elapsed_ms: 90_000, completed_at: Time.current, daily_on: date)
+  def finish_daily(date, player_id: @account.player_id, elapsed_ms: 90_000, completed_at: nil)
+    started = date.in_time_zone(DailyPuzzle::TIME_ZONE) + 12.hours
+    finished_at = completed_at || (started + (elapsed_ms / 1000.0).seconds)
+    game = SoloGame.create!(id: SecureRandom.uuid, player_id: player_id, seed: "1", status: "completed",
+                            started_at: started, completed_at: finished_at, daily_on: date)
+    SoloScore.create!(solo_game: game, player_id: player_id, elapsed_ms: elapsed_ms,
+                      completed_at: finished_at, daily_on: date)
   end
 
-  def finish_puzzle(date)
-    PuzzleRun.create!(id: SecureRandom.uuid, player_id: @account.player_id, puzzle_on: date, cards: ClassicPuzzle.new(date).cards,
-                      started_at: Time.current, completed_at: Time.current, elapsed_ms: 40_000)
+  def finish_puzzle(date, player_id: @account.player_id, elapsed_ms: 40_000, completed_at: nil)
+    started = date.in_time_zone(DailyPuzzle::TIME_ZONE) + 12.hours
+    finished_at = completed_at || (started + (elapsed_ms / 1000.0).seconds)
+    PuzzleRun.create!(id: SecureRandom.uuid, player_id: player_id, puzzle_on: date, cards: ClassicPuzzle.new(date).cards,
+                      started_at: started, completed_at: finished_at, elapsed_ms: elapsed_ms)
   end
 end
