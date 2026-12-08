@@ -93,7 +93,7 @@ test('the daily intro doesn’t ask for a name', async ({ page }) => {
   await expect(page.locator('[data-card-id]').first()).toBeEnabled()
 })
 
-test('after finishing as Anonymous, the card offers a small Add your name action under the player’s row and saving renames today’s score', async ({ page }) => {
+test('after finishing as Anonymous, the name in the player’s own row is the way to add one, and saving renames today’s score', async ({ page }) => {
   await asPlayer(page)
   const api = await finishedAnonymously(page)
   await page.goto('/daily')
@@ -101,20 +101,33 @@ test('after finishing as Anonymous, the card offers a small Add your name action
   const add = card.getByRole('button', { name: 'Add your name', exact: true })
   await expect(add).toBeVisible()
   await expect(add).toBeInViewport({ ratio: 1 })
-  // Right under the player's own row, and only there.
+  // In the player's own row, where the name goes, and only there: the leaderboard stays one list of rows.
   const mine = card.locator('li[aria-current="true"]')
-  const rowBox = (await mine.boundingBox())!
-  const addBox = (await add.boundingBox())!
-  expect(addBox.y).toBeGreaterThanOrEqual(rowBox.y + rowBox.height - 1)
-  expect(addBox.y - (rowBox.y + rowBox.height)).toBeLessThan(12)
+  await expect(mine.getByRole('button', { name: 'Add your name', exact: true })).toHaveCount(1)
   await expect(add).toHaveCount(1)
+  await expect(add).toContainText('Anonymous')
+  await expect(mine).toContainText('1:36')
+  const rows = card.getByRole('list').getByRole('listitem')
+  await expect(rows).toHaveCount(5)
+  const tops = await rows.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().top))
+  const steps = tops.slice(1).map((top, index) => top - tops[index]!)
+  expect(Math.max(...steps) - Math.min(...steps)).toBeLessThan(1)
   // No field until it's tapped: no phone keyboard popping up over the result.
   await expect(card.getByRole('textbox', { name: 'Your name' })).toHaveCount(0)
   await add.click()
-  const prompt = card.getByRole('group', { name: 'Add your name to the leaderboard' })
+  const prompt = mine.getByRole('group', { name: 'Add your name to the leaderboard' })
   const input = prompt.getByRole('textbox', { name: 'Your name' })
   await expect(input).toBeFocused()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+
+  // Escape puts the row back as it was, with the focus on the name.
+  await input.fill('Nope')
+  await input.press('Escape')
+  await expect(card.getByRole('textbox', { name: 'Your name' })).toHaveCount(0)
+  await expect(add).toBeFocused()
+  await expect(mine).toContainText('1:36')
+  await add.click()
+  await expect(input).toBeFocused()
   await page.screenshot({ path: 'tmp/name-postfinish.png' })
 
   await expect(prompt.getByRole('button', { name: 'Save' })).toBeDisabled()

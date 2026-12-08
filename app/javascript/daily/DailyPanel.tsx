@@ -1,8 +1,8 @@
-import React, { useId, useState } from 'react'
+import React, { useEffect, useId, useRef, useState } from 'react'
 import { secondaryButtonSmall } from '../lib/buttons'
 import NameEditor from '../components/NameEditor'
 import { getSavedName } from '../lib/player_name'
-import LeaderboardList from '../components/LeaderboardList'
+import LeaderboardList, { OWN_ROW } from '../components/LeaderboardList'
 import { SectionLabel } from '../solitaire/SolitairePanel'
 import { formatTime } from '../solitaire/time'
 import NextDealCountdown from './NextDealCountdown'
@@ -43,24 +43,34 @@ const CompareButton: React.FC<{ entry: DailyEntry; onCompare: (entry: DailyEntry
 )
 
 /**
- * Under the player's own Anonymous row: a small "Add your name" action that
- * opens the name field in place. Nothing is focused until it's tapped, so a
- * phone keyboard doesn't cover the result.
+ * The name in the player's own row while it has none: what the row is
+ * called now, and the way to change that, as one thing to tap. Nothing is
+ * focused until it's tapped, so a phone keyboard doesn't cover the result.
  */
-const NamePrompt: React.FC<{ onSave: (name: string) => Promise<boolean>; as?: 'li' | 'div' }> = ({ onSave, as: Tag = 'li' }) => {
+const NameAction = React.forwardRef<HTMLButtonElement, { name: string; onOpen: () => void }>(({ name, onOpen }, ref) => (
+  <button
+    ref={ref}
+    type="button"
+    onClick={onOpen}
+    aria-label="Add your name"
+    // The row is 32px tall; the tap reaches 6px past it on each side, over the neighbours' names.
+    className="relative -my-1.5 -ml-1.5 flex min-h-8 min-w-0 flex-1 cursor-pointer items-center gap-1 rounded-md px-1.5 text-left transition-colors after:absolute after:inset-x-0 after:-inset-y-1.5 after:content-[''] hover:bg-neutral-200/70 dark:hover:bg-neutral-700/70"
+  >
+    <span className="truncate text-sm text-neutral-500 max-[359px]:hidden dark:text-neutral-400">{name}</span>
+    <span aria-hidden="true" className="text-xs text-neutral-400 max-[359px]:hidden dark:text-neutral-500">·</span>
+    <span className="shrink-0 text-xs font-medium text-neutral-900 dark:text-neutral-100">Add your name</span>
+  </button>
+))
+NameAction.displayName = 'NameAction'
+
+/** The name field, in the row where the name will be: it takes the place of the name and the time until it's saved or Escape is pressed. */
+const NameField: React.FC<{ onSave: (name: string) => Promise<boolean>; onClose: () => void }> = ({ onSave, onClose }) => {
   const titleId = useId()
-  const [open, setOpen] = useState(false)
   return (
-    <Tag className="mt-1 block list-none pl-9">
-      {open ? (
-        <div role="group" aria-labelledby={titleId} className="flex">
-          <span id={titleId} className="sr-only">Add your name to the leaderboard</span>
-          <NameEditor compact initial={getSavedName() ?? ''} onSave={onSave} />
-        </div>
-      ) : (
-        <button type="button" onClick={() => setOpen(true)} className={secondaryButtonSmall}>Add your name</button>
-      )}
-    </Tag>
+    <div role="group" aria-labelledby={titleId} className="-my-1 flex min-w-0 flex-1">
+      <span id={titleId} className="sr-only">Add your name to the leaderboard</span>
+      <NameEditor compact initial={getSavedName() ?? ''} onSave={onSave} onCancel={onClose} />
+    </div>
   )
 }
 
@@ -93,6 +103,25 @@ const StandingsSkeleton: React.FC<{ label?: string; aside?: React.ReactNode }> =
 
 /** Today's leaderboard, with the player's row even when they are below the cut. */
 export const DailyStandings: React.FC<DailyStandingsProps> = ({ status, error, onRetry, playerId, limit, label, onNameScore, onCompare, aside, emptyText = 'No times yet — clear today’s deal to take the top spot.' }) => {
+  // The player's own name, being typed into their row.
+  const [naming, setNaming] = useState(false)
+  const nameActionRef = useRef<HTMLButtonElement | null>(null)
+  const refocusRef = useRef(false)
+  useEffect(() => {
+    if (naming || !refocusRef.current) return
+    refocusRef.current = false
+    nameActionRef.current?.focus()
+  }, [naming])
+  const closeNaming = () => {
+    refocusRef.current = true
+    setNaming(false)
+  }
+  const saveName = async (name: string) => {
+    const ok = await onNameScore!(name)
+    if (ok) setNaming(false)
+    return ok
+  }
+
   if (!status) {
     return error ? (
       <div className="mt-2 rounded-xl border border-dashed border-neutral-200 px-3 py-4 text-center dark:border-neutral-600">
@@ -127,7 +156,12 @@ export const DailyStandings: React.FC<DailyStandingsProps> = ({ status, error, o
           entries={status.leaderboard}
           highlight={entry => entry.player_id === playerId}
           limit={limit}
-          renderAfter={onNameScore ? (entry: DailyEntry, isMine) => (isMine && !entry.display_name ? <NamePrompt onSave={onNameScore} /> : null) : undefined}
+          renderName={onNameScore ? (entry: DailyEntry, isMine) => (
+            isMine && !entry.display_name ? <NameAction ref={nameActionRef} name="Anonymous" onOpen={() => setNaming(true)} /> : undefined
+          ) : undefined}
+          renderBody={onNameScore && naming ? (entry: DailyEntry, isMine) => (
+            isMine && !entry.display_name ? <NameField onSave={saveName} onClose={closeNaming} /> : undefined
+          ) : undefined}
           renderAction={onCompare ? (entry: DailyEntry, isMine) => (
             !isMine && entry.replay ? <CompareButton entry={entry} onCompare={onCompare} /> : <span aria-hidden="true" className={compareSlot} />
           ) : undefined}
@@ -135,14 +169,23 @@ export const DailyStandings: React.FC<DailyStandingsProps> = ({ status, error, o
       )}
 
       {rankedBelowList && (
-        <div aria-current="true" className="mt-1 flex items-center gap-2.5 rounded-lg bg-amber-50 px-2 py-1.5 dark:bg-amber-950/40">
+        <div aria-current="true" className={`mt-1 flex items-center gap-2.5 rounded-lg px-2 py-1.5 ${OWN_ROW}`}>
           <span className="w-5 shrink-0 text-center text-[10px] font-semibold tabular-nums text-neutral-600 dark:text-neutral-300">{result.rank}</span>
-          <span className="min-w-0 flex-1 text-sm font-medium text-neutral-900 dark:text-neutral-100">You</span>
-          <span className="text-sm font-semibold tabular-nums text-neutral-900 dark:text-neutral-100">{formatTime(result.elapsed_ms)}</span>
-          {onCompare && <span aria-hidden="true" className={compareSlot} />}
+          {onNameScore && naming ? (
+            <NameField onSave={saveName} onClose={closeNaming} />
+          ) : (
+            <>
+              {onNameScore ? (
+                <NameAction ref={nameActionRef} name="You" onOpen={() => setNaming(true)} />
+              ) : (
+                <span className="min-w-0 flex-1 text-sm font-medium text-neutral-900 dark:text-neutral-100">You</span>
+              )}
+              <span className="text-sm font-semibold tabular-nums text-neutral-900 dark:text-neutral-100">{formatTime(result.elapsed_ms)}</span>
+              {onCompare && <span aria-hidden="true" className={compareSlot} />}
+            </>
+          )}
         </div>
       )}
-      {rankedBelowList && onNameScore && <NamePrompt as="div" onSave={onNameScore} />}
     </div>
   )
 }
