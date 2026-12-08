@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>Admin sign in · Set Daily</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="referrer" content="same-origin">
+    <meta name="color-scheme" content="light dark">
+    <meta name="theme-color" content="#f5f5f5" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#111214" media="(prefers-color-scheme: dark)">
+    <link rel="icon" href="/icon-32.png" sizes="32x32" type="image/png">
+    <%= csrf_meta_tags %>
+    <style>
+      :root{
+        color-scheme:light dark;
+        --bg:#f5f5f5;--surface:#fff;--line:#e5e5e5;--input-line:#d4d4d4;
+        --text:#171717;--muted:#5f5f5f;--btn-bg:#171717;--btn-text:#fff;--btn-hover:#404040;
+        --err-bg:#fef2f2;--err-line:#fecaca;--err-text:#b91c1c;
+      }
+      @media (prefers-color-scheme:dark){
+        :root{
+          --bg:#111214;--surface:#171717;--line:#404040;--input-line:#525252;
+          --text:#f5f5f5;--muted:#a3a3a3;--btn-bg:#f5f5f5;--btn-text:#171717;--btn-hover:#d4d4d4;
+          --err-bg:rgb(127 29 29 / .3);--err-line:#991b1b;--err-text:#fca5a5;
+        }
+      }
+      *{box-sizing:border-box}
+      body{margin:0;min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:16px;background:var(--bg);color:var(--text);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif}
+      .card{width:min(22rem,100%);background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:28px 24px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+      .logo{display:inline-block;font-size:17px;font-weight:600;letter-spacing:-.01em;color:inherit;text-decoration:none}
+      .dot{display:inline-block;width:6px;height:6px;border-radius:3px;margin-left:3px;vertical-align:middle}
+      h1{margin:16px 0 0;font-size:20px;font-weight:650;letter-spacing:-.015em}
+      .sub{margin:4px 0 20px;color:var(--muted);font-size:13.5px}
+      .error{margin:0 0 16px;padding:10px 12px;border-radius:10px;background:var(--err-bg);border:1px solid var(--err-line);color:var(--err-text);font-size:13.5px}
+      form{display:flex;flex-direction:column;gap:14px;margin:0}
+      .field{display:flex;flex-direction:column;gap:5px}
+      label{font-size:13px;font-weight:500;color:var(--muted)}
+      input[type="text"],input[type="password"]{width:100%;min-height:42px;padding:0 12px;border-radius:10px;border:1px solid var(--input-line);background:var(--surface);color:var(--text);font:inherit}
+      input:focus{outline:2px solid var(--text);outline-offset:1px}
+      .btn{margin-top:4px;display:inline-flex;align-items:center;justify-content:center;width:100%;min-height:44px;padding:0 20px;border-radius:999px;border:1px solid transparent;background:var(--btn-bg);color:var(--btn-text);font:500 14px/1 inherit;cursor:pointer}
+      .btn:hover{background:var(--btn-hover)}
+      .btn:focus-visible{outline:2px solid var(--text);outline-offset:2px}
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <a href="/" class="logo">Set Daily<span class="dot" style="background:#ef4444;margin-left:6px"></span><span class="dot" style="background:#9333ea"></span><span class="dot" style="background:#16a34a"></span></a>
+      <h1>Admin sign in</h1>
+      <p class="sub">Sign in to view private admin metrics.</p>
+
+      <% if @error.present? %>
+        <p class="error" role="alert"><%= @error %></p>
+      <% end %>
+
+      <%= form_with url: admin_login_path, method: :post, data: { turbo: false } do %>
+        <div class="field">
+          <label for="username">Username</label>
+          <input type="text" id="username" name="username" value="<%= @username %>" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+        </div>
+
+        <div class="field">
+          <label for="password">Password</label>
+          <input type="password" id="password" name="password" autocomplete="current-password" required autofocus>
+        </div>
+
+        <button type="submit" class="btn">Sign in</button>
+      <% end %>
+    </main>
+  </body>
+</html>

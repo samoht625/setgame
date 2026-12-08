@@ -10,35 +10,60 @@ module Admin
       with_admin_token(nil) do
         get "/admin/email_metrics"
         assert_response :not_found
+        assert_equal "no-store", response.headers["Cache-Control"]
+        assert_equal "noindex, nofollow", response.headers["X-Robots-Tag"]
 
-        get "/admin/email_metrics", headers: { "Authorization" => "Bearer anything" }
+        get "/admin/email_metrics.json", headers: { "Authorization" => "Bearer anything" }
         assert_response :not_found
       end
 
       with_admin_token("   ") do
-        get "/admin/email_metrics", headers: basic_auth("admin", "   ")
+        get "/admin/email_metrics"
+        assert_response :not_found
+
+        get "/admin/email_metrics.json", headers: { "X-Admin-Token" => "   " }
         assert_response :not_found
       end
     end
 
-    test "rejects missing or invalid credentials with 401 when SETGAME_ADMIN_TOKEN is set" do
+    test "redirects unauthenticated HTML requests to /admin/login without WWW-Authenticate Basic" do
       with_admin_token(TOKEN) do
         get "/admin/email_metrics"
-        assert_response :unauthorized
-        assert_match(/Basic realm="Set Daily Admin"/, response.headers["WWW-Authenticate"])
+        assert_response :found
+        assert_redirected_to "/admin/login"
+        assert_nil response.headers["WWW-Authenticate"]
+        assert_equal "no-store", response.headers["Cache-Control"]
+        assert_equal "noindex, nofollow", response.headers["X-Robots-Tag"]
 
-        get "/admin/email_metrics", headers: basic_auth("admin", "wrong-token")
+        # HTTP Basic auth is removed completely — even with the valid token.
+        get "/admin/email_metrics", headers: basic_auth("admin", TOKEN)
+        assert_response :found
+        assert_redirected_to "/admin/login"
+        assert_nil response.headers["WWW-Authenticate"]
+      end
+    end
+
+    test "rejects missing or invalid JSON credentials with 401 and no Basic challenge" do
+      with_admin_token(TOKEN) do
+        get "/admin/email_metrics.json"
+        assert_response :unauthorized
+        assert_nil response.headers["WWW-Authenticate"]
+        assert_equal "no-store", response.headers["Cache-Control"]
+        assert_equal "noindex, nofollow", response.headers["X-Robots-Tag"]
+
+        get "/admin/email_metrics.json", headers: basic_auth("admin", TOKEN)
+        assert_response :unauthorized
+        assert_nil response.headers["WWW-Authenticate"]
+
+        get "/admin/email_metrics.json", headers: { "Authorization" => "Bearer wrong-token" }
         assert_response :unauthorized
 
-        get "/admin/email_metrics", headers: { "Authorization" => "Bearer wrong-token" }
-        assert_response :unauthorized
-
-        get "/admin/email_metrics", headers: { "X-Admin-Token" => "wrong-token" }
+        get "/admin/email_metrics.json", headers: { "X-Admin-Token" => "wrong-token" }
         assert_response :unauthorized
       end
     end
 
-    test "renders HTML and JSON metrics when authorized via Basic Auth, Bearer, or X-Admin-Token" do
+    test "renders HTML via login session and JSON via Bearer or X-Admin-Token" do
       travel_to ActiveSupport::TimeZone[DailyPuzzle::TIME_ZONE].local(2026, 11, 19, 12, 0) do
         day_a = Date.new(2026, 11, 17)
         day_b = Date.new(2026, 11, 18)
@@ -56,19 +81,29 @@ module Admin
         ReminderDelivery.create!(account: sub, local_on: day_b, deal_on: day_b, status: "sent", email_type: "results", attempts: 1)
 
         with_admin_token(TOKEN) do
-          get "/admin/email_metrics", headers: basic_auth("tido", TOKEN)
+          post "/admin/login", params: { username: "admin", password: TOKEN }
+          assert_redirected_to "/admin/email_metrics"
+
+          get "/admin/email_metrics"
           assert_response :success
           assert_equal "no-store", response.headers["Cache-Control"]
+          assert_equal "noindex, nofollow", response.headers["X-Robots-Tag"]
           assert_select "meta[name='robots'][content='noindex, nofollow']"
           assert_select "h1", "Results email metrics"
+          assert_select "form[action='/admin/logout'][method='post'] input[name='_method'][value='delete']"
+          assert_select "form[action='/admin/logout'] button[type='submit']", "Sign out"
           assert_includes response.body, "50.0%"
           assert_includes response.body, "1 confirmed / 2 shown"
           assert_includes response.body, "100.0%"
           assert_includes response.body, "0.0%"
           refute_includes response.body, "sub@example.com"
 
-          get "/admin/email_metrics", headers: { "Authorization" => "Bearer #{TOKEN}" }
+          # Fresh client without cookie: JSON still accepts Bearer and X-Admin-Token.
+          reset!
+          get "/admin/email_metrics.json", headers: { "Authorization" => "Bearer #{TOKEN}" }
           assert_response :success
+          assert_equal "no-store", response.headers["Cache-Control"]
+          assert_equal "noindex, nofollow", response.headers["X-Robots-Tag"]
 
           get "/admin/email_metrics.json", headers: { "X-Admin-Token" => TOKEN }
           assert_response :success
