@@ -9,6 +9,18 @@ module RateLimit
     count.to_i > to
   end
 
+  def self.count(name, client)
+    store.read("#{name}:#{client}", raw: true).to_i
+  end
+
+  def self.increment(name, client, within:)
+    store.increment("#{name}:#{client}", 1, expires_in: within).to_i
+  end
+
+  def self.clear(name, client)
+    store.delete("#{name}:#{client}")
+  end
+
   def self.reset!
     store.clear
   end

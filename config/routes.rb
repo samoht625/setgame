@@ -50,7 +50,13 @@ Rails.application.routes.draw do
   get '/stats' => 'stats#show', as: :stats
 
   # Private admin metrics for the results email loop (gated by SETGAME_ADMIN_TOKEN)
-  get '/admin/email_metrics' => 'admin/email_metrics#show', as: :admin_email_metrics
+  namespace :admin do
+    get "login" => "sessions#new", as: :login
+    post "login" => "sessions#create"
+    delete "logout" => "sessions#destroy", as: :logout
+    post "logout" => "sessions#destroy"
+    get "email_metrics" => "email_metrics#show", as: :email_metrics
+  end
 
   # Today's Daily Deal. Its shared result links point here.
   get '/daily' => 'home#daily', as: :daily

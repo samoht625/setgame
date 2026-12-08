@@ -5,24 +5,33 @@
     <title>Results email metrics · Set Daily Admin</title>
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="robots" content="noindex, nofollow">
+    <meta name="referrer" content="same-origin">
     <meta name="color-scheme" content="light dark">
+    <meta name="theme-color" content="#f5f5f5" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#111214" media="(prefers-color-scheme: dark)">
+    <link rel="icon" href="/icon-32.png" sizes="32x32" type="image/png">
+    <%= csrf_meta_tags %>
     <style>
       :root{
         color-scheme:light dark;
-        --bg:#f5f5f5;--surface:#fff;--line:#e5e5e5;--hair:#efefef;
+        --bg:#f5f5f5;--surface:#fff;--line:#e5e5e5;--hair:#efefef;--hover:#fafafa;
         --text:#171717;--muted:#5f5f5f;--faint:#737373;
       }
       @media (prefers-color-scheme:dark){
         :root{
-          --bg:#111214;--surface:#171717;--line:#404040;--hair:#2e2e2e;
+          --bg:#111214;--surface:#171717;--line:#404040;--hair:#2e2e2e;--hover:#262626;
           --text:#f5f5f5;--muted:#a3a3a3;--faint:#8f8f8f;
         }
       }
       body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif}
       main{max-width:860px;margin:0 auto;padding:28px 16px 64px}
-      header{margin:0 2px 20px}
+      header{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap;margin:0 2px 20px}
+      header form{margin:0}
       h1{margin:0;font-size:22px;font-weight:650;letter-spacing:-.015em}
       header p{margin:4px 0 0;color:var(--muted);font-size:13.5px}
+      .logout-btn{display:inline-flex;align-items:center;min-height:34px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--muted);font:500 13px/1 inherit;cursor:pointer}
+      .logout-btn:hover{background:var(--hover);color:var(--text)}
+      .logout-btn:focus-visible{outline:2px solid var(--text);outline-offset:2px}
       h2{margin:28px 2px 10px;font-size:15px;font-weight:600;letter-spacing:-.01em}
       .card{background:var(--surface);border:1px solid var(--line);border-radius:16px}
       .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;margin:0;overflow:hidden;background:var(--hair)}
@@ -41,8 +50,11 @@
     <% m = @metrics %>
     <main>
       <header>
-        <h1>Results email metrics</h1>
-        <p>Finish-screen capture funnel and next-day return over the last <%= m[:window_days] %> completed Pacific days · updated <%= @generated_at.strftime("%b %-d, %Y %l:%M %p %Z") %>.</p>
+        <div>
+          <h1>Results email metrics</h1>
+          <p>Finish-screen capture funnel and next-day return over the last <%= m[:window_days] %> completed Pacific days · updated <%= @generated_at.strftime("%b %-d, %Y %l:%M %p %Z") %>.</p>
+        </div>
+        <%= button_to "Sign out", admin_logout_path, method: :delete, form: { data: { turbo: false } }, class: "logout-btn" %>
       </header>
 
       <dl class="card grid">
