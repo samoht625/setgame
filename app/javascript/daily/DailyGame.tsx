@@ -26,6 +26,9 @@ import {
   dailyDate,
   dailyShareLink,
   dayClosed,
+  DAY_CLOSED_ERROR,
+  LATE_RUN_NOTE,
+  LATE_RUN_TOAST,
   shareLink,
   type DailyShare
 } from '../lib/daily'
@@ -64,7 +67,8 @@ type DailyRun = {
   events: ClaimEvent[]
   // Invalid claims; shown and shared, but the server can't check them.
   misses: number
-  submission?: 'pending' | 'submitted' | 'rejected'
+  // 'late': finished after its day closed at 12:15 AM PT.
+  submission?: 'pending' | 'submitted' | 'rejected' | 'late'
   /** The friend's time on the shared link this run was started from. */
   rivalMs?: number
 }
@@ -295,12 +299,15 @@ const DailyGame: React.FC = () => {
     setSubmitting(false)
     const latest = saveRef.current.ranked
     if (latest?.gameId !== finished.gameId) return
-    putRun({ ...latest, submission: res.ok ? 'submitted' : res.retryable ? 'pending' : 'rejected' })
+    const late = !res.ok && res.error === DAY_CLOSED_ERROR
+    putRun({ ...latest, submission: res.ok ? 'submitted' : res.retryable ? 'pending' : late ? 'late' : 'rejected' })
     if (res.ok) {
       refreshStatus()
     } else if (!res.retryable) {
-      showToast('This run couldn’t be verified', 'error')
+      showToast(late ? LATE_RUN_TOAST : 'This run couldn’t be verified', 'error')
       syncProgress(latest)
+      // A late run's day is over: the card moves on to today's standings.
+      if (late) refreshStatus()
     }
   }
 
@@ -399,7 +406,7 @@ const DailyGame: React.FC = () => {
   const finishedRun = run?.status === 'finished' ? run : null
   const statusMatchesRun = status !== null && finishedRun !== null && status.date === finishedRun.date
   // A run finished after midnight shows yesterday's result while today's deal is already open.
-  const staleRun = status !== null && finishedRun !== null && status.date !== finishedRun.date
+  const staleRun = finishedRun !== null && (finishedRun.submission === 'late' || (status !== null && status.date !== finishedRun.date))
   const result: DailyResult | null = finishedRun
     ? {
         number: finishedRun.number,
@@ -470,6 +477,8 @@ const DailyGame: React.FC = () => {
             Retry submission
           </button>
         </div>
+      ) : finishedRun.submission === 'late' ? (
+        <p role="status" data-late-run className="mt-2 text-balance text-xs text-neutral-600 dark:text-neutral-300">{LATE_RUN_NOTE}</p>
       ) : finishedRun.submission === 'rejected' ? (
         <p role="status" className="mt-2 text-xs text-rose-700 dark:text-rose-300">This run couldn’t be verified, so it isn’t ranked.</p>
       ) : null

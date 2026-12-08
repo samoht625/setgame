@@ -82,9 +82,10 @@ const DailyCard: React.FC<DailyCardProps> = ({
     setComparing(entry)
     track('daily_compare', { rank: status!.leaderboard.indexOf(entry) + 1 })
   }
-  // Today's rank moves until the day closes. A run that finished after midnight has yesterday's, which is final.
-  const closed = stale && status?.me.yesterday?.number === result?.number ? status?.me.yesterday : null
-  const rank = closed ?? (result?.rank !== undefined && result.total !== undefined ? { rank: result.rank, total: result.total } : null)
+  // A day's rank moves until it closes at 12:15 AM PT. A run still on screen after midnight has yesterday's.
+  const past = stale && status?.me.yesterday?.number === result?.number ? status?.me.yesterday : null
+  const rank = past ?? (result?.rank !== undefined && result.total !== undefined ? { rank: result.rank, total: result.total } : null)
+  const final = stale && Boolean(status) && archivedNumber(number, status!.number)
   // Yesterday's final result is on its archive page, once that day has closed.
   const yesterday = !stale ? status?.me.yesterday ?? null : null
   const yesterdayHref = yesterday && status && archivedNumber(yesterday.number, status.number)
@@ -109,13 +110,13 @@ const DailyCard: React.FC<DailyCardProps> = ({
                 {formatTime(result.elapsedMs)}
               </div>
               <p
-                data-rank-status={submitting || !rank ? 'unknown' : stale ? 'final' : 'live'}
+                data-rank-status={submitting || !rank ? 'unknown' : final ? 'final' : 'live'}
                 className="mt-1 min-h-5 text-sm tabular-nums text-neutral-600 dark:text-neutral-300"
               >
                 {submitting ? (
                   <span role="status" className="text-xs">Submitting…</span>
                 ) : rank && stale ? (
-                  <span>{formatRankSummary(rank.rank, rank.total, closed?.percentile)}</span>
+                  <span>{formatRankSummary(rank.rank, rank.total, past?.percentile)}</span>
                 ) : rank ? (
                   <span>
                     <span className="font-semibold text-neutral-900 dark:text-neutral-100">#{rank.rank}</span> of {rank.total} so far today

@@ -1,4 +1,5 @@
 import { formatTime } from '../solitaire/time'
+import config from '../../../config/daily.json'
 
 export const DAILY_URL = 'https://setdaily.app/daily'
 // The Puzzle is the home page.
@@ -28,17 +29,25 @@ export function dailyDayLabel(at: Date): string {
   return DAY_LABEL.format(at)
 }
 
-// Must match DailyPuzzle::FINISH_GRACE.
-const FINISH_GRACE_MS = 2 * 60 * 60 * 1000
+/**
+ * A day closes this long after it ends at midnight Pacific: 12:15 AM. The
+ * number is the server's (DailyPuzzle::RESULTS_CUTOFF reads the same file).
+ */
+export const RESULTS_CUTOFF_MS = config.results_cutoff_minutes * 60_000
 
 /**
- * Whether the day `date` (YYYY-MM-DD) has closed: it ended, and the grace for
- * finishing a run started on it has passed too. The server ranks nothing on
- * a closed day, and its archive page shows the solution.
+ * Whether the day `date` (YYYY-MM-DD) has closed: it is 12:15 AM Pacific or
+ * later on the day after. From then the server ranks nothing more on it, its
+ * results are final and emailed, and its archive page is there.
  */
 export function dayClosed(date: string, now: Date = new Date()): boolean {
-  return date < dailyDate(new Date(now.getTime() - FINISH_GRACE_MS))
+  return date < dailyDate(new Date(now.getTime() - RESULTS_CUTOFF_MS))
 }
+
+/** What the server answers when a run started before midnight is finished after its day closed. */
+export const DAY_CLOSED_ERROR = 'day_closed'
+export const LATE_RUN_NOTE = 'Finished after 12:15 AM PT, when the day’s results were final, so this run isn’t ranked.'
+export const LATE_RUN_TOAST = 'Finished after 12:15 AM PT, so it isn’t ranked'
 
 /**
  * Whether a daily's day `number` has its page in the archive (/daily/:number,
@@ -46,7 +55,7 @@ export function dayClosed(date: string, now: Date = new Date()): boolean {
  * yesterday until it closes.
  */
 export function archivedNumber(number: number, todayNumber: number, now: Date = new Date()): boolean {
-  const yesterdayClosed = dailyDate(new Date(now.getTime() - FINISH_GRACE_MS)) === dailyDate(now)
+  const yesterdayClosed = dailyDate(new Date(now.getTime() - RESULTS_CUTOFF_MS)) === dailyDate(now)
   return Number.isInteger(number) && number >= 1 && number < todayNumber - (yesterdayClosed ? 0 : 1)
 }
 

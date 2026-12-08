@@ -25,7 +25,7 @@ try {
     outfile: bundle,
     logLevel: 'silent'
   })
-  const { dailyDate, dailyDayLabel, dailyShareLink, ordinal, formatCountdown, dayClosed, archivedNumber } = require(bundle)
+  const { dailyDate, dailyDayLabel, dailyShareLink, ordinal, formatCountdown, dayClosed, archivedNumber, RESULTS_CUTOFF_MS, LATE_RUN_NOTE } = require(bundle)
 
   const archiveBundle = path.join(temporary, 'archive.cjs')
   buildSync({
@@ -93,32 +93,35 @@ try {
     }
   })
 
-  check('a day closes two hours after it ends, like the server (DailyPuzzle.closed?)', () => {
-    // Nov 14 ends at 08:00 UTC on the 15th and closes at 10:00.
+  check('a day closes at 12:15 AM Pacific, like the server (DailyPuzzle.closed?), by the number in config/daily.json', () => {
+    assert.equal(RESULTS_CUTOFF_MS, require(path.join(root, 'config/daily.json')).results_cutoff_minutes * 60_000)
+    assert.equal(RESULTS_CUTOFF_MS, 15 * 60_000, 'the copy says 12:15 AM PT in words: change it with the cutoff')
+    assert.match(LATE_RUN_NOTE, /12:15 AM PT/)
+    // Nov 14 ends at 08:00 UTC on the 15th and closes at 08:15.
     assert.equal(dayClosed('2026-11-14', new Date('2026-11-15T07:59:59Z')), false, 'still today')
     assert.equal(dayClosed('2026-11-14', new Date('2026-11-15T08:00:01Z')), false, 'ended a second ago')
-    assert.equal(dayClosed('2026-11-14', new Date('2026-11-15T09:59:59Z')), false)
-    assert.equal(dayClosed('2026-11-14', new Date('2026-11-15T10:00:00Z')), true)
-    assert.equal(dayClosed('2026-11-13', new Date('2026-11-15T09:59:59Z')), true)
+    assert.equal(dayClosed('2026-11-14', new Date('2026-11-15T08:14:59Z')), false)
+    assert.equal(dayClosed('2026-11-14', new Date('2026-11-15T08:15:00Z')), true)
+    assert.equal(dayClosed('2026-11-13', new Date('2026-11-15T08:14:59Z')), true)
     assert.equal(dayClosed('2026-11-15', new Date('2026-11-15T23:00:00Z')), false, 'today never is')
     assert.equal(dayClosed('2026-11-16', new Date('2026-11-15T23:00:00Z')), false)
-    // Real hours across the clocks going back on Nov 1: Oct 31 ends at 07:00 UTC and closes at 09:00.
-    assert.equal(dayClosed('2026-10-31', new Date('2026-11-01T08:59:59Z')), false)
-    assert.equal(dayClosed('2026-10-31', new Date('2026-11-01T09:00:00Z')), true)
+    // In daylight time too: Oct 31 ends at 07:00 UTC, on the night the clocks go back, and closes at 07:15.
+    assert.equal(dayClosed('2026-10-31', new Date('2026-11-01T07:14:59Z')), false)
+    assert.equal(dayClosed('2026-10-31', new Date('2026-11-01T07:15:00Z')), true)
   })
 
   check('a day number has an archive page once that day has closed', () => {
     const noon = new Date('2026-11-15T20:00:00Z')
-    assert.equal(archivedNumber(21, 22, noon), true, 'yesterday, closed since 2am')
+    assert.equal(archivedNumber(21, 22, noon), true, 'yesterday, closed since 12:15am')
     assert.equal(archivedNumber(1, 22, noon), true)
     assert.equal(archivedNumber(22, 22, noon), false, 'today')
     assert.equal(archivedNumber(23, 22, noon), false)
     assert.equal(archivedNumber(0, 22, noon), false)
     assert.equal(archivedNumber(1.5, 22, noon), false)
-    const inGrace = new Date('2026-11-15T09:59:59Z')
-    assert.equal(archivedNumber(21, 22, inGrace), false, 'yesterday, ended but not closed')
-    assert.equal(archivedNumber(20, 22, inGrace), true)
-    assert.equal(archivedNumber(21, 22, new Date('2026-11-15T10:00:00Z')), true)
+    const ended = new Date('2026-11-15T08:14:59Z')
+    assert.equal(archivedNumber(21, 22, ended), false, 'yesterday, ended but not closed')
+    assert.equal(archivedNumber(20, 22, ended), true)
+    assert.equal(archivedNumber(21, 22, new Date('2026-11-15T08:15:00Z')), true)
   })
 
   check('an archive page’s day is read strictly, or not at all', () => {

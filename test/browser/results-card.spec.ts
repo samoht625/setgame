@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { isSet } from '../../app/javascript/lib/rules'
 
 // The result card once today's Puzzle is finished: where the run stands right
 // now, and under it the way to the day's final rank, which is the 12:15 AM PT
@@ -51,10 +52,12 @@ async function finishedPuzzle(page: Page, { account = null, yesterday = null }: 
 
 const card = (page: Page) => page.getByRole('region', { name: /^Puzzle #\d+$/ })
 
-/** A moment on today's Pacific date: `time` is HH:MM there, give or take the hour daylight saving moves it. */
+/** A moment on today's Pacific date: `time` is HH:MM on the clock there, in standard or daylight time. */
 function todayPacific(time: string): Date {
   const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles' }).format(new Date())
-  return new Date(`${date}T${time}:00-08:00`)
+  const clock = new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Los_Angeles', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+  const moments = ['-08:00', '-07:00'].map(offset => new Date(`${date}T${time}:00${offset}`))
+  return moments.find(moment => clock.format(moment) === time) ?? moments[0]!
 }
 
 async function noOverflow(page: Page) {
@@ -84,12 +87,45 @@ test('today’s card says where the run stands now, and has yesterday’s final 
   await expect(past.getByRole('link', { name: 'Play a past day', exact: true })).toHaveAttribute('href', '/archive')
   await expect(results.getByText(/^Next puzzle in /)).toBeVisible()
 
-  // Until yesterday closes (two hours after midnight Pacific) it has no archive page to link to.
-  await page.clock.setFixedTime(todayPacific('00:30'))
+  // Until yesterday closes at 12:15 AM Pacific it has no archive page to link to.
+  await page.clock.setFixedTime(todayPacific('00:14'))
   await page.reload()
   await expect(card(page).locator('[data-rank-status="live"]')).toBeVisible()
   await expect(card(page).getByRole('link', { name: 'Yesterday’s result' })).toHaveCount(0)
   await expect(card(page).getByRole('link', { name: 'Play a past day', exact: true })).toBeVisible()
+
+  // From 12:15 AM, when the results email goes out, the page is there and the card links to it.
+  await page.clock.setFixedTime(todayPacific('00:15'))
+  await page.reload()
+  await expect(card(page).getByRole('link', { name: 'Yesterday’s result', exact: true })).toHaveAttribute('href', `/puzzle/${number - 1}`)
+})
+
+test('a run finished after its day closed at 12:15 AM PT says why it isn’t ranked', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('setgame_install_prompt_v1', JSON.stringify({ done: true })))
+  // What the server answers a finish that reaches it after the day's cutoff.
+  await page.route('**/api/puzzle/games/*/finish', route => route.fulfill({ status: 422, json: { error: 'day_closed' } }))
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Start', exact: true }).click()
+  await expect(page.locator('[data-card-id]')).toHaveCount(12)
+  await expect(page.locator('[data-card-id]').first()).toBeEnabled()
+  const board = await page.locator('[data-card-id]').evaluateAll(nodes => nodes.map(node => Number(node.getAttribute('data-card-id'))))
+  for (let i = 0; i < board.length; i++)
+    for (let j = i + 1; j < board.length; j++)
+      for (let k = j + 1; k < board.length; k++)
+        if (isSet(board[i]!, board[j]!, board[k]!)) for (const id of [board[i]!, board[j]!, board[k]!]) await page.locator(`[data-card-id="${id}"]`).click()
+
+  const note = page.locator('[data-late-run]')
+  await expect(note).toHaveText('Finished after 12:15 AM PT, when the day’s results were final, so this run isn’t ranked.')
+  await expect(page.getByText(/couldn’t be verified/)).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Retry submission' })).toHaveCount(0)
+  // Its day is over: no rank to wait for and no email about one, and today's puzzle is a tap away.
+  await expect(page.locator('[data-rank-status="unknown"]')).toBeVisible()
+  await expect(page.getByText(/emailed at 12:15 AM PT|so far today/)).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Play today’s puzzle' })).toBeVisible()
+  await noOverflow(page)
+  await page.reload()
+  await expect(page.locator('[data-late-run]')).toBeVisible()
+  await expect(page.getByText(/emailed at 12:15 AM PT/)).toHaveCount(0)
 })
 
 test('a player who never played yesterday has no link to it', async ({ page }) => {
