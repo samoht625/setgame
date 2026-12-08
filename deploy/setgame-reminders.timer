@@ -2,6 +2,9 @@
 Description=Check for due Set 12:15 AM Pacific results emails every 5 minutes (handles DST & retries)
 
 [Timer]
+# A day closes at 12:15 AM Pacific (config/daily.json), and the run on that
+# minute sends its results. Every five minutes covers both UTC offsets and
+# retries; a run is never early, and one before the cutoff sends nothing.
 OnCalendar=*:0/5
 Persistent=true
 AccuracySec=30s
