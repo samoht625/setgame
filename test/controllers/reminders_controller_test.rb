@@ -8,7 +8,7 @@ class RemindersControllerTest < ActionDispatch::IntegrationTest
     @account = Account.create!(email: "rose@example.com", player_id: SecureRandom.uuid, reminder_enabled: true, reminder_minutes: 480)
   end
 
-  test "the unsubscribe link asks nothing of a scanner and one POST turns the reminder off" do
+  test "the unsubscribe link asks nothing of a scanner and one POST turns emails off" do
     token = Reminder.unsubscribe_token(@account)
     get "/reminders/unsubscribe", params: { t: token }
     assert_response :success
@@ -21,7 +21,7 @@ class RemindersControllerTest < ActionDispatch::IntegrationTest
     refute @account.reload.reminder_enabled
   end
 
-  test "the off page has a one-tap Turn back on, which doesn't send a catch-up email" do
+  test "the off page has a one-tap Turn back on, which enables midnight results emails" do
     token = Reminder.unsubscribe_token(@account)
     post "/reminders/unsubscribe", params: { t: token }
     assert_select "h1", "Daily emails are off"
@@ -31,8 +31,8 @@ class RemindersControllerTest < ActionDispatch::IntegrationTest
     post "/reminders/resubscribe", params: { t: token }
     assert_response :success
     assert_select "h1", "Daily emails are on"
+    assert_match(/midnight Pacific/i, response.body)
     assert @account.reload.reminder_enabled
-    assert_nil Reminder.due(@account, now: Time.current + 1.minute) unless Reminder.next_at(@account) <= Time.current + 1.minute
 
     post "/reminders/resubscribe", params: { t: "nope" }
     assert_response :not_found
@@ -46,7 +46,7 @@ class RemindersControllerTest < ActionDispatch::IntegrationTest
     assert @account.reload.reminder_enabled
   end
 
-  test "Play asks before signing this browser in, then opens the game left to play" do
+  test "Play asks before signing this browser in, then opens the game" do
     token = Reminder.play_token(@account, Date.current)
     get "/play", params: { t: token, to: "daily" }
     assert_response :success
@@ -78,7 +78,6 @@ class RemindersControllerTest < ActionDispatch::IntegrationTest
       get "/play", params: { t: token, to: to }
       assert_response :success
       assert_select "a[href=?]", path, "Play without signing in"
-      # The form posts what the link said, not the path it opens, so the POST opens the same game.
       assert_select "form[action='/play'][method=post] input[name='to'][value=?]", to
     end
 
@@ -100,33 +99,72 @@ class RemindersControllerTest < ActionDispatch::IntegrationTest
     assert_select "meta[name='setgame-account']", false
   end
 
-  test "the reminder prompt's link is a confirm email that turns the reminder on once opened" do
+  test "finish-screen email capture sends confirm email, attaches anonymous scores, and records funnel events" do
     phone = SecureRandom.uuid
-    get "/api/daily", headers: { "X-Player-Id" => phone }
-    post "/api/sign_in", params: { email: "new@example.com", reminder_minutes: 450, time_zone: "Europe/Paris", return_to: "/puzzle" }, headers: { "X-Player-Id" => phone }, as: :json
+    get "/api/puzzle", headers: { "X-Player-Id" => phone }
+    key = response.headers["X-Player-Key"]
+    today = DailyPuzzle.today.date
+    run = PuzzleRun.create!(id: SecureRandom.uuid, player_id: phone, puzzle_on: today, cards: ClassicPuzzle.new(today).cards,
+                            started_at: 2.minutes.ago, completed_at: Time.current, elapsed_ms: 48_000)
+
+    post "/api/email_capture/prompt", params: { kind: "puzzle" }, headers: { "X-Player-Id" => phone, "X-Player-Key" => key }, as: :json
+    assert_response :no_content
+
+    post "/api/sign_in",
+         params: { email: "new@example.com", results_email: true, capture_source: "finish", capture_kind: "puzzle", time_zone: "America/Los_Angeles", return_to: "/" },
+         headers: { "X-Player-Id" => phone, "X-Player-Key" => key }, as: :json
     assert_response :success
+
     mail = ResendMail.deliveries.last
-    assert_equal "Confirm your Set Daily reminder", mail[:subject]
-    assert_match "Tap to get a reminder at 7:30 AM on days you haven’t played.", mail[:html]
+    assert_equal "Confirm your Set Daily results email", mail[:subject]
+    assert_match(/midnight Pacific/i, mail[:html])
     assert_match(/>Confirm</, mail[:html])
-    assert_match "Tap to get a reminder at 7:30 AM on days you haven't played.", mail[:text]
-    assert_match "The link works for 30 minutes", mail[:text]
     assert_nil Account.find_by(email: "new@example.com"), "nothing is sent to an unproven address"
+    assert_equal 1, EmailCaptureEvent.where(event_type: "submitted", kind: "puzzle").count
 
     token = CGI.unescape(mail[:text][/token=([\w\-%]+)/, 1])
     get "/signin", params: { token: token }
-    assert_match "Turning on your reminder", response.body
+    assert_match "Turning on your results email", response.body
     post "/signin", params: { token: token }
-    assert_redirected_to "/puzzle?signed_in=1&reminder=450"
+    assert_redirected_to "/?signed_in=1&results_email=1"
+
     account = Account.find_by!(email: "new@example.com")
-    assert_equal [true, 450, "Europe/Paris"], [account.reminder_enabled, account.reminder_minutes, account.time_zone]
+    assert account.reminder_enabled
+    assert_equal phone, account.player_id, "anonymous browser player is attached to the account"
+    assert_equal account.player_id, run.reload.player_id
+    assert_equal 1, EmailCaptureEvent.where(event_type: "confirmed", kind: "puzzle", account_id: account.id).count
 
     reset!
     travel SignInToken::LIFETIME + 1.second do
       post "/signin", params: { token: token }
       assert_response :unprocessable_entity
-      assert_select "a[href=?]", "/?sign_in=1&reminder=1", text: "Send a new link"
+      assert_select "a[href=?]", "/?sign_in=1&results_email=1", text: "Send a new link"
     end
+  end
+
+  test "confirming from another device still attaches the requesting browser's anonymous run" do
+    desktop = SecureRandom.uuid
+    get "/api/puzzle", headers: { "X-Player-Id" => desktop }
+    key = response.headers["X-Player-Key"]
+    today = DailyPuzzle.today.date
+    run = PuzzleRun.create!(id: SecureRandom.uuid, player_id: desktop, puzzle_on: today, cards: ClassicPuzzle.new(today).cards,
+                            started_at: 2.minutes.ago, completed_at: Time.current, elapsed_ms: 52_000)
+
+    post "/api/sign_in",
+         params: { email: "cross@example.com", results_email: true, capture_source: "finish", capture_kind: "puzzle" },
+         headers: { "X-Player-Id" => desktop, "X-Player-Key" => key }, as: :json
+    assert_response :success
+    token = CGI.unescape(ResendMail.deliveries.last[:text][/token=([\w\-%]+)/, 1])
+
+    # Open and confirm on a fresh phone browser (different session / cookie).
+    reset!
+    phone = SecureRandom.uuid
+    get "/api/puzzle", headers: { "X-Player-Id" => phone }
+    post "/signin", params: { token: token }
+    assert_response :see_other
+
+    account = Account.find_by!(email: "cross@example.com")
+    assert_equal account.player_id, run.reload.player_id, "desktop's finished run moved to the confirmed account"
   end
 
   test "a menu sign-in email stays a sign-in email" do
@@ -134,23 +172,20 @@ class RemindersControllerTest < ActionDispatch::IntegrationTest
     mail = ResendMail.deliveries.last
     assert_equal "Sign in to Set Daily", mail[:subject]
     assert_match(/>Sign in</, mail[:html])
-    refute_match(/reminder/i, mail[:text])
+    refute_match(/midnight Pacific/i, mail[:text])
   end
 
   test "reminder settings need a signed-in browser" do
-    patch "/api/reminder", params: { enabled: true, minutes: 480 }, as: :json
+    patch "/api/reminder", params: { enabled: true }, as: :json
     assert_response :unauthorized
 
     post "/play", params: { t: Reminder.play_token(@account, Date.current) }
-    patch "/api/reminder", params: { enabled: false, minutes: 1290, time_zone: "Asia/Tokyo" }, as: :json
+    patch "/api/reminder", params: { enabled: false, time_zone: "Asia/Tokyo" }, as: :json
     assert_response :success
-    assert_equal({ "enabled" => false, "minutes" => 1290 }, JSON.parse(response.body))
-    assert_equal [false, 1290, "Asia/Tokyo"], @account.reload.slice(:reminder_enabled, :reminder_minutes, :time_zone).values
+    assert_equal false, JSON.parse(response.body)["enabled"]
+    assert_equal [false, "Asia/Tokyo"], @account.reload.slice(:reminder_enabled, :time_zone).values
     get "/"
-    assert_select "meta[name='setgame-reminder'][content='off:1290']"
-
-    patch "/api/reminder", params: { minutes: 7 }, as: :json
-    assert_response :unprocessable_entity
+    assert_select "meta[name='setgame-reminder'][content='off:480']"
   end
 
   test "unsubscribe skips CSRF for RFC 8058 while resubscribe requires a CSRF token" do

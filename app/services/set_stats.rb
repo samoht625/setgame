@@ -15,7 +15,7 @@ class SetStats
   IDLE_MS = 5 * 60 * 1000
   CHART_DAYS = 90
 
-  CACHE_KEY = "set_stats/v13"
+  CACHE_KEY = "set_stats/v14"
   CACHE_FOR = 5.minutes
 
   # Precomputed [number, color, shape, shading] for card ids 1..81 (indexed by id - 1).
@@ -108,7 +108,8 @@ class SetStats
       busiest_hour: hours.group_by(&:hour).max_by { |_, v| v.length }&.first,
       most_games: most_games,
       activity_by_day: activity_by_day,
-      modes: runs.transform_values { |v| { runs: v.length, median_ms: median(v) } }
+      modes: runs.transform_values { |v| { runs: v.length, median_ms: median(v) } },
+      email_metrics: EmailMetrics.compute
     }
   end
 

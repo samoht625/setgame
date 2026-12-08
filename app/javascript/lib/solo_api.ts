@@ -67,6 +67,21 @@ export type DailyComparison = {
   them: DailyReplayRun
 }
 
+export type YesterdayStanding = {
+  kind: 'daily' | 'puzzle'
+  date: string
+  number: number
+  elapsed_ms: number
+  rank: number
+  total: number
+  percentile: number
+  median_ms: number | null
+  best_ms: number | null
+  streak: number
+  marks: string
+  share_token: string
+}
+
 export type DailyStatus = {
   date: string
   number: number
@@ -88,6 +103,7 @@ export type DailyStatus = {
       marks?: string
       streak?: number
     } | null
+    yesterday?: YesterdayStanding | null
   }
 }
 

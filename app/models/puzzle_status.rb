@@ -10,13 +10,15 @@ module PuzzleStatus
     run = puzzle.run_for(player_id)
     total = puzzle.total
     streak = puzzle.streak_for(player_id)
+    yesterday = DailyStanding.serialize(DailyStanding.for_player("puzzle", puzzle.date - 1.day, player_id))
     summary(puzzle).merge(
       total: total,
       leaderboard: puzzle.leaderboard.map { |entry_run| entry(entry_run) },
       me: {
         attempted: run.present?,
         streak: streak,
-        result: run&.finished? ? result(puzzle, run, total: total, streak: streak) : nil
+        result: run&.finished? ? result(puzzle, run, total: total, streak: streak) : nil,
+        yesterday: yesterday
       }
     )
   end

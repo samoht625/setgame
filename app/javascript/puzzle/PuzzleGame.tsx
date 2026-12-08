@@ -414,6 +414,7 @@ const PuzzleGame: React.FC = () => {
         {toastNode}
         <DailyCard
           number={result.number}
+          kind="puzzle"
           title={`Puzzle #${result.number}`}
           result={result}
           streak={streak}

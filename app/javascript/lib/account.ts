@@ -5,9 +5,14 @@ import { showToast, toastAfterReload } from './toast'
 
 export type SignInRequest = 'sent' | 'invalid_email' | 'rate_limited' | 'failed'
 
-/** Emails a one-tap sign-in link. The answer never says whether the email has an account. */
-/** With reminderMinutes, opening the link also turns on the reminder email at that local time. */
-export async function requestSignIn(email: string, reminderMinutes?: number): Promise<SignInRequest> {
+export type SignInRequestOptions = {
+  resultsEmail?: boolean
+  captureSource?: 'finish' | 'menu' | 'expired'
+  captureKind?: 'daily' | 'puzzle'
+}
+
+/** Emails a one-tap sign-in / confirm link. The answer never says whether the email has an account. */
+export async function requestSignIn(email: string, options: SignInRequestOptions = {}): Promise<SignInRequest> {
   try {
     const res = await apiFetch('/api/sign_in', {
       method: 'POST',
@@ -17,7 +22,9 @@ export async function requestSignIn(email: string, reminderMinutes?: number): Pr
         email,
         return_to: window.location.pathname,
         time_zone: browserTimeZone(),
-        reminder_minutes: reminderMinutes
+        results_email: options.resultsEmail ?? false,
+        capture_source: options.captureSource,
+        capture_kind: options.captureKind
       }),
       signal: AbortSignal.timeout(15000)
     })
@@ -27,6 +34,21 @@ export async function requestSignIn(email: string, reminderMinutes?: number): Pr
     return 'failed'
   } catch {
     return 'failed'
+  }
+}
+
+/** Records that the finish-screen email capture prompt was shown (idempotent per player/day/mode). */
+export function recordEmailCapturePrompt(kind: 'daily' | 'puzzle', day?: string): void {
+  try {
+    apiFetch('/api/email_capture/prompt', {
+      method: 'POST',
+      headers: headers(),
+      credentials: 'same-origin',
+      body: JSON.stringify({ kind, day }),
+      keepalive: true
+    }).catch(() => {})
+  } catch {
+    // Best-effort funnel metric.
   }
 }
 

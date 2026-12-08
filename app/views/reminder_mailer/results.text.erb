@@ -1,0 +1,10 @@
+Set Daily — Yesterday's final results (<%= @date_label %>)
+
+<% @results.each do |res| %>
+<%= res.game_name %> #<%= res.number %>: <%= res.rank_summary %>
+Your time: <%= DailyStanding.format_time(res.elapsed_ms) %> | Median: <%= DailyStanding.format_time(res.median_ms) %> | Best: <%= DailyStanding.format_time(res.best_ms) %>
+<% if res.streak.to_i > 0 %>Streak: <%= res.streak %> <%= res.streak == 1 ? "day" : "days" %>
+<% end %>
+<% end %><%= @cta_label %>: <%= @play_url %>
+
+Don't want these? Unsubscribe: <%= @unsubscribe_url %>

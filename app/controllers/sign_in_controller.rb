@@ -17,7 +17,7 @@ class SignInController < ApplicationController
   def show
     @token = params[:token].to_s
     record = SignInToken.peek(@token)
-    @reminder = record&.reminder_minutes.present?
+    @results_email = record&.results_email?
     return render :expired, status: :unprocessable_entity unless record&.usable?
 
     @email = record.email
@@ -28,26 +28,52 @@ class SignInController < ApplicationController
   def create
     record = SignInToken.redeem(params[:token].to_s)
     unless record
-      @reminder = SignInToken.peek(params[:token].to_s)&.reminder_minutes.present?
+      @results_email = SignInToken.peek(params[:token].to_s)&.results_email?
       return render :expired, status: :unprocessable_entity
     end
 
     cookies.delete(SignInToken::REQUEST_COOKIE)
     cookie_player = cookies.signed[:player_id].to_s
+    browser_player = PlayerResolver.uuid?(cookie_player) ? cookie_player : nil
+    # Prefer the redeeming browser's anonymous player, falling back to the
+    # requesting browser's verified anonymous player (e.g. finished on desktop,
+    # clicked confirm link on phone).
+    primary_browser_player = browser_player || record.player_id
     account = AccountSignIn.call(
       email: record.email,
-      browser_player_id: PlayerResolver.uuid?(cookie_player) ? cookie_player : nil,
+      browser_player_id: primary_browser_player,
       signed_in_account: current_account,
       time_zone: record.time_zone
     )
-    # Asked for from a result card: opening the link proves the address, so
-    # the reminder goes on now, in the zone the browser asked from.
-    if record.reminder_minutes
-      account.update!(reminder_enabled: true, reminder_minutes: record.reminder_minutes, time_zone: record.time_zone.presence || account.time_zone)
+    # If confirmed from another browser, also attach the requesting browser's
+    # anonymous scores/runs so tonight's midnight results email includes them.
+    if record.player_id.present? && record.player_id != primary_browser_player && record.player_id != account.player_id && !Account.owns_player?(record.player_id)
+      PlayerMerger.merge!(from: record.player_id, account: account)
     end
+
+    # Asked for from the finish screen: opening the link proves the address, so
+    # midnight results emails go on now.
+    if record.results_email?
+      account.update!(
+        reminder_enabled: true,
+        reminder_minutes: record.reminder_minutes || account.reminder_minutes,
+        time_zone: record.time_zone.presence || account.time_zone
+      )
+    end
+
+    if record.capture_source == "finish" && record.capture_kind.present?
+      EmailCaptureEvent.record!(
+        player_id: record.player_id || browser_player || account.player_id,
+        account_id: account.id,
+        day_on: DailyPuzzle.today(record.created_at).date,
+        kind: record.capture_kind,
+        event_type: "confirmed"
+      )
+    end
+
     end_account_session! if current_account_session
     start_account_session!(account)
-    redirect_to with_signed_in_flag(record.return_to.presence || "/", reminder: record.reminder_minutes), status: :see_other
+    redirect_to with_signed_in_flag(record.return_to.presence || "/", results_email: record.results_email?), status: :see_other
   end
 
   private
@@ -59,10 +85,11 @@ class SignInController < ApplicationController
   end
 
   # The game shows a brief "Signed in as …" when it sees ?signed_in=1 (or
-  # "Reminder on · 8:00 AM" with &reminder=480), then drops them from the URL.
-  def with_signed_in_flag(path, reminder: nil)
+  # "Results email on · arrives at midnight PT" with &results_email=1), then
+  # drops them from the URL.
+  def with_signed_in_flag(path, results_email: false)
     uri = URI.parse(path)
-    uri.query = [uri.query.presence, "signed_in=1", ("reminder=#{reminder.to_i}" if reminder)].compact.join("&")
+    uri.query = [uri.query.presence, "signed_in=1", ("results_email=1" if results_email)].compact.join("&")
     uri.to_s
   rescue URI::InvalidURIError
     "/?signed_in=1"

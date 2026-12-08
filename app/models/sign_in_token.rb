@@ -9,6 +9,7 @@ class SignInToken < ApplicationRecord
   PER_EMAIL_PER_HOUR = 5
   PER_IP_PER_HOUR = 20
   RETURN_PATHS = %w[/ /daily /puzzle /practice /m].freeze
+  CAPTURE_SOURCES = %w[finish menu expired].freeze
 
   def self.digest(token)
     OpenSSL::Digest::SHA256.hexdigest(token.to_s)
@@ -21,8 +22,10 @@ class SignInToken < ApplicationRecord
   end
 
   # Returns [record, raw_token].
-  def self.issue!(email:, ip: nil, return_to: nil, time_zone: nil, reminder_minutes: nil)
+  def self.issue!(email:, ip: nil, return_to: nil, time_zone: nil, reminder_minutes: nil, capture_source: nil, capture_kind: nil, player_id: nil)
     token = SecureRandom.urlsafe_base64(32)
+    source = capture_source.to_s
+    kind = capture_kind.to_s
     record = create!(
       email: email,
       token_digest: digest(token),
@@ -30,6 +33,9 @@ class SignInToken < ApplicationRecord
       return_to: RETURN_PATHS.include?(return_to) ? return_to : "/",
       time_zone: valid_time_zone(time_zone),
       reminder_minutes: reminder_minutes,
+      capture_source: CAPTURE_SOURCES.include?(source) ? source : nil,
+      capture_kind: EmailCaptureEvent::KINDS.include?(kind) ? kind : nil,
+      player_id: PlayerResolver.uuid?(player_id) ? player_id : nil,
       expires_at: LIFETIME.from_now,
       created_at: Time.current
     )
@@ -53,6 +59,10 @@ class SignInToken < ApplicationRecord
 
   def usable?
     used_at.nil? && expires_at > Time.current
+  end
+
+  def results_email?
+    reminder_minutes.present? || capture_source == "finish"
   end
 
   # The record for a token, expired or not, without using it; nil when unknown.

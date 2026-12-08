@@ -28,6 +28,7 @@ Rails.application.routes.draw do
     post "sign_in", to: "sign_in#create"
     delete "sign_in", to: "sign_in#destroy"
     patch "reminder", to: "reminders#update"
+    post "email_capture/prompt", to: "email_capture#prompt"
     patch "settings", to: "settings#update"
   end
 

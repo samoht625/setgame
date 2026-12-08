@@ -11,13 +11,15 @@ module DailyStatus
     score = puzzle.score_for(player_id)
     total = puzzle.total
     streak = puzzle.streak_for(player_id)
+    yesterday = DailyStanding.serialize(DailyStanding.for_player("daily", puzzle.date - 1.day, player_id))
     summary(puzzle).merge(
       total: total,
       leaderboard: puzzle.leaderboard.map { |entry_score| entry(entry_score) },
       me: {
         attempted: score.present? || puzzle.attempted?(player_id),
         streak: streak,
-        result: score && result(puzzle, score, total: total, streak: streak)
+        result: score && result(puzzle, score, total: total, streak: streak),
+        yesterday: yesterday
       }
     )
   end

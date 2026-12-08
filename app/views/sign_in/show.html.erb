@@ -1,16 +1,16 @@
 <% if @confirm %>
-  <h1><%= @reminder ? "Turn on your reminder?" : "Sign in to Set Daily?" %></h1>
+  <h1><%= @results_email ? "Turn on midnight results email?" : "Sign in to Set Daily?" %></h1>
   <p>As <strong><%= @email %></strong>.<% if @merges %> Games played in this browser will move to that account.<% end %></p>
   <%= form_with url: "/signin", method: :post, id: "sign-in", data: { turbo: false } do %>
     <%= hidden_field_tag :token, @token %>
-    <button type="submit" class="btn primary"><%= @reminder ? "Confirm" : "Sign in" %></button>
+    <button type="submit" class="btn primary"><%= @results_email ? "Confirm" : "Sign in" %></button>
   <% end %>
   <p><a href="/">Not you? Play without signing in</a></p>
 <% else %>
-  <p class="status" role="status"><span class="spinner" aria-hidden="true"></span><%= @reminder ? "Turning on your reminder…" : "Signing you in…" %></p>
+  <p class="status" role="status"><span class="spinner" aria-hidden="true"></span><%= @results_email ? "Turning on your results email…" : "Signing you in…" %></p>
   <%= form_with url: "/signin", method: :post, id: "sign-in", data: { turbo: false } do %>
     <%= hidden_field_tag :token, @token %>
-    <noscript><button type="submit" class="btn primary"><%= @reminder ? "Confirm" : "Sign in" %></button></noscript>
+    <noscript><button type="submit" class="btn primary"><%= @results_email ? "Confirm" : "Sign in" %></button></noscript>
   <% end %>
   <%= javascript_tag nonce: true do %>
     document.getElementById("sign-in").requestSubmit ? document.getElementById("sign-in").requestSubmit() : document.getElementById("sign-in").submit();

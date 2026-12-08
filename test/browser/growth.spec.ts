@@ -155,18 +155,15 @@ test.describe('Safari on an iPhone', () => {
     userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1'
   })
 
-  test('from the second day with a finish, the result offers Add to Home Screen instead of the email reminder', async ({ page }) => {
+  test('from the second day with a finish, the result offers Add to Home Screen', async ({ page }) => {
     const events = await recordEvents(page)
     const install = page.getByRole('dialog', { name: 'Add Set Daily to your Home Screen' })
-    const reminder = page.getByRole('dialog', { name: 'Keep your streak going' })
     await page.goto('/daily')
 
-    // The first day with a finish: the reminder, as before.
+    // The first day with a finish: no home screen prompt yet.
     await seedFinishedRun(page)
     await page.reload()
-    await expect(reminder).toBeVisible()
     await expect(install).toHaveCount(0)
-    await reminder.getByRole('button', { name: 'Not now' }).click()
 
     // A later day with another finish: the home screen, with Safari's two taps.
     await page.evaluate(key => {
@@ -176,7 +173,6 @@ test.describe('Safari on an iPhone', () => {
     await page.reload()
     await expect(install).toBeVisible()
     await expect(install.getByRole('listitem')).toHaveText([/Tap\s+Share in Safari$/, /Choose Add to Home Screen$/])
-    await expect(reminder).toHaveCount(0)
     await expect(install.getByRole('button', { name: 'Got it' })).toBeInViewport({ ratio: 1 })
     expect(named(events, 'install_prompt')).toEqual([{ action: 'shown', kind: 'ios' }])
 

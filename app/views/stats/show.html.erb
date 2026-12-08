@@ -218,5 +218,37 @@
     </dl>
   </section>
 
+  <% em = s[:email_metrics] %>
+  <% if em && em[:has_data] %>
+    <section class="sec" aria-labelledby="h-results-email">
+      <div class="sec-head">
+        <h2 id="h-results-email">Results email</h2>
+        <p>Finish-screen email capture and next-day return rate (last <%= em[:window_days] %> completed days).</p>
+      </div>
+      <dl class="card email-metrics">
+        <div>
+          <dt>Email capture rate</dt>
+          <dd class="val"><%= em[:capture_rate] ? "#{em[:capture_rate]}%" : time_cell(nil) %></dd>
+          <dd class="note"><%= num(em[:emails_confirmed]) %> confirmed / <%= num(em[:prompts_shown]) %> shown</dd>
+        </div>
+        <div>
+          <dt>Active subscribers</dt>
+          <dd class="val"><%= num(em[:active_subscribers]) %></dd>
+          <dd class="note">Midnight PT results email</dd>
+        </div>
+        <div>
+          <dt>Next-day return (subscribers)</dt>
+          <dd class="val"><%= em[:subscribers][:rate] ? "#{em[:subscribers][:rate]}%" : time_cell(nil) %></dd>
+          <dd class="note"><%= num(em[:subscribers][:returned]) %> / <%= num(em[:subscribers][:total]) %> player-days</dd>
+        </div>
+        <div>
+          <dt>Next-day return (everyone else)</dt>
+          <dd class="val"><%= em[:others][:rate] ? "#{em[:others][:rate]}%" : time_cell(nil) %></dd>
+          <dd class="note"><%= num(em[:others][:returned]) %> / <%= num(em[:others][:total]) %> player-days</dd>
+        </div>
+      </dl>
+    </section>
+  <% end %>
+
   <% end %>
 </main>

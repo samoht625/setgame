@@ -1,18 +1,16 @@
 import React, { useEffect, useId, useRef, useState } from 'react'
 import { CloseIcon } from './Hud'
-import TimeSelect from './TimeSelect'
 import { EMAIL_PATTERN, requestSignIn, type SignInRequest } from '../lib/account'
 import { track } from '../lib/analytics'
 import { primaryButton } from '../lib/buttons'
 import ResendLine from './ResendLine'
-import { DEFAULT_REMINDER_MINUTES } from '../lib/reminder'
 
 const OPEN_EVENT = 'setgame:sign-in'
 const RESEND_SECONDS = 30
 
 type OpenOptions = { reminder?: boolean; source?: 'menu' | 'card' | 'expired' }
 
-/** Opens the sign-in dialog; with reminder, signing in also turns on the reminder email. */
+/** Opens the sign-in dialog; with reminder, signing in also confirms the midnight results email. */
 export function openSignInDialog(options: OpenOptions = {}): void {
   window.dispatchEvent(new CustomEvent<OpenOptions>(OPEN_EVENT, { detail: options }))
 }
@@ -33,7 +31,6 @@ const SignInDialog: React.FC = () => {
   const inputRef = useRef<HTMLInputElement | null>(null)
   const [options, setOptions] = useState<OpenOptions | null>(null)
   const [email, setEmail] = useState('')
-  const [minutes, setMinutes] = useState(DEFAULT_REMINDER_MINUTES)
   const [step, setStep] = useState<'form' | 'sent'>('form')
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<keyof typeof ERRORS | null>(null)
@@ -74,9 +71,12 @@ const SignInDialog: React.FC = () => {
     }
     setSending(true)
     setError(null)
-    const outcome = await requestSignIn(value, options?.reminder ? minutes : undefined)
+    const outcome = await requestSignIn(value, {
+      resultsEmail: Boolean(options?.reminder),
+      captureSource: options?.source === 'expired' ? 'expired' : 'menu'
+    })
     setSending(false)
-    track('sign_in_request', { source: options?.source ?? 'menu', outcome, reminder: Boolean(options?.reminder), resend })
+    track('sign_in_request', { source: options?.source ?? 'menu', outcome, results_email: Boolean(options?.reminder), resend })
     if (outcome === 'sent') {
       setStep('sent')
       setCooldown(RESEND_SECONDS)
@@ -114,10 +114,10 @@ const SignInDialog: React.FC = () => {
               data-lpignore="true"
               data-bwignore="true"
             >
-              <h2 id={titleId} className="text-base font-semibold">{options.reminder ? 'Daily reminder' : 'Sign in'}</h2>
+              <h2 id={titleId} className="text-base font-semibold">{options.reminder ? 'Results email' : 'Sign in'}</h2>
               {options.reminder ? (
-                <p className="mt-1 text-balance text-sm leading-7 text-neutral-600 dark:text-neutral-300">
-                  Email me at <TimeSelect value={minutes} onChange={setMinutes} /> if I haven’t played.
+                <p className="mt-1 text-balance text-sm text-neutral-500 dark:text-neutral-400">
+                  Get your final rank, median &amp; best, and streak at midnight Pacific on days you play.
                 </p>
               ) : (
                 <p className="mt-1 text-sm text-neutral-500 dark:text-neutral-400">Keep your streak on any device.</p>
@@ -147,7 +147,7 @@ const SignInDialog: React.FC = () => {
               />
               {error && <p id={errorId} role="alert" className="mt-1.5 px-4 text-xs text-rose-700 dark:text-rose-300">{ERRORS[error]}</p>}
               {!options.reminder && (
-                <p className="mt-2 px-4 text-xs text-neutral-500 dark:text-neutral-400">Includes a daily reminder on days you haven’t played. Turn it off anytime.</p>
+                <p className="mt-2 px-4 text-xs text-neutral-500 dark:text-neutral-400">Includes midnight Pacific results emails on days you play. Turn off anytime.</p>
               )}
               <button type="submit" disabled={sending} className={`${primaryButton} mt-3 w-full`}>
                 {sending ? 'Sending…' : 'Email me a link'}
