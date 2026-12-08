@@ -24,13 +24,13 @@ class RemindersControllerTest < ActionDispatch::IntegrationTest
   test "the off page has a one-tap Turn back on, which enables 12:15 AM PT results emails" do
     token = Reminder.unsubscribe_token(@account)
     post "/reminders/unsubscribe", params: { t: token }
-    assert_select "h1", "Daily emails are off"
+    assert_select "h1", "Your results email is off"
     assert_select "form[action='/reminders/resubscribe'] input[name='t'][value=?]", token
     assert_select "form[action='/reminders/resubscribe'] button", "Turn back on"
 
     post "/reminders/resubscribe", params: { t: token }
     assert_response :success
-    assert_select "h1", "Daily emails are on"
+    assert_select "h1", "Your results email is on"
     assert_match(/12:15 AM Pacific/i, response.body)
     assert @account.reload.reminder_enabled
 
@@ -41,6 +41,8 @@ class RemindersControllerTest < ActionDispatch::IntegrationTest
   test "a bad unsubscribe token does nothing" do
     post "/reminders/unsubscribe", params: { t: "nope" }
     assert_response :not_found
+    assert_select "h1", "This link doesn’t work anymore"
+    assert_select "title", "Results email | Set Daily"
     get "/reminders/unsubscribe", params: { t: "nope" }
     assert_response :not_found
     assert @account.reload.reminder_enabled
@@ -53,7 +55,7 @@ class RemindersControllerTest < ActionDispatch::IntegrationTest
     assert_select "h1", "Play as rose@example.com?"
     assert_select "form[action='/play'][method=post] input[name='t'][value=?]", token
     assert_select "form[action='/play'][method=post] input[name='to'][value='daily']"
-    assert_select "a[href='/daily']", "Play without signing in"
+    assert_select "a.btn.quiet[href='/daily']", "Play without signing in"
     get "/"
     assert_select "meta[name='setgame-account']", false, "opening the link alone signs nobody in"
 
@@ -160,6 +162,11 @@ class RemindersControllerTest < ActionDispatch::IntegrationTest
     reset!
     phone = SecureRandom.uuid
     get "/api/puzzle", headers: { "X-Player-Id" => phone }
+    get "/signin", params: { token: token }
+    assert_select "h1", "Turn on your results email?"
+    assert_select "strong", "cross@example.com"
+    assert_select "button[type=submit]", "Turn on"
+    assert_select "title", "Results email | Set Daily"
     post "/signin", params: { token: token }
     assert_response :see_other
 
