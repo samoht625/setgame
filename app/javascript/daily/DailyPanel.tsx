@@ -2,7 +2,7 @@ import React, { useEffect, useId, useRef, useState } from 'react'
 import { secondaryButtonSmall } from '../lib/buttons'
 import NameEditor from '../components/NameEditor'
 import { getSavedName } from '../lib/player_name'
-import LeaderboardList, { OWN_ROW } from '../components/LeaderboardList'
+import LeaderboardList, { OWN_ROW, ROW_NAME } from '../components/LeaderboardList'
 import { SectionLabel } from '../solitaire/SolitairePanel'
 import { formatTime } from '../solitaire/time'
 import NextDealCountdown from './NextDealCountdown'
@@ -56,20 +56,24 @@ const NameAction = React.forwardRef<HTMLButtonElement, { name: string; onOpen: (
     // The row is 32px tall; the tap reaches 6px past it on each side, over the neighbours' names.
     className="relative -my-1.5 -ml-1.5 flex min-h-8 min-w-0 flex-1 cursor-pointer items-center gap-1 rounded-md px-1.5 text-left transition-colors after:absolute after:inset-x-0 after:-inset-y-1.5 after:content-[''] hover:bg-neutral-200/70 dark:hover:bg-neutral-700/70"
   >
-    <span className="truncate text-sm text-neutral-500 max-[359px]:hidden dark:text-neutral-400">{name}</span>
+    <span className="truncate text-sm font-medium text-neutral-500 max-[359px]:hidden dark:text-neutral-400">{name}</span>
     <span aria-hidden="true" className="text-xs text-neutral-400 max-[359px]:hidden dark:text-neutral-500">·</span>
     <span className="shrink-0 text-xs font-medium text-neutral-900 dark:text-neutral-100">Add your name</span>
   </button>
 ))
 NameAction.displayName = 'NameAction'
 
-/** The name field, in the row where the name will be: it takes the place of the name and the time until it's saved or Escape is pressed. */
+/**
+ * The name field, in the row where the name is and set in a name's type: it
+ * takes the name's place, with the time still after it, until it's saved or
+ * Escape is pressed.
+ */
 const NameField: React.FC<{ onSave: (name: string) => Promise<boolean>; onClose: () => void }> = ({ onSave, onClose }) => {
   const titleId = useId()
   return (
-    <div role="group" aria-labelledby={titleId} className="-my-1 flex min-w-0 flex-1">
+    <div role="group" aria-labelledby={titleId} className={`flex min-w-0 flex-1 text-left ${ROW_NAME}`}>
       <span id={titleId} className="sr-only">Add your name to the leaderboard</span>
-      <NameEditor compact initial={getSavedName() ?? ''} onSave={onSave} onCancel={onClose} />
+      <NameEditor inline initial={getSavedName() ?? ''} onSave={onSave} onCancel={onClose} />
     </div>
   )
 }
@@ -157,10 +161,9 @@ export const DailyStandings: React.FC<DailyStandingsProps> = ({ status, error, o
           highlight={entry => entry.player_id === playerId}
           limit={limit}
           renderName={onNameScore ? (entry: DailyEntry, isMine) => (
-            isMine && !entry.display_name ? <NameAction ref={nameActionRef} name="Anonymous" onOpen={() => setNaming(true)} /> : undefined
-          ) : undefined}
-          renderBody={onNameScore && naming ? (entry: DailyEntry, isMine) => (
-            isMine && !entry.display_name ? <NameField onSave={saveName} onClose={closeNaming} /> : undefined
+            !isMine || entry.display_name ? undefined
+              : naming ? <NameField onSave={saveName} onClose={closeNaming} />
+              : <NameAction ref={nameActionRef} name="Anonymous" onOpen={() => setNaming(true)} />
           ) : undefined}
           renderAction={onCompare ? (entry: DailyEntry, isMine) => (
             !isMine && entry.replay ? <CompareButton entry={entry} onCompare={onCompare} /> : <span aria-hidden="true" className={compareSlot} />
@@ -169,21 +172,13 @@ export const DailyStandings: React.FC<DailyStandingsProps> = ({ status, error, o
       )}
 
       {rankedBelowList && (
-        <div aria-current="true" className={`mt-1 flex items-center gap-2.5 rounded-lg px-2 py-1.5 ${OWN_ROW}`}>
-          <span className="w-5 shrink-0 text-center text-[10px] font-semibold tabular-nums text-neutral-600 dark:text-neutral-300">{result.rank}</span>
-          {onNameScore && naming ? (
-            <NameField onSave={saveName} onClose={closeNaming} />
-          ) : (
-            <>
-              {onNameScore ? (
-                <NameAction ref={nameActionRef} name="You" onOpen={() => setNaming(true)} />
-              ) : (
-                <span className="min-w-0 flex-1 text-sm font-medium text-neutral-900 dark:text-neutral-100">You</span>
-              )}
-              <span className="text-sm font-semibold tabular-nums text-neutral-900 dark:text-neutral-100">{formatTime(result.elapsed_ms)}</span>
-              {onCompare && <span aria-hidden="true" className={compareSlot} />}
-            </>
-          )}
+        <div aria-current="true" className={`mt-1 flex items-start gap-2.5 rounded-lg px-2 py-1.5 ${OWN_ROW}`}>
+          <span className="w-5 shrink-0 text-center text-[10px] font-semibold leading-5 tabular-nums text-neutral-600 dark:text-neutral-300">{result.rank}</span>
+          {!onNameScore ? <span className={`min-w-0 flex-1 text-left ${ROW_NAME}`}>You</span>
+            : naming ? <NameField onSave={saveName} onClose={closeNaming} />
+            : <NameAction ref={nameActionRef} name="You" onOpen={() => setNaming(true)} />}
+          <span className="shrink-0 text-sm font-semibold tabular-nums text-neutral-900 dark:text-neutral-100">{formatTime(result.elapsed_ms)}</span>
+          {onCompare && <span aria-hidden="true" className={compareSlot} />}
         </div>
       )}
     </div>

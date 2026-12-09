@@ -30,6 +30,24 @@ async function asPlayer(page: Page, name?: string) {
   }, { id: ME, name })
 }
 
+const VIEWPORT = 'width=device-width,initial-scale=1,viewport-fit=cover'
+const viewport = (page: Page) => page.locator('meta[name="viewport"]')
+
+/** Everything that makes text look the way it does. */
+const typeOf = (node: Element) => {
+  const style = getComputedStyle(node)
+  return {
+    family: style.fontFamily, size: style.fontSize, weight: style.fontWeight, style: style.fontStyle, spacing: style.letterSpacing,
+    lineHeight: style.lineHeight, color: style.color, features: style.fontFeatureSettings, transform: style.textTransform
+  }
+}
+
+/** Where a field's text starts: inside its border and padding. */
+const textLeft = (node: Element) => {
+  const style = getComputedStyle(node)
+  return node.getBoundingClientRect().left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft)
+}
+
 const savedName = (page: Page) => page.evaluate(() => localStorage.getItem(`setgame_player_name:${localStorage.getItem('setgame_player_id')}`))
 
 /** A finished, submitted run for today plus a made-up leaderboard where the player's row is Anonymous. */
@@ -112,6 +130,16 @@ test('after finishing as Anonymous, the name in the player’s own row is the wa
   const tops = await rows.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().top))
   const steps = tops.slice(1).map((top, index) => top - tops[index]!)
   expect(Math.max(...steps) - Math.min(...steps)).toBeLessThan(1)
+  // The row as it is read, and a name in the row over it.
+  const time = mine.locator('[data-time]')
+  const rowBox = (await mine.boundingBox())!
+  const timeBox = (await time.boundingBox())!
+  const named = rows.first().locator('[data-name]')
+  await expect(named).toHaveText('Maya')
+  const nameType = await named.evaluate(typeOf)
+  expect(nameType).toMatchObject({ size: '14px', weight: '500', lineHeight: '20px' })
+  const nameLeft = await named.evaluate(node => node.getBoundingClientRect().left)
+
   // No field until it's tapped: no phone keyboard popping up over the result.
   await expect(card.getByRole('textbox', { name: 'Your name' })).toHaveCount(0)
   await add.click()
@@ -119,6 +147,20 @@ test('after finishing as Anonymous, the name in the player’s own row is the wa
   const input = prompt.getByRole('textbox', { name: 'Your name' })
   await expect(input).toBeFocused()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+
+  // The name is edited in place: the field is in a name's own type, its text starts where a name's does
+  // and sits on the row's line, and the row and its time stay exactly where they were.
+  await input.fill('Sam')
+  expect(await input.evaluate(typeOf)).toEqual(nameType)
+  expect(await input.evaluate(textLeft)).toBeCloseTo(nameLeft, 1)
+  expect(await mine.boundingBox()).toEqual(rowBox)
+  expect(await time.boundingBox()).toEqual(timeBox)
+  const inputBox = (await input.boundingBox())!
+  expect(inputBox.y + inputBox.height / 2).toBeCloseTo(rowBox.y + rowBox.height / 2, 1)
+  expect(inputBox.y).toBeGreaterThanOrEqual(rowBox.y)
+  expect(inputBox.y + inputBox.height).toBeLessThanOrEqual(rowBox.y + rowBox.height)
+  // Only an iPhone needs its zoom held off for a 14px field; everywhere else the page's zoom is left alone.
+  await expect(viewport(page)).toHaveAttribute('content', VIEWPORT)
 
   // Escape puts the row back as it was, with the focus on the name.
   await input.fill('Nope')
@@ -133,6 +175,10 @@ test('after finishing as Anonymous, the name in the player’s own row is the wa
   await expect(prompt.getByRole('button', { name: 'Save' })).toBeDisabled()
   await input.fill('<b>')
   await expect(prompt.getByText('Letters, numbers, spaces, _ and - only')).toBeVisible()
+  // The note goes under the field: the row grows downwards, and the field and the time stay on their line.
+  expect((await mine.boundingBox())!.y).toBe(rowBox.y)
+  expect(await time.boundingBox()).toEqual(timeBox)
+  expect((await input.boundingBox())!.y).toBe(inputBox.y)
   await expect(prompt.getByRole('button', { name: 'Save' })).toBeDisabled()
   await input.fill('Sam')
 
@@ -145,8 +191,51 @@ test('after finishing as Anonymous, the name in the player’s own row is the wa
   await prompt.getByRole('button', { name: 'Save' }).click()
   await expect(mine).toContainText('Sam')
   await expect(prompt).toHaveCount(0)
+  // Saved, the name reads just as it did while it was typed.
+  const saved = mine.locator('[data-name]')
+  await expect(saved).toHaveText('Sam')
+  expect(await saved.evaluate(typeOf)).toEqual(nameType)
+  expect(await saved.evaluate(node => node.getBoundingClientRect().left)).toBeCloseTo(nameLeft, 1)
+  expect(await mine.boundingBox()).toEqual(rowBox)
+  expect(await time.boundingBox()).toEqual(timeBox)
   expect(api.renames).toEqual([{ game_id: 'my-game', display_name: 'Sam' }, { game_id: 'my-game', display_name: 'Sam' }])
   expect(await savedName(page)).toBe('Sam')
+})
+
+test.describe('on an iPhone', () => {
+  test.use({
+    userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1',
+    hasTouch: true,
+    isMobile: true
+  })
+
+  test('the 14px name field holds off the page’s zoom on focus while it is open, and only then', async ({ page }) => {
+    await asPlayer(page)
+    await finishedAnonymously(page)
+    // The home screen sheet would cover the card.
+    await page.addInitScript(() => localStorage.setItem('setgame_install_prompt_v1', JSON.stringify({ done: true })))
+    await page.goto('/daily')
+    const card = page.getByRole('region', { name: 'Daily Deal #12' })
+    const add = card.getByRole('button', { name: 'Add your name', exact: true })
+    await expect(add).toBeVisible()
+    await expect(viewport(page)).toHaveAttribute('content', VIEWPORT)
+
+    await add.tap()
+    const input = card.getByRole('textbox', { name: 'Your name' })
+    await expect(input).toBeFocused()
+    expect(await input.evaluate(node => getComputedStyle(node).fontSize)).toBe('14px')
+    await expect(viewport(page)).toHaveAttribute('content', `${VIEWPORT},maximum-scale=1`)
+
+    await input.press('Escape')
+    await expect(input).toHaveCount(0)
+    await expect(viewport(page)).toHaveAttribute('content', VIEWPORT)
+
+    await add.tap()
+    await input.fill('Sam')
+    await input.press('Enter')
+    await expect(card.locator('li[aria-current="true"] [data-name]')).toHaveText('Sam')
+    await expect(viewport(page)).toHaveAttribute('content', VIEWPORT)
+  })
 })
 
 test('the header menu edits the name, and it also goes on today’s Anonymous score', async ({ page }) => {

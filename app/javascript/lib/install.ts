@@ -1,5 +1,6 @@
 import { track, trackWhenReady } from './analytics'
 import { dailyDate } from './daily'
+import { isIos } from './focus_zoom'
 
 const STORAGE_KEY = 'setgame_install_prompt_v1'
 /** Offered from the second day a daily game is finished... */
@@ -43,8 +44,7 @@ export function isStandalone(): boolean {
 /** Safari on an iPhone or iPad, where Add to Home Screen is in the Share menu. In-app browsers can't add one. */
 function isIosSafari(): boolean {
   const ua = navigator.userAgent
-  const ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
-  return ios && /Safari\//.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS/.test(ua)
+  return isIos() && /Safari\//.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS/.test(ua)
 }
 
 /** Chrome's install prompt is kept for our own sheet; launches from the home screen are counted. */
