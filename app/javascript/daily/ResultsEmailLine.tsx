@@ -9,7 +9,7 @@ import {
   type SignInError
 } from '../lib/account'
 import { track } from '../lib/analytics'
-import { primaryButton } from '../lib/buttons'
+import { primaryButton, quietButton, textButton } from '../lib/buttons'
 import { signedInEmail, signInEnabled } from '../lib/player_id'
 import { DEFAULT_REMINDER_MINUTES, saveReminder } from '../lib/reminder'
 import { useReminder } from '../hooks/useReminder'
@@ -17,10 +17,9 @@ import ResendLine from '../components/ResendLine'
 
 const RESEND_SECONDS = 30
 
-// The line's resting states are one height, so turning the email on doesn't move what's under it.
-const SLOT = 'mt-1 flex min-h-9 flex-wrap items-center justify-center gap-x-1'
-const chip = 'inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full bg-neutral-100 px-3.5 text-xs font-medium text-neutral-800 transition-colors hover:bg-neutral-200 disabled:cursor-default disabled:opacity-60 dark:bg-neutral-800 dark:text-neutral-100 dark:hover:bg-neutral-700'
-const quiet = 'inline-flex min-h-9 cursor-pointer items-center rounded-full px-3 text-xs font-medium text-neutral-600 transition-colors hover:bg-neutral-100 hover:text-neutral-900 disabled:cursor-default disabled:opacity-60 dark:text-neutral-300 dark:hover:bg-neutral-800 dark:hover:text-neutral-100'
+// The invitation and what a tap turns it into are one height, so the tap doesn't move what's under it.
+// Its text sits midway between the rank over it and the buttons under it.
+const SLOT = 'mt-2 -mb-1 flex min-h-11 flex-wrap items-center justify-center gap-x-1'
 const alert = 'text-xs text-rose-700 dark:text-rose-300'
 
 const ignore = { 'data-1p-ignore': true, 'data-lpignore': 'true', 'data-bwignore': 'true', 'data-form-type': 'other' } as const
@@ -32,10 +31,11 @@ interface ResultsEmailLineProps {
 }
 
 /**
- * Under the live rank on today's result card: where the final rank will be
- * said. Someone who already gets the 12:15 AM PT results email is told it's
- * coming; anyone else is offered it, in one tap with an account and with
- * one email field without. Nothing shows when the site can't send email.
+ * Under the live rank on today's result card: the offer of the final rank,
+ * which is the 12:15 AM PT results email. It is one tap with an account and
+ * one email field without. Someone who already gets the email is shown
+ * nothing (it is turned off in the menu), and neither is anyone when the
+ * site can't send email.
  */
 const ResultsEmailLine: React.FC<ResultsEmailLineProps> = ({ kind, day }) => {
   if (signedInEmail()) return <AccountLine kind={kind} />
@@ -43,7 +43,7 @@ const ResultsEmailLine: React.FC<ResultsEmailLineProps> = ({ kind, day }) => {
   return <EmailCapture kind={kind} day={day} />
 }
 
-/** Signed in: the email is a setting, so it's said when on and one tap when off. */
+/** Signed in: the email is a setting, so the offer is one tap, and that tap can be taken back. */
 const AccountLine: React.FC<{ kind: 'daily' | 'puzzle' }> = ({ kind }) => {
   const reminder = useReminder()
   const [saving, setSaving] = useState(false)
@@ -61,26 +61,24 @@ const AccountLine: React.FC<{ kind: 'daily' | 'puzzle' }> = ({ kind }) => {
     track('results_email_prompt', { action: enabled ? 'turned_on' : 'undone', kind, ok })
   }
 
+  // Already on when the card came up: nothing to offer and nothing to say.
+  if (reminder?.enabled && !turnedOnHere) return null
+
   return (
     <div data-results-email={reminder?.enabled ? 'on' : 'off'}>
       <div className={SLOT}>
         {reminder?.enabled ? (
           <>
-            <p role={turnedOnHere ? 'status' : undefined} className="flex items-center gap-1.5 text-xs text-neutral-500 dark:text-neutral-400">
+            <p role="status" className="flex items-center gap-1.5 text-xs text-neutral-600 dark:text-neutral-300">
               <CheckIcon />
-              We’ll email where you land at 12:15 AM PT
+              Results email is on
             </p>
-            {turnedOnHere && (
-              <button type="button" disabled={saving} onClick={() => void set(false)} className={quiet}>
-                Undo
-              </button>
-            )}
+            <button type="button" disabled={saving} onClick={() => void set(false)} className={quietButton}>
+              Undo
+            </button>
           </>
         ) : (
-          <button type="button" disabled={saving} onClick={() => void set(true)} aria-label="See where you land: email me my final rank at 12:15 AM PT" className={chip}>
-            <MailIcon />
-            <InviteLabel />
-          </button>
+          <Invite disabled={saving} onClick={() => void set(true)} />
         )}
       </div>
       {failed && <p role="alert" className={alert}>Couldn’t save. Try again.</p>}
@@ -173,16 +171,7 @@ const EmailCapture: React.FC<ResultsEmailLineProps> = ({ kind, day }) => {
   if (step === 'invite') {
     return (
       <div data-email-capture="invite" className={SLOT}>
-        <button
-          ref={inviteRef}
-          type="button"
-          onClick={open}
-          aria-label="See where you land: get your final rank by email at 12:15 AM PT"
-          className={chip}
-        >
-          <MailIcon />
-          <InviteLabel />
-        </button>
+        <Invite ref={inviteRef} onClick={open} />
       </div>
     )
   }
@@ -253,8 +242,8 @@ const EmailCapture: React.FC<ResultsEmailLineProps> = ({ kind, day }) => {
       </div>
       {error && <p id={errorId} role="alert" className={`mt-1.5 ${alert}`}>{SIGN_IN_ERRORS[error]}</p>}
       <div className="mt-1 flex items-center justify-between gap-2 text-left">
-        <p className="pl-1 text-[11px] leading-snug text-neutral-500 dark:text-neutral-400">Plus a nudge if you miss a day. Unsubscribe anytime.</p>
-        <button type="button" onClick={close} className={`${quiet} shrink-0`}>
+        <p className="pl-1 text-xs leading-snug text-neutral-500 dark:text-neutral-400">Plus a reminder if you miss a day. Unsubscribe anytime.</p>
+        <button type="button" onClick={close} className={`${quietButton} shrink-0`}>
           Not now
         </button>
       </div>
@@ -262,16 +251,28 @@ const EmailCapture: React.FC<ResultsEmailLineProps> = ({ kind, day }) => {
   )
 }
 
-/** The invitation's words. The time goes when the card is too narrow for both. */
-const InviteLabel: React.FC = () => (
-  <span>
-    See where you land
-    <span className="font-normal text-neutral-500 max-[359px]:hidden dark:text-neutral-400"> · emailed at 12:15 AM PT</span>
-  </span>
-)
+/**
+ * The invitation: one call to action, in the card's buttons' own type and
+ * without a third pill around it. It says what is sent: the day's final rank
+ * (the 12:15 AM PT results email) and a reminder after a missed day.
+ */
+const Invite = React.forwardRef<HTMLButtonElement, { onClick: () => void; disabled?: boolean }>(({ onClick, disabled }, ref) => (
+  <button
+    ref={ref}
+    type="button"
+    disabled={disabled}
+    onClick={onClick}
+    className={textButton}
+  >
+    <MailIcon />
+    Email me my final rank & reminders
+  </button>
+))
+Invite.displayName = 'Invite'
 
+// Left out on the narrowest phones, where the words need the whole line.
 const MailIcon: React.FC = () => (
-  <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5 shrink-0">
+  <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="size-4 shrink-0 max-[359px]:hidden">
     <rect x="3" y="5" width="18" height="14" rx="2.5" />
     <path d="m4 7.5 8 6 8-6" />
   </svg>

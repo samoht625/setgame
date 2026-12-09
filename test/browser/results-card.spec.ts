@@ -3,8 +3,8 @@ import { isSet } from '../../app/javascript/lib/rules'
 
 // The result card once today's Puzzle is finished: where the run stands right
 // now, and under it the way to the day's final rank, which is the 12:15 AM PT
-// results email. Yesterday's final result isn't on the card; its archive page
-// has it, and the card links there.
+// results email, offered to those who don't get it yet. Yesterday's final
+// result isn't on the card; its archive page has it, and the card links there.
 
 type Account = 'on' | 'off' | null
 type Yesterday = Record<string, unknown> | null
@@ -52,6 +52,9 @@ async function finishedPuzzle(page: Page, { account = null, yesterday = null }: 
 
 const card = (page: Page) => page.getByRole('region', { name: /^Puzzle #\d+$/ })
 
+// What the card offers someone who doesn't get the results email: the 12:15 AM PT email and the missed-day reminders.
+const INVITE = 'Email me my final rank & reminders'
+
 /** A moment on today's Pacific date: `time` is HH:MM on the clock there, in standard or daylight time. */
 function todayPacific(time: string): Date {
   const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles' }).format(new Date())
@@ -76,6 +79,7 @@ test('today’s card says where the run stands now, and has yesterday’s final 
   const results = card(page)
   await expect(results.getByText('0:30', { exact: true }).first()).toBeVisible()
   await expect(results.locator('[data-rank-status="live"]')).toHaveText('#4 of 12 so far today')
+  await expect(results.locator('[data-streak]')).toHaveText('3 day streak')
   await expect(results.getByText(/pending/i)).toHaveCount(0)
 
   // Nothing of yesterday's result is on today's card: no rank, no times, no second share.
@@ -119,13 +123,14 @@ test('a run finished after its day closed at 12:15 AM PT says why it isn’t ran
   await expect(page.getByText(/couldn’t be verified/)).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Retry submission' })).toHaveCount(0)
   // Its day is over: no rank to wait for and no email about one, and today's puzzle is a tap away.
-  await expect(page.locator('[data-rank-status="unknown"]')).toBeVisible()
-  await expect(page.getByText(/emailed at 12:15 AM PT|so far today/)).toHaveCount(0)
+  await expect(page.locator('[data-rank-status]')).toHaveCount(0)
+  await expect(page.getByText(/Email me my final rank|so far today/)).toHaveCount(0)
+  await expect(page.locator('[data-results-email], [data-email-capture]')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Play today’s puzzle' })).toBeVisible()
   await noOverflow(page)
   await page.reload()
   await expect(page.locator('[data-late-run]')).toBeVisible()
-  await expect(page.getByText(/emailed at 12:15 AM PT/)).toHaveCount(0)
+  await expect(page.getByText(/Email me my final rank/)).toHaveCount(0)
 })
 
 test('a player who never played yesterday has no link to it', async ({ page }) => {
@@ -145,12 +150,19 @@ test('signed out, the final rank is an invitation that opens one email field, an
   const results = card(page)
   const capture = results.locator('[data-email-capture]')
 
-  // At rest it is one quiet button under the rank: no field, nothing to dismiss.
-  const invite = capture.getByRole('button', { name: /^See where you land/ })
+  // At rest it is one call to action under the rank, saying what is sent, in the buttons' own type with no
+  // third pill drawn around it: no field, nothing to dismiss.
+  const invite = capture.getByRole('button', { name: INVITE, exact: true })
   await expect(invite).toBeVisible()
-  await expect(invite).toContainText('emailed at 12:15 AM PT')
+  await expect(invite).toHaveText(INVITE)
+  const share = results.getByRole('button', { name: 'Share', exact: true })
+  const label = (node: Element) => { const style = getComputedStyle(node); return [style.fontFamily, style.fontSize, style.fontWeight, style.letterSpacing] }
+  expect(await invite.evaluate(label)).toEqual(await share.evaluate(label))
+  expect((await invite.boundingBox())!.height).toBe((await share.boundingBox())!.height)
+  expect(await invite.evaluate(button => getComputedStyle(button).backgroundColor)).toBe('rgba(0, 0, 0, 0)')
+  expect(await invite.evaluate(button => getComputedStyle(button).borderTopWidth)).toBe('0px')
   await expect(capture.getByRole('textbox')).toHaveCount(0)
-  await expect(results.getByText('We’ll email where you land')).toHaveCount(0)
+  await expect(results.getByText('Results email is on')).toHaveCount(0)
 
   // Asked for: one field, focused, at a size iOS doesn't zoom the page for.
   await invite.click()
@@ -159,7 +171,7 @@ test('signed out, the final rank is an invitation that opens one email field, an
   expect(await field.evaluate(input => parseFloat(getComputedStyle(input).fontSize))).toBeGreaterThanOrEqual(16)
   await expect(field).toHaveAttribute('data-1p-ignore', 'true')
   await expect(capture).toContainText('Your final rank, the median and the best time, emailed at 12:15 AM PT on days you play.')
-  await expect(capture).toContainText('Unsubscribe anytime.')
+  await expect(capture).toContainText('Plus a reminder if you miss a day. Unsubscribe anytime.')
 
   // A bad address is said next to the field, which keeps the focus.
   await field.fill('player@example')
@@ -196,7 +208,7 @@ test('signed out, the final rank is an invitation that opens one email field, an
   // The card doesn't ask again while that link works, here or after a reload.
   await page.reload()
   await expect(card(page).locator('[data-email-capture]')).toContainText('Tap the link we sent to player@example.com')
-  await expect(card(page).getByRole('button', { name: /^See where you land/ })).toHaveCount(0)
+  await expect(card(page).getByRole('button', { name: INVITE, exact: true })).toHaveCount(0)
 
   // A mistyped address can be put right.
   await card(page).getByRole('button', { name: 'Change email', exact: true }).click()
@@ -204,19 +216,25 @@ test('signed out, the final rank is an invitation that opens one email field, an
   await expect(again).toBeFocused()
   await expect(again).toHaveValue('player@example.com')
   await page.reload()
-  await expect(card(page).getByRole('button', { name: /^See where you land/ })).toBeVisible()
+  await expect(card(page).getByRole('button', { name: INVITE, exact: true })).toBeVisible()
 })
 
-test('a signed-in player with the results email on is told it’s coming, and asked nothing', async ({ page }) => {
+test('a signed-in player with the results email on is asked nothing and told nothing: turning it off is in the menu', async ({ page }) => {
   await finishedPuzzle(page, { account: 'on' })
   await page.goto('/')
   const results = card(page)
   await expect(results.locator('[data-rank-status="live"]')).toHaveText('#4 of 12 so far today')
-  const line = results.locator('[data-results-email="on"]')
-  await expect(line).toHaveText('We’ll email where you land at 12:15 AM PT')
-  await expect(line.getByRole('button')).toHaveCount(0)
-  await expect(results.locator('[data-email-capture]')).toHaveCount(0)
-  await expect(results.getByRole('button', { name: /email|land/i })).toHaveCount(0)
+  await expect(results.getByRole('button', { name: 'Share', exact: true })).toBeVisible()
+  await expect(results.locator('[data-results-email], [data-email-capture]')).toHaveCount(0)
+  await expect(results.getByText(/email|12:15/i)).toHaveCount(0)
+  await expect(results.getByRole('button', { name: /email|final rank|undo/i })).toHaveCount(0)
+  // The stats sit straight over the buttons, with no row held open for a line that isn't there.
+  const stats = (await results.locator('[data-rank-status="live"]').boundingBox())!
+  const share = (await results.getByRole('button', { name: 'Share', exact: true }).boundingBox())!
+  expect(share.y - (stats.y + stats.height)).toBeLessThan(24)
+
+  await page.getByRole('button', { name: 'Menu' }).first().click()
+  await expect(page.getByRole('menuitem', { name: /Results email/ })).toContainText('On')
 })
 
 test('a signed-in player with it off turns it on in one tap, and can take that back', async ({ page }) => {
@@ -230,9 +248,11 @@ test('a signed-in player with it off turns it on in one tap, and can take that b
   })
   await page.goto('/')
   const results = card(page)
-  const turnOn = results.getByRole('button', { name: /^See where you land/ })
+  const turnOn = results.getByRole('button', { name: INVITE, exact: true })
   await expect(turnOn).toBeVisible()
   await expect(results.getByRole('textbox')).toHaveCount(0)
+  const share = results.getByRole('button', { name: 'Share', exact: true })
+  const shareY = (await share.boundingBox())!.y
 
   await turnOn.click()
   await expect(results.getByRole('alert')).toHaveText('Couldn’t save. Try again.')
@@ -240,8 +260,10 @@ test('a signed-in player with it off turns it on in one tap, and can take that b
 
   fail = false
   await turnOn.click()
-  await expect(results.locator('[data-results-email="on"]')).toContainText('We’ll email where you land at 12:15 AM PT')
+  // The tap is answered where it was made, and nothing under it moves.
+  await expect(results.locator('[data-results-email="on"]').getByRole('status')).toHaveText('Results email is on')
   await expect(results.getByRole('alert')).toHaveCount(0)
+  expect((await share.boundingBox())!.y).toBe(shareY)
   expect(saves.at(-1)).toMatchObject({ enabled: true, minutes: 480 })
   // No dialog was needed, and the menu's setting agrees.
   await expect(page.getByRole('dialog')).toHaveCount(0)
@@ -250,8 +272,9 @@ test('a signed-in player with it off turns it on in one tap, and can take that b
   await page.keyboard.press('Escape')
 
   await results.getByRole('button', { name: 'Undo', exact: true }).click()
-  await expect(results.getByRole('button', { name: /^See where you land/ })).toBeVisible()
+  await expect(turnOn).toBeVisible()
   expect(saves.at(-1)).toMatchObject({ enabled: false })
+  expect((await share.boundingBox())!.y).toBe(shareY)
 })
 
 for (const [width, height] of [[390, 844], [320, 640]] as const) {
@@ -264,12 +287,21 @@ for (const [width, height] of [[390, 844], [320, 640]] as const) {
       await page.goto('/')
       const results = card(page)
       const share = results.getByRole('button', { name: 'Share', exact: true })
-      const invite = results.getByRole('button', { name: /^See where you land/ })
+      const invite = results.getByRole('button', { name: INVITE, exact: true })
       await expect(invite).toBeVisible()
-      // The time is dropped from the label where there's no room for it; the button's name keeps it.
-      await expect(invite).toHaveAccessibleName('See where you land: get your final rank by email at 12:15 AM PT')
-      await expect(invite.getByText('emailed at 12:15 AM PT')).toBeVisible({ visible: width >= 360 })
-      expect((await invite.boundingBox())!.height).toBeGreaterThanOrEqual(36)
+      // Its name is what it reads, on one line at either width, as tall as a button and as wide as the two under it.
+      await expect(invite).toHaveAccessibleName(INVITE)
+      const inviteBox = (await invite.boundingBox())!
+      expect(inviteBox.height).toBe(44)
+      expect(await invite.evaluate(button => {
+        const range = document.createRange()
+        range.selectNodeContents([...button.childNodes].find(node => node.nodeType === Node.TEXT_NODE)!)
+        return range.getClientRects().length
+      })).toBe(1)
+      const shareBox = (await share.boundingBox())!
+      const next = (await results.locator('a[href]').first().boundingBox())!
+      expect(inviteBox.x).toBeCloseTo(shareBox.x, 0)
+      expect(inviteBox.x + inviteBox.width).toBeCloseTo(next.x + next.width, 0)
       await noOverflow(page)
       await expect(share).toBeInViewport({ ratio: 1 })
 
