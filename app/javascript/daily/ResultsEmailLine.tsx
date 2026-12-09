@@ -9,7 +9,7 @@ import {
   type SignInError
 } from '../lib/account'
 import { track } from '../lib/analytics'
-import { primaryButton, quietButton } from '../lib/buttons'
+import { primaryButton, quietButton, textButton } from '../lib/buttons'
 import { signedInEmail, signInEnabled } from '../lib/player_id'
 import { DEFAULT_REMINDER_MINUTES, saveReminder } from '../lib/reminder'
 import { useReminder } from '../hooks/useReminder'
@@ -18,7 +18,8 @@ import ResendLine from '../components/ResendLine'
 const RESEND_SECONDS = 30
 
 // The invitation and what a tap turns it into are one height, so the tap doesn't move what's under it.
-const SLOT = 'mt-1 flex min-h-9 flex-wrap items-center justify-center gap-x-1'
+// Its text sits midway between the rank over it and the buttons under it.
+const SLOT = 'mt-2 -mb-1 flex min-h-11 flex-wrap items-center justify-center gap-x-1'
 const alert = 'text-xs text-rose-700 dark:text-rose-300'
 
 const ignore = { 'data-1p-ignore': true, 'data-lpignore': 'true', 'data-bwignore': 'true', 'data-form-type': 'other' } as const
@@ -241,7 +242,7 @@ const EmailCapture: React.FC<ResultsEmailLineProps> = ({ kind, day }) => {
       </div>
       {error && <p id={errorId} role="alert" className={`mt-1.5 ${alert}`}>{SIGN_IN_ERRORS[error]}</p>}
       <div className="mt-1 flex items-center justify-between gap-2 text-left">
-        <p className="pl-1 text-xs leading-snug text-neutral-500 dark:text-neutral-400">Plus a nudge if you miss a day. Unsubscribe anytime.</p>
+        <p className="pl-1 text-xs leading-snug text-neutral-500 dark:text-neutral-400">Plus a reminder if you miss a day. Unsubscribe anytime.</p>
         <button type="button" onClick={close} className={`${quietButton} shrink-0`}>
           Not now
         </button>
@@ -251,8 +252,9 @@ const EmailCapture: React.FC<ResultsEmailLineProps> = ({ kind, day }) => {
 }
 
 /**
- * The invitation: a line of text that finishes the rank over it, with its
- * action said in the words a button would have. Its name is what it reads.
+ * The invitation: one call to action, in the card's buttons' own type and
+ * without a third pill around it. It says what is sent: the day's final rank
+ * (the 12:15 AM PT results email) and a reminder after a missed day.
  */
 const Invite = React.forwardRef<HTMLButtonElement, { onClick: () => void; disabled?: boolean }>(({ onClick, disabled }, ref) => (
   <button
@@ -260,14 +262,21 @@ const Invite = React.forwardRef<HTMLButtonElement, { onClick: () => void; disabl
     type="button"
     disabled={disabled}
     onClick={onClick}
-    className={`${quietButton} gap-1 font-normal`}
+    className={textButton}
   >
-    <span>Final rank at 12:15 AM PT</span>{' '}
-    <span aria-hidden="true">·</span>{' '}
-    <span className="font-medium text-neutral-900 dark:text-neutral-100">Email me</span>
+    <MailIcon />
+    Email me my final rank & reminders
   </button>
 ))
 Invite.displayName = 'Invite'
+
+// Left out on the narrowest phones, where the words need the whole line.
+const MailIcon: React.FC = () => (
+  <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="size-4 shrink-0 max-[359px]:hidden">
+    <rect x="3" y="5" width="18" height="14" rx="2.5" />
+    <path d="m4 7.5 8 6 8-6" />
+  </svg>
+)
 
 const CheckIcon: React.FC = () => (
   <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400">

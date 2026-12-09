@@ -52,6 +52,9 @@ async function finishedPuzzle(page: Page, { account = null, yesterday = null }: 
 
 const card = (page: Page) => page.getByRole('region', { name: /^Puzzle #\d+$/ })
 
+// What the card offers someone who doesn't get the results email: the 12:15 AM PT email and the missed-day reminders.
+const INVITE = 'Email me my final rank & reminders'
+
 /** A moment on today's Pacific date: `time` is HH:MM on the clock there, in standard or daylight time. */
 function todayPacific(time: string): Date {
   const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles' }).format(new Date())
@@ -121,13 +124,13 @@ test('a run finished after its day closed at 12:15 AM PT says why it isn’t ran
   await expect(page.getByRole('button', { name: 'Retry submission' })).toHaveCount(0)
   // Its day is over: no rank to wait for and no email about one, and today's puzzle is a tap away.
   await expect(page.locator('[data-rank-status]')).toHaveCount(0)
-  await expect(page.getByText(/Final rank at 12:15 AM PT|so far today/)).toHaveCount(0)
+  await expect(page.getByText(/Email me my final rank|so far today/)).toHaveCount(0)
   await expect(page.locator('[data-results-email], [data-email-capture]')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Play today’s puzzle' })).toBeVisible()
   await noOverflow(page)
   await page.reload()
   await expect(page.locator('[data-late-run]')).toBeVisible()
-  await expect(page.getByText(/Final rank at 12:15 AM PT/)).toHaveCount(0)
+  await expect(page.getByText(/Email me my final rank/)).toHaveCount(0)
 })
 
 test('a player who never played yesterday has no link to it', async ({ page }) => {
@@ -147,10 +150,15 @@ test('signed out, the final rank is an invitation that opens one email field, an
   const results = card(page)
   const capture = results.locator('[data-email-capture]')
 
-  // At rest it is one line of text under the rank, with no box around it: no field, nothing to dismiss.
-  const invite = capture.getByRole('button', { name: /^Final rank at 12:15 AM PT/ })
+  // At rest it is one call to action under the rank, saying what is sent, in the buttons' own type with no
+  // third pill drawn around it: no field, nothing to dismiss.
+  const invite = capture.getByRole('button', { name: INVITE, exact: true })
   await expect(invite).toBeVisible()
-  await expect(invite).toHaveText('Final rank at 12:15 AM PT · Email me')
+  await expect(invite).toHaveText(INVITE)
+  const share = results.getByRole('button', { name: 'Share', exact: true })
+  const label = (node: Element) => { const style = getComputedStyle(node); return [style.fontFamily, style.fontSize, style.fontWeight, style.letterSpacing] }
+  expect(await invite.evaluate(label)).toEqual(await share.evaluate(label))
+  expect((await invite.boundingBox())!.height).toBe((await share.boundingBox())!.height)
   expect(await invite.evaluate(button => getComputedStyle(button).backgroundColor)).toBe('rgba(0, 0, 0, 0)')
   expect(await invite.evaluate(button => getComputedStyle(button).borderTopWidth)).toBe('0px')
   await expect(capture.getByRole('textbox')).toHaveCount(0)
@@ -163,7 +171,7 @@ test('signed out, the final rank is an invitation that opens one email field, an
   expect(await field.evaluate(input => parseFloat(getComputedStyle(input).fontSize))).toBeGreaterThanOrEqual(16)
   await expect(field).toHaveAttribute('data-1p-ignore', 'true')
   await expect(capture).toContainText('Your final rank, the median and the best time, emailed at 12:15 AM PT on days you play.')
-  await expect(capture).toContainText('Unsubscribe anytime.')
+  await expect(capture).toContainText('Plus a reminder if you miss a day. Unsubscribe anytime.')
 
   // A bad address is said next to the field, which keeps the focus.
   await field.fill('player@example')
@@ -200,7 +208,7 @@ test('signed out, the final rank is an invitation that opens one email field, an
   // The card doesn't ask again while that link works, here or after a reload.
   await page.reload()
   await expect(card(page).locator('[data-email-capture]')).toContainText('Tap the link we sent to player@example.com')
-  await expect(card(page).getByRole('button', { name: /^Final rank at 12:15 AM PT/ })).toHaveCount(0)
+  await expect(card(page).getByRole('button', { name: INVITE, exact: true })).toHaveCount(0)
 
   // A mistyped address can be put right.
   await card(page).getByRole('button', { name: 'Change email', exact: true }).click()
@@ -208,7 +216,7 @@ test('signed out, the final rank is an invitation that opens one email field, an
   await expect(again).toBeFocused()
   await expect(again).toHaveValue('player@example.com')
   await page.reload()
-  await expect(card(page).getByRole('button', { name: /^Final rank at 12:15 AM PT/ })).toBeVisible()
+  await expect(card(page).getByRole('button', { name: INVITE, exact: true })).toBeVisible()
 })
 
 test('a signed-in player with the results email on is asked nothing and told nothing: turning it off is in the menu', async ({ page }) => {
@@ -240,7 +248,7 @@ test('a signed-in player with it off turns it on in one tap, and can take that b
   })
   await page.goto('/')
   const results = card(page)
-  const turnOn = results.getByRole('button', { name: /^Final rank at 12:15 AM PT/ })
+  const turnOn = results.getByRole('button', { name: INVITE, exact: true })
   await expect(turnOn).toBeVisible()
   await expect(results.getByRole('textbox')).toHaveCount(0)
   const share = results.getByRole('button', { name: 'Share', exact: true })
@@ -279,13 +287,21 @@ for (const [width, height] of [[390, 844], [320, 640]] as const) {
       await page.goto('/')
       const results = card(page)
       const share = results.getByRole('button', { name: 'Share', exact: true })
-      const invite = results.getByRole('button', { name: /^Final rank at 12:15 AM PT/ })
+      const invite = results.getByRole('button', { name: INVITE, exact: true })
       await expect(invite).toBeVisible()
-      // Its name is what it reads, on one line at either width.
-      await expect(invite).toHaveAccessibleName('Final rank at 12:15 AM PT Email me')
+      // Its name is what it reads, on one line at either width, as tall as a button and as wide as the two under it.
+      await expect(invite).toHaveAccessibleName(INVITE)
       const inviteBox = (await invite.boundingBox())!
-      expect(inviteBox.height).toBeGreaterThanOrEqual(36)
-      expect(inviteBox.height).toBeLessThan(44)
+      expect(inviteBox.height).toBe(44)
+      expect(await invite.evaluate(button => {
+        const range = document.createRange()
+        range.selectNodeContents([...button.childNodes].find(node => node.nodeType === Node.TEXT_NODE)!)
+        return range.getClientRects().length
+      })).toBe(1)
+      const shareBox = (await share.boundingBox())!
+      const next = (await results.locator('a[href]').first().boundingBox())!
+      expect(inviteBox.x).toBeCloseTo(shareBox.x, 0)
+      expect(inviteBox.x + inviteBox.width).toBeCloseTo(next.x + next.width, 0)
       await noOverflow(page)
       await expect(share).toBeInViewport({ ratio: 1 })
 
