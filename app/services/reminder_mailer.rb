@@ -55,6 +55,8 @@ module ReminderMailer
       cta_label: cta_label,
       today_number: today_number,
       today_game_name: NAMES[play_kind],
+      streak_labels: streak_labels(plan.results),
+      preheader: plan.results.map { |r| "#{r.game_name} ##{r.number}: #{r.rank_summary} in #{DailyStanding.format_time(r.elapsed_ms)}" }.join(" · "),
       unsubscribe_url: unsubscribe_url
     }
 
@@ -64,6 +66,20 @@ module ReminderMailer
       text: ApplicationController.render(template: "reminder_mailer/results", formats: [:text], layout: false, assigns: assigns),
       headers: headers
     }
+  end
+
+  # The streaks worth telling, said once: one label for a single game or for
+  # both games on the same count, otherwise one label per game.
+  def self.streak_labels(results)
+    running = results.select { |r| r.streak.to_i.positive? }
+    return [] if running.empty?
+    return running.map { |r| "#{r.streak}-day streak" } if results.length == 1
+
+    if running.length == results.length && running.map(&:streak).uniq.length == 1
+      ["#{running.first.streak}-day streak in both games"]
+    else
+      running.map { |r| "#{r.streak}-day #{r.game_name} streak" }
+    end
   end
 
   def self.nudge_message(plan, base:, unsubscribe_url:, headers:)
