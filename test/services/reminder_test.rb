@@ -31,7 +31,7 @@ class ReminderTest < ActiveSupport::TestCase
     mail = ResendMail.deliveries.sole
     assert_includes mail[:subject], "#2 of 4, top 50%"
     assert_includes mail[:html], "#2 of 4"
-    assert_includes mail[:html], "top 50%"
+    assert_includes mail[:html], "Top 50%"
     assert_includes mail[:html], "0:48"   # player's time
     assert_includes mail[:html], "1:00"   # median of [19s, 48s, 72s, 90s] = 60s
     assert_includes mail[:html], "0:19"   # best
@@ -81,7 +81,25 @@ class ReminderTest < ActiveSupport::TestCase
     mail = ResendMail.deliveries.sole
     assert_includes mail[:html], "Puzzle ##{ClassicPuzzle.new(YESTERDAY).number}"
     assert_includes mail[:html], "Daily Deal ##{DailyPuzzle.new(YESTERDAY).number}"
+    assert_equal 1, mail[:html].scan("-day streak").length, "a streak both games share is said once"
+    assert_includes mail[:html], "1-day streak in both games"
+    assert_includes mail[:text], "1-day streak in both games"
     assert_equal "puzzle,daily", ReminderDelivery.sole.kinds
+  end
+
+  test "names each game's streak when Puzzle and Daily Deal streaks differ" do
+    finish_puzzle(YESTERDAY - 1.day, player_id: @account.player_id, elapsed_ms: 50_000)
+    finish_puzzle(YESTERDAY, player_id: @account.player_id, elapsed_ms: 42_000)
+    finish_daily(YESTERDAY, player_id: @account.player_id, elapsed_ms: 125_000)
+
+    Reminder.run!(now: SEND_AT_PT, pause: 0)
+
+    mail = ResendMail.deliveries.sole
+    ["2-day Puzzle streak", "1-day Daily Deal streak"].each do |label|
+      assert_includes mail[:html], label
+      assert_includes mail[:text], label
+    end
+    refute_includes mail[:html], "in both games"
   end
 
   test "never sends a results email when the player did not play yesterday" do
