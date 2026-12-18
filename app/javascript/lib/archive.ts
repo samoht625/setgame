@@ -262,6 +262,18 @@ export async function fetchRankedTimes(page: number, signal?: AbortSignal): Prom
   return readRankedTimes(await res.json())
 }
 
+export type ArchivePageResponse = { html: string; totalPages: number | null }
+
+/** Fetches the rendered <li> rows for a subsequent page of /archive. Returns null on 404 (past the oldest day). */
+export async function fetchArchivePage(page: number, signal?: AbortSignal): Promise<ArchivePageResponse | null> {
+  const res = await fetch(`/archive?page=${page}&partial=1`, { credentials: 'same-origin', signal })
+  if (res.status === 404) return null
+  if (!res.ok) throw new Error('Could not load older archive days')
+  const rawPages = Number(res.headers.get('X-Archive-Pages'))
+  const totalPages = Number.isInteger(rawPages) && rawPages >= 1 ? rawPages : null
+  return { html: await res.text(), totalPages }
+}
+
 /**
  * Each tile's state. A ranked finish outranks practice, and the server's
  * record of it outranks this browser's. `server` is undefined until it has

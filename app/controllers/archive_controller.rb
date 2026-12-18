@@ -15,7 +15,12 @@ class ArchiveController < ApplicationController
 
     @rows = @index.rows(@page)
     @stats = day_stats(@rows.map(&:date))
-    load_known_player
+    if params[:partial] == "1"
+      response.set_header("X-Archive-Pages", @index.pages.to_s)
+      render partial: "rows", layout: false
+    else
+      load_known_player
+    end
   end
 
   def daily

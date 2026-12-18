@@ -31,15 +31,23 @@ document.addEventListener('DOMContentLoaded', () => {
     // A past day's page also gets that day to play again, where the page left room for it.
     const playElement = document.getElementById('archive-play')
     const day = playElement ? readArchiveDay(playElement.dataset.archive) : null
-    // The archive's list of days gets the player's own plays marked on it.
+    // The archive's list of days gets the player's own plays marked on it and loads older days on scroll.
     const listElement = document.querySelector<HTMLElement>('[data-archive-page]')
+    const footerElement = document.querySelector<HTMLElement>('[data-archive-footer]')
     const pageKey = headerElement.dataset.page
     createRoot(headerElement).render(
       createElement(
         SiteHeader,
         { page: pageKey ? PAGES[pageKey] : undefined },
         day && playElement ? createPortal(createElement(ArchivePlay, { day }), playElement) : null,
-        listElement ? createElement(ArchivePlayed, { page: Number(listElement.dataset.archivePage) || 1 }) : null
+        listElement
+          ? createElement(ArchivePlayed, {
+              list: listElement,
+              footer: footerElement,
+              initialPage: Number(listElement.dataset.archivePage) || 1,
+              initialTotalPages: Number(listElement.dataset.archivePages) || 1
+            })
+          : null
       )
     )
   }

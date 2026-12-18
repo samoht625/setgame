@@ -291,9 +291,23 @@ class ArchiveControllerTest < ActionDispatch::IntegrationTest
       assert_select "a[href='/puzzle/1']", 1
       assert_select "a[href='/daily/14']", 1
       assert_select "a[href='/daily/13']", 0, "that's on the next page"
-      assert_equal [["/archive?page=2", "Older→"]], css_select("a[rel=next]").map { |link| [link["href"], link.text] }
+      assert_select "ol[data-archive-page='1'][data-archive-pages='2']", 1
+      assert_select "nav[aria-label='Archive pages']", 0
+      assert_select "a[rel=next]", 0
       assert_select "a[rel=prev]", 0
-      assert_includes response.body, "Page 1 of 2"
+      refute_includes response.body, "Page 1 of 2"
+
+      get "/archive", params: { page: "2", partial: "1" }
+      assert_response :success
+      assert_equal "2", response.headers["X-Archive-Pages"]
+      assert_select "main", 0, "partial returns only the row list items"
+      assert_select "li[data-archive-row]", 13
+      assert_select "a[href='/daily/13']", 1
+      assert_select "li:last-child a[href='/daily/1']", 1
+      assert_select "a[href^='/puzzle/']", 0, "these days are before the Puzzle launched"
+
+      get "/archive", params: { page: "3", partial: "1" }
+      assert_response :not_found
 
       get "/archive", params: { page: "2" }
       assert_response :success
@@ -303,7 +317,8 @@ class ArchiveControllerTest < ActionDispatch::IntegrationTest
       assert_select "a[href='/daily/13']", 1
       assert_select "main ol > li:last-child a[href='/daily/1']", 1
       assert_select "main a[href^='/puzzle/']", 0, "these days are before the Puzzle launched"
-      assert_select "a[rel=prev][href='/archive']", "←Newer"
+      assert_select "nav[aria-label='Archive pages']", 0
+      assert_select "a[rel=prev]", 0
       assert_select "a[rel=next]", 0
 
       get "/archive", params: { page: "1" }
