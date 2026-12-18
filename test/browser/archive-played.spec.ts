@@ -222,20 +222,65 @@ test('the list is served unmarked, and the same to a browser with a history as t
   })
 })
 
-test('the next page of the archive asks for its own days', async ({ page }) => {
+test('scrolling to the bottom loads older archive days with no prev/next pagination controls', async ({ page }) => {
   await playAsNewPlayer(page)
+  const partialCalls: string[] = []
+  let releasePage2: (() => void) | null = null
+  const page2Requested = new Promise<void>(resolve => {
+    page.route('**/archive?page=*&partial=1', async route => {
+      const url = new URL(route.request().url())
+      partialCalls.push(`${url.pathname}${url.search}`)
+      if (url.searchParams.get('page') === '2') {
+        resolve()
+        await new Promise<void>(done => { releasePage2 = done })
+      }
+      await route.continue()
+    })
+  })
+
   await page.goto('/archive')
-  const older = page.locator('a[rel=next]')
-  test.skip(await older.count() === 0, 'the archive in this database is one page long')
+  const totalPages = Number(await page.locator('ol[data-archive-pages]').getAttribute('data-archive-pages'))
+  await expect(page.locator('nav[aria-label="Archive pages"]')).toHaveCount(0)
+  await expect(page.locator('a[rel=next], a[rel=prev]')).toHaveCount(0)
+  test.skip(totalPages < 2, 'the archive in this database is one page long')
+
+  const initialRows = await page.locator('main ol > li').count()
+  expect(initialRows).toBe(30)
   const calls = recordApi(page)
-  const asked = page.waitForResponse(response => new URL(response.url()).pathname === '/api/archive')
-  await older.click()
-  await expect(page).toHaveURL(/\/archive\?page=2$/)
-  await expect(page.locator('ol[data-archive-page="2"]')).toBeVisible()
-  expect((await asked).status()).toBe(200)
+
+  // Scroll to the bottom to trigger loading page 2; verify loading indicator and single in-flight fetch.
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
+  await page2Requested
+  await expect(page.locator('[data-archive-loading]')).toBeVisible()
+  // Scrolling again while page 2 is in flight must not trigger a redundant fetch.
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
+  expect(partialCalls).toEqual(['/archive?page=2&partial=1'])
+
+  const apiAsked = page.waitForResponse(response => new URL(response.url()).pathname === '/api/archive' && new URL(response.url()).searchParams.get('page') === '2')
+  releasePage2!()
+  expect((await apiAsked).status()).toBe(200)
+
+  // Wait until all pages have loaded cleanly to the oldest day.
+  await expect.poll(async () => page.locator('main ol > li').count()).toBeGreaterThan(initialRows)
+  for (let p = 3; p <= totalPages; p++) {
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
+  }
+  await expect(page.locator('[data-archive-loading]')).toHaveCount(0)
+  await expect(page.locator('[data-archive-sentinel]')).toHaveCount(0)
+
+  // No duplicate row dates, every tile is marked, and the oldest Puzzle #1 link is present.
+  const dates = await page.locator('main ol > li time').evaluateAll(nodes => nodes.map(node => node.getAttribute('datetime')))
+  expect(new Set(dates).size).toBe(dates.length)
+  await expect(page.locator('a[href="/puzzle/1"]')).toBeVisible()
   const count = await page.locator('a[data-archive-tile]').count()
   await expect(page.locator('a[data-archive-tile][data-played="unplayed"]')).toHaveCount(count)
-  expect(calls).toEqual(['GET /api/archive?page=2'])
+  expect(calls).toContain('GET /api/archive?page=2')
+
+  // Scrolling again past the oldest day makes no further requests.
+  const callsAfter = partialCalls.length
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
+  await page.waitForTimeout(150)
+  expect(partialCalls.length).toBe(callsAfter)
 })
 
 for (const [name, viewport] of [['a phone', { width: 390, height: 844 }], ['a desktop', { width: 1280, height: 900 }]] as const) {
