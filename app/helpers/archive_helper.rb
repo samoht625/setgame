@@ -8,11 +8,6 @@ module ArchiveHelper
     "bg-neutral-200 text-neutral-600 dark:bg-neutral-700 dark:text-neutral-300",
     "bg-orange-100 text-orange-700 dark:bg-orange-900/60 dark:text-orange-300"
   ].freeze
-  DIFFICULTY_STYLES = {
-    "easy" => "bg-emerald-100/80 text-emerald-800 ring-emerald-600/20 dark:bg-emerald-900/50 dark:text-emerald-200 dark:ring-emerald-400/30",
-    "medium" => "bg-amber-100/80 text-amber-900 ring-amber-600/20 dark:bg-amber-900/50 dark:text-amber-200 dark:ring-amber-400/30",
-    "hard" => "bg-rose-100/80 text-rose-800 ring-rose-600/20 dark:bg-rose-900/50 dark:text-rose-200 dark:ring-rose-400/30"
-  }.freeze
 
   # "1:05", like formatTime in the game.
   def archive_time(ms)
@@ -51,27 +46,39 @@ module ArchiveHelper
     "#{pluralize(day.total, 'player')} finished it; the fastest took #{archive_time(day.best_ms)}."
   end
 
+  # The Easy / Medium / Hard pill; hovering, focusing or tapping it opens the
+  # day's times (lib/difficulty_popover.ts). Inside a tile that is itself a
+  # link it can't be a button, so there it is a span that acts as one. The
+  # same markup as DifficultyBadge.tsx; its look is .difficulty-pill in
+  # application.tailwind.css.
   def archive_difficulty_badge(stats, kind:, link_child: false)
     return unless stats&.rated?
 
     label = stats.difficulty.capitalize
-    tone = DIFFICULTY_STYLES.fetch(stats.difficulty)
-    classes = "inline-flex cursor-help items-center rounded-full px-1.5 py-px text-[10px] font-semibold leading-4 tracking-wide ring-1 ring-inset transition-opacity hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 #{tone}"
     summary = archive_distribution_title(stats, label: label)
-    data = {
-      difficulty_badge: stats.difficulty,
-      kind: kind.to_s,
-      count: stats.count,
-      best_ms: stats.best_ms,
-      median_ms: stats.median_ms,
-      p25_ms: stats.p25_ms,
-      p75_ms: stats.p75_ms
-    }.compact
+    content = safe_join([
+      tag.span(class: "difficulty-meter", data: { level: stats.difficulty }, aria: { hidden: true }),
+      tag.span(label, class: "text-trim-caps")
+    ])
+    options = {
+      class: "difficulty-pill",
+      title: summary,
+      aria: { label: "#{label} difficulty. #{summary}", expanded: false },
+      data: {
+        difficulty_badge: stats.difficulty,
+        kind: kind.to_s,
+        count: stats.count,
+        best_ms: stats.best_ms,
+        median_ms: stats.median_ms,
+        p25_ms: stats.p25_ms,
+        p75_ms: stats.p75_ms
+      }.compact
+    }
 
     if link_child
-      tag.span(label, role: "button", tabindex: 0, class: classes, title: summary, aria: { label: "#{label} difficulty. #{summary}", expanded: false }, data: data)
+      tag.span(content, role: "button", tabindex: 0, **options)
     else
-      tag.button(label, type: "button", class: classes, title: summary, aria: { label: "#{label} difficulty. #{summary}", expanded: false }, data: data)
+      tag.button(content, type: "button", **options)
     end
   end
 

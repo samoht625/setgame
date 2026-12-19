@@ -309,7 +309,7 @@ test.describe('on a phone', () => {
   test('tapping a difficulty badge on /archive opens a viewport-clamped popover without navigating away', async ({ page }) => {
     await page.route(url => url.pathname === '/archive', async route => {
       const response = await route.fetch()
-      const badge = '<span role="button" tabindex="0" data-difficulty-badge="hard" data-kind="puzzle" data-count="12" data-best-ms="34000" data-median-ms="112000" data-p25-ms="80000" data-p75-ms="160000" aria-expanded="false">Hard</span>'
+      const badge = '<span role="button" tabindex="0" class="difficulty-pill" data-difficulty-badge="hard" data-kind="puzzle" data-count="12" data-best-ms="34000" data-median-ms="112000" data-p25-ms="80000" data-p75-ms="160000" aria-expanded="false"><span class="difficulty-meter" data-level="hard" aria-hidden="true"></span><span class="text-trim-caps">Hard</span></span>'
       const body = (await response.text()).replace('No finishers</span>', `12 finishers · best 0:34</span>${badge}`)
       await route.fulfill({ response, body })
     })
@@ -320,12 +320,17 @@ test.describe('on a phone', () => {
     await expect(page).toHaveURL(/\/archive$/)
     const popover = page.locator('#difficulty-popover')
     await expect(popover).toBeVisible()
+    await expect(popover).toContainText('Hard12 finishers')
+    await expect(popover).toContainText('Slower than most past Puzzles')
     await expect(popover).toContainText('Best0:34')
     await expect(popover).toContainText('Median1:52')
     await expect(popover).toContainText('Middle half (Q1–Q3)1:20–2:40')
     const box = await popover.boundingBox()
     expect(box!.x).toBeGreaterThanOrEqual(8)
     expect(box!.x + box!.width).toBeLessThanOrEqual(390 - 8)
+    // Under the pill, so the day's own title and times stay readable above it.
+    const pill = await badge.boundingBox()
+    expect(box!.y).toBeGreaterThanOrEqual(pill!.y + pill!.height)
     await page.keyboard.press('Escape')
     await expect(popover).toBeHidden()
   })

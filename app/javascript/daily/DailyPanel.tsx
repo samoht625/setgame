@@ -146,8 +146,10 @@ export const DailyStandings: React.FC<DailyStandingsProps> = ({ status, error, o
   return (
     <div>
       <div className="flex min-h-6 flex-wrap items-center gap-2">
-        <SectionLabel>{label ?? `Daily Deal #${status.number}`}</SectionLabel>
-        {status.stats?.difficulty && <DifficultyBadge stats={status.stats} kind={kind} />}
+        <div className="flex items-baseline gap-2">
+          <SectionLabel>{label ?? `Daily Deal #${status.number}`}</SectionLabel>
+          {status.stats?.difficulty && <DifficultyBadge stats={status.stats} kind={kind} />}
+        </div>
         <div className="ml-auto">
           {aside ?? (
             <span className="text-[11px] text-neutral-600 dark:text-neutral-300">

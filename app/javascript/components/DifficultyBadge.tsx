@@ -10,12 +10,13 @@ interface DifficultyBadgeProps {
 
 /**
  * Easy / Medium / Hard difficulty pill. Hover, focus, or tap reveals the
- * delegated time-distribution popover (initDifficultyPopovers).
+ * delegated time-distribution popover (initDifficultyPopovers). The same
+ * markup as archive_difficulty_badge (ArchiveHelper) writes for the archive.
  */
 const DifficultyBadge: React.FC<DifficultyBadgeProps> = ({ stats, kind }) => {
   if (!stats.difficulty) return null
 
-  const { label, badgeClass } = difficultyMeta(stats.difficulty)
+  const { label } = difficultyMeta(stats.difficulty)
   const parts = [
     label,
     `Best ${formatTime(stats.best_ms)}`,
@@ -38,9 +39,10 @@ const DifficultyBadge: React.FC<DifficultyBadgeProps> = ({ stats, kind }) => {
       aria-label={`${label} difficulty. ${summary}`}
       aria-expanded={false}
       title={summary}
-      className={`inline-flex cursor-help items-center rounded-full px-1.5 py-px text-[10px] font-semibold leading-4 tracking-wide ring-1 ring-inset transition-opacity hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 ${badgeClass}`}
+      className="difficulty-pill"
     >
-      {label}
+      <span aria-hidden="true" className="difficulty-meter" data-level={stats.difficulty} />
+      <span className="text-trim-caps">{label}</span>
     </button>
   )
 }

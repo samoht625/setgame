@@ -3,34 +3,25 @@ import type { DayDifficulty } from './solo_api'
 
 const POPOVER_ID = 'difficulty-popover'
 const VIEWPORT_MARGIN = 8
-const OFFSET_Y = 8
+/** Between the pill and the popover: room for the arrow, and to clear the border of an archive tile. */
+const GAP = 10
+/** How near a corner of the popover its arrow may come. */
+const ARROW_INSET = 16
 
-type BadgeMeta = {
+type DifficultyMeta = {
   label: string
-  pace: string
-  badgeClass: string
+  /** How the day's times compare with the same game's past days. */
+  pace: (games: string) => string
 }
 
-export function difficultyMeta(difficulty: DayDifficulty): BadgeMeta {
+export function difficultyMeta(difficulty: DayDifficulty): DifficultyMeta {
   switch (difficulty) {
     case 'easy':
-      return {
-        label: 'Easy',
-        pace: 'Faster than typical',
-        badgeClass: 'bg-emerald-100/80 text-emerald-800 ring-emerald-600/20 dark:bg-emerald-900/50 dark:text-emerald-200 dark:ring-emerald-400/30'
-      }
+      return { label: 'Easy', pace: games => `Faster than most past ${games}` }
     case 'medium':
-      return {
-        label: 'Medium',
-        pace: 'Typical pace',
-        badgeClass: 'bg-amber-100/80 text-amber-900 ring-amber-600/20 dark:bg-amber-900/50 dark:text-amber-200 dark:ring-amber-400/30'
-      }
+      return { label: 'Medium', pace: games => `Typical of past ${games}` }
     case 'hard':
-      return {
-        label: 'Hard',
-        pace: 'Slower than typical',
-        badgeClass: 'bg-rose-100/80 text-rose-800 ring-rose-600/20 dark:bg-rose-900/50 dark:text-rose-200 dark:ring-rose-400/30'
-      }
+      return { label: 'Hard', pace: games => `Slower than most past ${games}` }
     default: {
       const unknown: never = difficulty
       throw new Error(`Unknown difficulty: ${String(unknown)}`)
@@ -57,19 +48,21 @@ function clearNativeTitle(el: HTMLElement): void {
   if (el.hasAttribute('title')) el.removeAttribute('title')
 }
 
+function element<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string): HTMLElementTagNameMap[K] {
+  const el = document.createElement(tag)
+  el.className = className
+  if (text !== undefined) el.textContent = text
+  return el
+}
+
+const MUTED = 'text-neutral-500 dark:text-neutral-400'
+
 function buildRow(term: string, value: string): HTMLDivElement {
-  const row = document.createElement('div')
-  row.className = 'flex items-baseline justify-between gap-3'
-
-  const dt = document.createElement('dt')
-  dt.className = 'text-neutral-500 dark:text-neutral-400'
-  dt.textContent = term
-
-  const dd = document.createElement('dd')
-  dd.className = 'font-semibold tabular-nums text-neutral-900 dark:text-neutral-100'
-  dd.textContent = value
-
-  row.append(dt, dd)
+  const row = element('div', 'flex items-baseline justify-between gap-4')
+  row.append(
+    element('dt', MUTED, term),
+    element('dd', 'font-semibold tabular-nums whitespace-nowrap', value)
+  )
   return row
 }
 
@@ -84,56 +77,72 @@ function renderPopover(popover: HTMLElement, trigger: HTMLElement): boolean {
   const p75Ms = parseMs(trigger.dataset.p75Ms)
   const meta = difficultyMeta(difficulty)
 
-  const header = document.createElement('div')
-  header.className = 'flex items-center gap-1.5'
+  // The rating and how many times it rests on, then what it means, then the times themselves.
+  const meter = element('span', 'difficulty-meter')
+  meter.dataset.level = difficulty
+  meter.setAttribute('aria-hidden', 'true')
+  const rating = element('span', 'flex items-baseline gap-1.5 text-[13px] font-semibold')
+  rating.append(meter, meta.label)
 
-  const pill = document.createElement('span')
-  pill.className = `inline-flex items-center rounded-full px-1.5 py-px text-[10px] font-semibold leading-4 tracking-wide ring-1 ring-inset ${meta.badgeClass}`
-  pill.textContent = meta.label
+  const head = element('div', 'flex items-baseline justify-between gap-4')
+  head.append(rating, element('span', `tabular-nums whitespace-nowrap ${MUTED}`, `${count} ${count === 1 ? 'finisher' : 'finishers'}`))
 
-  const pace = document.createElement('span')
-  pace.className = 'text-[11px] font-medium text-neutral-600 dark:text-neutral-300'
-  pace.textContent = meta.pace
+  const pace = element('p', `mt-0.5 ${MUTED}`, meta.pace(modePlural(trigger.dataset.kind)))
 
-  header.append(pill, pace)
-
-  const list = document.createElement('dl')
-  list.className = 'mt-2 space-y-1 border-t border-neutral-100 pt-2 dark:border-neutral-800'
+  const list = element('dl', 'mt-2 space-y-[3px] border-t border-neutral-200 pt-2 dark:border-neutral-700')
   list.append(buildRow('Best', formatTime(bestMs)))
   list.append(buildRow('Median', formatTime(medianMs)))
   if (p25Ms !== null && p75Ms !== null) {
     list.append(buildRow('Middle half (Q1–Q3)', `${formatTime(p25Ms)}–${formatTime(p75Ms)}`))
   }
 
-  const footer = document.createElement('p')
-  footer.className = 'mt-2 border-t border-neutral-100 pt-1.5 text-[11px] text-neutral-500 dark:border-neutral-800 dark:text-neutral-400'
-  footer.textContent = `${count} ${count === 1 ? 'finisher' : 'finishers'} · vs past ${modePlural(trigger.dataset.kind)}`
-
-  popover.replaceChildren(header, list, footer)
+  popover.replaceChildren(head, pace, list)
   return true
 }
 
+/**
+ * Under the pill, so the day it belongs to (the tile's title and times, or the
+ * leaderboard's heading) stays readable above it; over the pill only when there
+ * is no room below. Centred on the pill, moved sideways as far as it takes to
+ * stay inside the viewport, with the arrow still over the pill's middle.
+ */
 function positionPopover(popover: HTMLElement, trigger: HTMLElement): void {
+  // Measured at the corner, so the width it takes isn't squeezed by where it was last.
+  popover.style.left = '0px'
+  popover.style.top = '0px'
+
   const triggerRect = trigger.getBoundingClientRect()
-  const tipRect = popover.getBoundingClientRect()
-  const vw = window.innerWidth
+  const width = popover.offsetWidth
+  const height = popover.offsetHeight
+  const vw = document.documentElement.clientWidth
   const vh = window.innerHeight
 
-  const centeredLeft = triggerRect.left + triggerRect.width / 2 - tipRect.width / 2
-  const maxLeft = Math.max(VIEWPORT_MARGIN, vw - tipRect.width - VIEWPORT_MARGIN)
-  const left = Math.min(Math.max(VIEWPORT_MARGIN, centeredLeft), maxLeft)
+  const anchorX = triggerRect.left + triggerRect.width / 2
+  const maxLeft = Math.max(VIEWPORT_MARGIN, vw - width - VIEWPORT_MARGIN)
+  const left = Math.round(Math.min(Math.max(VIEWPORT_MARGIN, anchorX - width / 2), maxLeft))
 
-  const aboveTop = triggerRect.top - tipRect.height - OFFSET_Y
-  const belowTop = triggerRect.bottom + OFFSET_Y
-  let top = aboveTop
-  if (aboveTop < VIEWPORT_MARGIN && belowTop + tipRect.height <= vh - VIEWPORT_MARGIN) {
+  const belowTop = triggerRect.bottom + GAP
+  const aboveTop = triggerRect.top - height - GAP
+  let top: number
+  let place: 'below' | 'above' | 'clamped'
+  if (belowTop + height <= vh - VIEWPORT_MARGIN) {
     top = belowTop
-  } else if (aboveTop < VIEWPORT_MARGIN) {
-    top = Math.min(Math.max(VIEWPORT_MARGIN, belowTop), Math.max(VIEWPORT_MARGIN, vh - tipRect.height - VIEWPORT_MARGIN))
+    place = 'below'
+  } else if (aboveTop >= VIEWPORT_MARGIN) {
+    top = aboveTop
+    place = 'above'
+  } else {
+    top = Math.max(VIEWPORT_MARGIN, Math.min(belowTop, vh - height - VIEWPORT_MARGIN))
+    place = 'clamped'
   }
 
-  popover.style.left = `${Math.round(left)}px`
+  const minArrow = Math.min(ARROW_INSET, width / 2)
+  const arrowX = Math.min(Math.max(anchorX - left, minArrow), Math.max(minArrow, width - ARROW_INSET))
+
+  popover.dataset.place = place
+  popover.style.left = `${left}px`
   popover.style.top = `${Math.round(top)}px`
+  popover.style.setProperty('--arrow-x', `${Math.round(arrowX)}px`)
 }
 
 function closestBadge(target: EventTarget | null): HTMLElement | null {
@@ -146,7 +155,8 @@ let initialized = false
  * Delegated popover for every [data-difficulty-badge] on the page — archive rows
  * (including infinite-scrolled pages), archived day pages, and live leaderboards.
  * Supports mouse hover, keyboard focus/Escape/Enter/Space, and touch tap without
- * triggering parent tile links, always clamped inside the viewport.
+ * triggering parent tile links, always clamped inside the viewport. The pill and
+ * the popover are styled in application.tailwind.css (.difficulty-pill, .difficulty-popover).
  */
 export function initDifficultyPopovers(): void {
   if (initialized || typeof document === 'undefined') return
@@ -156,7 +166,7 @@ export function initDifficultyPopovers(): void {
   popover.id = POPOVER_ID
   popover.setAttribute('role', 'tooltip')
   popover.hidden = true
-  popover.className = 'pointer-events-none fixed left-0 top-0 z-[60] w-60 max-w-[calc(100vw-1rem)] rounded-xl border border-neutral-200 bg-white px-3.5 py-2.5 text-left text-xs shadow-lg dark:border-neutral-600 dark:bg-neutral-900'
+  popover.className = 'difficulty-popover'
   document.body.appendChild(popover)
 
   let activeTrigger: HTMLElement | null = null

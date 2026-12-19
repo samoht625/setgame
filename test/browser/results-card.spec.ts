@@ -93,7 +93,8 @@ test('today’s card says where the run stands now, and has yesterday’s final 
   await expect(popover).toContainText('Best0:22')
   await expect(popover).toContainText('Median0:39')
   await expect(popover).toContainText('Middle half (Q1–Q3)0:29–0:53')
-  await expect(popover).toContainText('12 finishers · vs past Puzzles')
+  await expect(popover).toContainText('Hard12 finishers')
+  await expect(popover).toContainText('Slower than most past Puzzles')
   const tipBox = await popover.boundingBox()
   const viewport = page.viewportSize()!
   expect(tipBox!.x).toBeGreaterThanOrEqual(8)
