@@ -11,8 +11,8 @@ export const MAX_CONTACT_LENGTH = 254
 export const FEEDBACK_ERRORS: Record<FeedbackError, string> = {
   empty: 'Write a note before sending.',
   message_too_short: `Please write at least ${MIN_FEEDBACK_LENGTH} characters.`,
-  message_too_long: `Please keep your note under ${MAX_FEEDBACK_LENGTH.toLocaleString()} characters.`,
-  contact_too_long: 'Contact info is too long.',
+  message_too_long: `Keep your note under ${MAX_FEEDBACK_LENGTH.toLocaleString()} characters.`,
+  contact_too_long: 'That email is too long.',
   rate_limited: 'You’ve sent a few notes recently. Try again in a few minutes.',
   failed: 'Couldn’t send your feedback. Try again.'
 }

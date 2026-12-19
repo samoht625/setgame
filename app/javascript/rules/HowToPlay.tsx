@@ -1,22 +1,12 @@
 import React, { useEffect, useState } from 'react'
 import { createPortal, flushSync } from 'react-dom'
 import RulesDemo from './RulesDemo'
+import { opener } from '../lib/opener'
 
 const OPEN_EVENT = 'setgame:how-to-play'
 
 export function openHowToPlay(): void {
   window.dispatchEvent(new Event(OPEN_EVENT))
-}
-
-/**
- * Where focus goes back to when the dialog closes: whatever had it, or, when
- * that is a menu about to close, the button that opened the menu.
- */
-function opener(): HTMLElement | null {
-  const active = document.activeElement
-  if (!(active instanceof HTMLElement) || active === document.body) return null
-  const menu = active.closest('[role="menu"]')
-  return menu?.id ? document.querySelector<HTMLElement>(`[aria-controls="${menu.id}"]`) : active
 }
 
 /**
