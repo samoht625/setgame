@@ -15,7 +15,18 @@
           <a href="<%= day.path %>" data-archive-tile="<%= kind %>:<%= day.number %>" data-archive-date="<%= day.date.iso8601 %>" class="<%= tile %>">
             <span class="flex min-w-0 flex-col">
               <span class="truncate text-sm font-medium"><%= day.name %></span>
-              <span class="truncate text-[11px] tabular-nums text-neutral-600 dark:text-neutral-300"><%= stats ? "#{pluralize(stats[:count], 'finisher')} · best #{archive_time(stats[:best_ms])}" : "No finishers" %></span>
+              <span class="truncate text-[11px] tabular-nums text-neutral-600 dark:text-neutral-300"><%= stats ? "#{pluralize(stats.count, 'finisher')} · best #{archive_time(stats.best_ms)}" : "No finishers" %></span>
+              <% if stats&.show_median? %>
+                <span data-archive-dist class="flex flex-wrap items-baseline gap-x-1 text-[11px] tabular-nums text-neutral-500 dark:text-neutral-400" title="<%= archive_distribution_title(stats) %>">
+                  <% if stats.show_quartiles? %>
+                    <span>med <%= archive_time(stats.median_ms) %></span>
+                    <span aria-hidden="true">·</span>
+                    <span>Q1–Q3 <%= archive_time(stats.p25_ms) %>–<%= archive_time(stats.p75_ms) %></span>
+                  <% else %>
+                    <span>median <%= archive_time(stats.median_ms) %></span>
+                  <% end %>
+                </span>
+              <% end %>
             </span>
             <%# Empty for everyone as served: the player's own time, or an invitation to play, is put here by the script. Its line is kept free on a phone so the list doesn't jump. %>
             <span data-archive-status class="mt-0.5 flex min-h-4 items-center gap-1.5 text-[11px] leading-4 md:mt-0 md:min-h-0 md:shrink-0 md:flex-col md:items-end md:justify-center md:gap-0"></span>

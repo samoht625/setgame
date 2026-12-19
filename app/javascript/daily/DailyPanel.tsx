@@ -6,7 +6,7 @@ import LeaderboardList, { OWN_ROW, ROW_NAME } from '../components/LeaderboardLis
 import { SectionLabel } from '../solitaire/SolitairePanel'
 import { formatTime } from '../solitaire/time'
 import NextDealCountdown from './NextDealCountdown'
-import type { DailyEntry, DailyStatus } from '../lib/solo_api'
+import type { DailyEntry, DailyStatus, DayTimeStats } from '../lib/solo_api'
 
 interface DailyStandingsProps {
   status: DailyStatus | null
@@ -105,6 +105,33 @@ const StandingsSkeleton: React.FC<{ label?: string; aside?: React.ReactNode }> =
   </div>
 )
 
+const DayDistribution: React.FC<{ stats: DayTimeStats }> = ({ stats }) => {
+  const hasQuartiles = stats.p25_ms !== null && stats.p75_ms !== null
+  return (
+    <dl
+      data-day-distribution
+      className={`mt-2.5 flex items-center ${hasQuartiles ? 'justify-between' : 'justify-around'} gap-3 rounded-xl bg-neutral-50 px-3 py-2 text-center dark:bg-neutral-800/60`}
+    >
+      <div>
+        <dt className="text-[10px] font-medium uppercase tracking-wide text-neutral-500 dark:text-neutral-400">Best</dt>
+        <dd className="mt-0.5 text-sm font-semibold tabular-nums text-neutral-900 dark:text-neutral-100">{formatTime(stats.best_ms)}</dd>
+      </div>
+      <div>
+        <dt className="text-[10px] font-medium uppercase tracking-wide text-neutral-500 dark:text-neutral-400">Median</dt>
+        <dd className="mt-0.5 text-sm font-semibold tabular-nums text-neutral-900 dark:text-neutral-100">{formatTime(stats.median_ms)}</dd>
+      </div>
+      {hasQuartiles && (
+        <div title="Middle 50% of finishers (25th to 75th percentile)">
+          <dt className="text-[10px] font-medium uppercase tracking-wide text-neutral-500 dark:text-neutral-400">Q1–Q3</dt>
+          <dd className="mt-0.5 text-sm font-semibold tabular-nums text-neutral-900 dark:text-neutral-100">
+            {formatTime(stats.p25_ms!)}–{formatTime(stats.p75_ms!)}
+          </dd>
+        </div>
+      )}
+    </dl>
+  )
+}
+
 /** Today's leaderboard, with the player's row even when they are below the cut. */
 export const DailyStandings: React.FC<DailyStandingsProps> = ({ status, error, onRetry, playerId, limit, label, onNameScore, onCompare, aside, emptyText = 'No times yet — clear today’s deal to take the top spot.' }) => {
   // The player's own name, being typed into their row.
@@ -150,6 +177,8 @@ export const DailyStandings: React.FC<DailyStandingsProps> = ({ status, error, o
           </span>
         )}
       </div>
+
+      {status.stats && <DayDistribution stats={status.stats} />}
 
       {status.leaderboard.length === 0 ? (
         <div className="mt-2 rounded-xl border border-dashed border-neutral-200 px-3 py-6 text-center dark:border-neutral-600">

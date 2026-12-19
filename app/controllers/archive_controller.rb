@@ -52,18 +52,13 @@ class ArchiveController < ApplicationController
     render file: Rails.public_path.join("404.html"), status: :not_found, layout: false
   end
 
-  # How many players finished each of these days, and the best time, per game.
+  # Finisher count and time distribution (best, median, quartiles) per game for these dates.
   def day_stats(dates)
     return { "daily" => {}, "puzzle" => {} } if dates.empty?
 
     {
-      "daily" => grouped_stats(SoloScore.where(daily_on: dates), :daily_on),
-      "puzzle" => grouped_stats(PuzzleRun.finished.where(puzzle_on: dates), :puzzle_on)
+      "daily" => DailyStanding.day_stats("daily", dates),
+      "puzzle" => DailyStanding.day_stats("puzzle", dates)
     }
-  end
-
-  def grouped_stats(relation, date_column)
-    relation.group(date_column).pluck(date_column, Arel.sql("COUNT(*)"), Arel.sql("MIN(elapsed_ms)"))
-      .to_h { |date, count, best_ms| [date.to_date, { count: count, best_ms: best_ms }] }
   end
 end

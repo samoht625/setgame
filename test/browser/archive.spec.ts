@@ -183,14 +183,14 @@ test('the day’s final result is here in full: the rank, how the time compares,
   await page.route('**/api/archive/puzzle/1', route => route.fulfill({
     json: {
       kind: 'puzzle', number: 1, date: FIRST_DATE,
-      result: { elapsed_ms: 47_000, misses: 0, rank: 7, total: 43, marks: 'hhhhhh', percentile: 17, median_ms: 135_000, best_ms: 29_000, streak: 28, share_token: 'tok-en' }
+      result: { elapsed_ms: 47_000, misses: 0, rank: 7, total: 43, marks: 'hhhhhh', percentile: 17, median_ms: 135_000, best_ms: 29_000, p25_ms: 92_000, p75_ms: 194_000, streak: 28, share_token: 'tok-en' }
     }
   }))
   await page.goto(FIRST)
   const result = page.locator('[data-archive-result="ranked"]')
   await expect(result).toContainText('0:47')
   await expect(result).toContainText('7th of 43 · 0 misses')
-  await expect(result.locator('[data-archive-field]')).toHaveText('Top 17% · Median 2:15 · Best 0:29')
+  await expect(result.locator('[data-archive-field]')).toHaveText('Top 17% · Median 2:15 · Q1–Q3 1:32–3:14 · Best 0:29')
 
   await result.getByRole('button', { name: 'Share result', exact: true }).click()
   await expect(result.getByRole('status')).toHaveText('Result copied — paste it anywhere')

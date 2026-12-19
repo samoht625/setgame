@@ -66,7 +66,7 @@ class ArchiveControllerTest < ActionDispatch::IntegrationTest
       assert_select "title", "Puzzle #21 | Set Daily"
       description = css_select("meta[name=description]").first["content"]
       assert_includes description, "Set Puzzle #21, the daily Set puzzle for Saturday, November 14, 2026"
-      assert_includes description, "3 players finished it; the fastest took 0:42."
+      assert_includes description, "3 players finished it; the fastest took 0:42 and the median was 1:05."
       assert_select "link[rel=canonical][href='https://setdaily.app/puzzle/21']"
       assert_select "meta[property='og:url'][content='https://setdaily.app/puzzle/21']"
       assert_select "meta[property='og:title'][content='Puzzle #21 | Set Daily']"
@@ -501,6 +501,38 @@ class ArchiveControllerTest < ActionDispatch::IntegrationTest
       end
 
       assert_equal 2, queries.length, "expected 1 GROUP BY for solo_scores and 1 for puzzle_runs"
+    end
+  end
+
+  test "archive index and day pages show median at 3 finishers and Q1-Q3 quartiles from 4 finishers" do
+    travel_to NOON do
+      create_daily_score(DAY - 5, elapsed_ms: 200_000)
+      # DAY (Puzzle #21): 5 finishers -> best 0:30, Q1 0:50, median 1:10, Q3 1:40
+      [30_000, 50_000, 70_000, 100_000, 150_000].each { |ms| create_puzzle_run(DAY, elapsed_ms: ms) }
+      # DAY - 1 (Puzzle #20): 3 finishers -> best 0:40, median 1:00 (no quartiles)
+      [40_000, 60_000, 120_000].each { |ms| create_puzzle_run(DAY - 1, elapsed_ms: ms) }
+      # DAY - 2 (Puzzle #19): 2 finishers -> best only (no distribution line)
+      [45_000, 95_000].each { |ms| create_puzzle_run(DAY - 2, elapsed_ms: ms) }
+
+      get "/archive"
+      assert_response :success
+      assert_select "a[href='/puzzle/21'] [data-archive-dist]", /med 1:10\s*·\s*Q1–Q3 0:50–1:40/
+      assert_select "a[href='/puzzle/20'] [data-archive-dist]", /median 1:00/
+      assert_select "a[href='/puzzle/19'] [data-archive-dist]", 0
+
+      get "/puzzle/21"
+      assert_response :success
+      assert_select "[data-day-distribution]", /Best\s+0:30\s+Median\s+1:10\s+Q1–Q3\s+0:50–1:40/
+      assert_includes response.body, "5 players finished it; the fastest took 0:30, the median was 1:10, and the middle half finished between 0:50 and 1:40."
+
+      get "/puzzle/20"
+      assert_response :success
+      assert_select "[data-day-distribution]", /Best\s+0:40\s+Median\s+1:00/
+      refute_includes css_select("[data-day-distribution]").text, "Q1–Q3"
+
+      get "/puzzle/19"
+      assert_response :success
+      assert_select "[data-day-distribution]", 0
     end
   end
 end
