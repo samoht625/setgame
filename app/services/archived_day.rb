@@ -84,6 +84,10 @@ class ArchivedDay
     distribution.p75_ms
   end
 
+  def difficulty
+    distribution.difficulty
+  end
+
   # What the page's script needs to deal this day again as practice.
   def play_data
     data = { kind: kind, number: number, date: date.iso8601, total: total, times: leaderboard.map(&:elapsed_ms) }

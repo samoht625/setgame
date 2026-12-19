@@ -9,6 +9,7 @@ import ArchivePlayed from './archive/ArchivePlayed'
 import { readArchiveDay } from './lib/archive'
 import { captureFirstTouch } from './lib/source'
 import { listenForInstall } from './lib/install'
+import { initDifficultyPopovers } from './lib/difficulty_popover'
 import { initStatsDayCharts } from './lib/stats_chart'
 
 listenForInstall()
@@ -18,6 +19,7 @@ const PAGES: Record<string, 'stats' | 'archive'> = { stats: 'stats', archive: 'a
 
 document.addEventListener('DOMContentLoaded', () => {
   captureFirstTouch()
+  initDifficultyPopovers()
   initStatsDayCharts()
   // Both / (solo) and /m (multiplayer) render the same shell;
   // the App decides which mode to show based on the current path.

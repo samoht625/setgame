@@ -8,6 +8,11 @@ module ArchiveHelper
     "bg-neutral-200 text-neutral-600 dark:bg-neutral-700 dark:text-neutral-300",
     "bg-orange-100 text-orange-700 dark:bg-orange-900/60 dark:text-orange-300"
   ].freeze
+  DIFFICULTY_STYLES = {
+    "easy" => "bg-emerald-100/80 text-emerald-800 ring-emerald-600/20 dark:bg-emerald-900/50 dark:text-emerald-200 dark:ring-emerald-400/30",
+    "medium" => "bg-amber-100/80 text-amber-900 ring-amber-600/20 dark:bg-amber-900/50 dark:text-amber-200 dark:ring-amber-400/30",
+    "hard" => "bg-rose-100/80 text-rose-800 ring-rose-600/20 dark:bg-rose-900/50 dark:text-rose-200 dark:ring-rose-400/30"
+  }.freeze
 
   # "1:05", like formatTime in the game.
   def archive_time(ms)
@@ -39,22 +44,44 @@ module ArchiveHelper
     RANK_BADGES[rank - 1] || "text-neutral-600 dark:text-neutral-300"
   end
 
-  # "17 players finished it; the fastest took 0:42, the median was 1:18, and the middle half finished between 0:56 and 1:49."
+  # "17 players finished it; the fastest took 0:42."
   def archive_summary(day)
     return "Nobody finished it that day." if day.total.zero?
 
-    lead = "#{pluralize(day.total, 'player')} finished it; the fastest took #{archive_time(day.best_ms)}"
-    return "#{lead}." unless day.distribution.show_median?
-    return "#{lead} and the median was #{archive_time(day.median_ms)}." unless day.distribution.show_quartiles?
-
-    "#{lead}, the median was #{archive_time(day.median_ms)}, and the middle half finished between #{archive_time(day.p25_ms)} and #{archive_time(day.p75_ms)}."
+    "#{pluralize(day.total, 'player')} finished it; the fastest took #{archive_time(day.best_ms)}."
   end
 
-  def archive_distribution_title(stats)
-    return unless stats&.show_median?
-    return "Median #{archive_time(stats.median_ms)}" unless stats.show_quartiles?
+  def archive_difficulty_badge(stats, kind:, link_child: false)
+    return unless stats&.rated?
 
-    "Median #{archive_time(stats.median_ms)} · middle 50% (25th to 75th percentile): #{archive_time(stats.p25_ms)}–#{archive_time(stats.p75_ms)}"
+    label = stats.difficulty.capitalize
+    tone = DIFFICULTY_STYLES.fetch(stats.difficulty)
+    classes = "inline-flex cursor-help items-center rounded-full px-1.5 py-px text-[10px] font-semibold leading-4 tracking-wide ring-1 ring-inset transition-opacity hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 #{tone}"
+    summary = archive_distribution_title(stats, label: label)
+    data = {
+      difficulty_badge: stats.difficulty,
+      kind: kind.to_s,
+      count: stats.count,
+      best_ms: stats.best_ms,
+      median_ms: stats.median_ms,
+      p25_ms: stats.p25_ms,
+      p75_ms: stats.p75_ms
+    }.compact
+
+    if link_child
+      tag.span(label, role: "button", tabindex: 0, class: classes, title: summary, aria: { label: "#{label} difficulty. #{summary}", expanded: false }, data: data)
+    else
+      tag.button(label, type: "button", class: classes, title: summary, aria: { label: "#{label} difficulty. #{summary}", expanded: false }, data: data)
+    end
+  end
+
+  def archive_distribution_title(stats, label: nil)
+    return unless stats&.show_median?
+
+    parts = [label, "Best #{archive_time(stats.best_ms)}", "Median #{archive_time(stats.median_ms)}"]
+    parts << "Q1–Q3 #{archive_time(stats.p25_ms)}–#{archive_time(stats.p75_ms)}" if stats.show_quartiles?
+    parts << pluralize(stats.count, "finisher")
+    parts.compact.join(" · ")
   end
 
   def archive_day_description(day)

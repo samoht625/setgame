@@ -274,7 +274,6 @@ const ArchivePlay: React.FC<{ day: ArchiveDay }> = ({ day }) => {
         field={[
           placed && total > 1 && ranked.percentile !== undefined ? `Top ${ranked.percentile}%` : null,
           ranked.medianMs != null ? `Median ${formatTime(ranked.medianMs)}` : null,
-          ranked.p25Ms != null && ranked.p75Ms != null ? `Q1–Q3 ${formatTime(ranked.p25Ms)}–${formatTime(ranked.p75Ms)}` : null,
           ranked.bestMs != null ? `Best ${formatTime(ranked.bestMs)}` : null
         ]}
         marks={ranked.marks}

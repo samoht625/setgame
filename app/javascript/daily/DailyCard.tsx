@@ -185,6 +185,7 @@ const DailyCard: React.FC<DailyCardProps> = ({
             error={statusError}
             onRetry={onRetryStatus}
             playerId={playerId}
+            kind={kind}
             limit={LEADERBOARD_SIZE}
             label="Leaderboard"
             onNameScore={onNameScore}

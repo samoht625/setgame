@@ -190,7 +190,7 @@ test('the day’s final result is here in full: the rank, how the time compares,
   const result = page.locator('[data-archive-result="ranked"]')
   await expect(result).toContainText('0:47')
   await expect(result).toContainText('7th of 43 · 0 misses')
-  await expect(result.locator('[data-archive-field]')).toHaveText('Top 17% · Median 2:15 · Q1–Q3 1:32–3:14 · Best 0:29')
+  await expect(result.locator('[data-archive-field]')).toHaveText('Top 17% · Median 2:15 · Best 0:29')
 
   await result.getByRole('button', { name: 'Share result', exact: true }).click()
   await expect(result.getByRole('status')).toHaveText('Result copied — paste it anywhere')
@@ -304,5 +304,29 @@ test.describe('on a phone', () => {
     await result.getByRole('button', { name: /Your attempts/ }).click()
     await expect(result.getByRole('tooltip')).toBeVisible()
     expect(await fits(page)).toBe(true)
+  })
+
+  test('tapping a difficulty badge on /archive opens a viewport-clamped popover without navigating away', async ({ page }) => {
+    await page.route(url => url.pathname === '/archive', async route => {
+      const response = await route.fetch()
+      const badge = '<span role="button" tabindex="0" data-difficulty-badge="hard" data-kind="puzzle" data-count="12" data-best-ms="34000" data-median-ms="112000" data-p25-ms="80000" data-p75-ms="160000" aria-expanded="false">Hard</span>'
+      const body = (await response.text()).replace('No finishers</span>', `12 finishers · best 0:34</span>${badge}`)
+      await route.fulfill({ response, body })
+    })
+    await page.goto('/archive')
+    const badge = page.locator('[data-difficulty-badge="hard"]').first()
+    await expect(badge).toBeVisible()
+    await badge.click()
+    await expect(page).toHaveURL(/\/archive$/)
+    const popover = page.locator('#difficulty-popover')
+    await expect(popover).toBeVisible()
+    await expect(popover).toContainText('Best0:34')
+    await expect(popover).toContainText('Median1:52')
+    await expect(popover).toContainText('Middle half (Q1–Q3)1:20–2:40')
+    const box = await popover.boundingBox()
+    expect(box!.x).toBeGreaterThanOrEqual(8)
+    expect(box!.x + box!.width).toBeLessThanOrEqual(390 - 8)
+    await page.keyboard.press('Escape')
+    await expect(popover).toBeHidden()
   })
 })

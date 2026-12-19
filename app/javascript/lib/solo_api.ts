@@ -67,11 +67,15 @@ export type DailyComparison = {
   them: DailyReplayRun
 }
 
+export type DayDifficulty = 'easy' | 'medium' | 'hard'
+
 export type DayTimeStats = {
+  count: number
   best_ms: number
   median_ms: number
   p25_ms: number | null
   p75_ms: number | null
+  difficulty: DayDifficulty | null
 }
 
 export type YesterdayStanding = {
