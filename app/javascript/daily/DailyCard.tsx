@@ -8,6 +8,7 @@ import DailyCompare from './DailyCompare'
 import { DailyStandings } from './DailyPanel'
 import NextDealCountdown from './NextDealCountdown'
 import { primaryButton, quietButton, secondaryButton } from '../lib/buttons'
+import { FeedbackTrigger } from '../components/FeedbackDialog'
 import ResultsEmailLine from './ResultsEmailLine'
 import InstallPrompt from './InstallPrompt'
 import { installDue, noteFinishDay, type InstallKind } from '../lib/install'
@@ -211,6 +212,10 @@ const DailyCard: React.FC<DailyCardProps> = ({
           <DailyCompare date={status.date} number={status.number} opponent={comparing} onClose={() => setComparing(null)} />
         )}
       </section>
+      {/* Under the card, on the page: the card itself is about today's result. */}
+      <div className="mt-3 flex justify-center">
+        <FeedbackTrigger mode={kind} surface="page" />
+      </div>
     </main>
   )
 }

@@ -8,6 +8,7 @@ import HowToPlay from '../rules/HowToPlay'
 import NameDialog from './NameDialog'
 import SignInDialog from './SignInDialog'
 import ReminderDialog from './ReminderDialog'
+import FeedbackDialog from './FeedbackDialog'
 import AppToast from './AppToast'
 
 export const SITE_HEADER_SHELL = 'text-neutral-900 antialiased dark:text-neutral-100'
@@ -26,6 +27,7 @@ const SiteHeader: React.FC<{ page?: 'stats' | 'archive'; children?: React.ReactN
         <NameDialog />
         <SignInDialog />
         <ReminderDialog />
+        <FeedbackDialog />
         <AppToast />
         {children}
       </div>

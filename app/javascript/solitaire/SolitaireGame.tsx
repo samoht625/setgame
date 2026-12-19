@@ -3,6 +3,7 @@ import { primaryButton, secondaryButton, secondaryButtonSmall } from '../lib/but
 import Board from '../components/Board'
 import GameLayout from '../components/GameLayout'
 import ResultDialog from '../components/ResultDialog'
+import { FeedbackTrigger } from '../components/FeedbackDialog'
 import SidePanel from '../components/SidePanel'
 import Toast from '../components/Toast'
 import SolitaireHud from './SolitaireHud'
@@ -819,6 +820,9 @@ const SolitaireGame: React.FC = () => {
               entry.completed_at === submittedScore.completed_at
             )}
           />
+          <div className="-mb-1.5 mt-2 flex justify-center">
+            <FeedbackTrigger mode="solo" />
+          </div>
         </div>
       </ResultDialog>
 
