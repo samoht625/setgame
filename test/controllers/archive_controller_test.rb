@@ -503,4 +503,42 @@ class ArchiveControllerTest < ActionDispatch::IntegrationTest
       assert_equal 2, queries.length, "expected 1 GROUP BY for solo_scores and 1 for puzzle_runs"
     end
   end
+
+  test "archive index and day pages show Easy, Medium and Hard ratings with distribution metadata when enough history exists" do
+    travel_to NOON do
+      create_daily_score(DAY - 8, elapsed_ms: 200_000)
+      # 6 closed Puzzle days spanning fast -> slow medians so Easy/Medium/Hard thresholds are defined:
+      # DAY - 5 (#16): median 0:40 -> Easy
+      # DAY - 4 (#17): median 0:55 -> Easy
+      # DAY - 3 (#18): median 1:20 -> Medium
+      # DAY - 2 (#19): median 1:35 -> Medium (3 finishers: median, no Q1-Q3)
+      # DAY - 1 (#20): median 2:10 -> Hard
+      # DAY     (#21): median 2:40 -> Hard (5 finishers: best 1:10, Q1 1:50, median 2:40, Q3 3:10)
+      [25_000, 35_000, 45_000, 60_000].each { |ms| create_puzzle_run(DAY - 5, elapsed_ms: ms) }
+      [35_000, 50_000, 60_000, 80_000].each { |ms| create_puzzle_run(DAY - 4, elapsed_ms: ms) }
+      [50_000, 75_000, 85_000, 110_000].each { |ms| create_puzzle_run(DAY - 3, elapsed_ms: ms) }
+      [60_000, 95_000, 140_000].each { |ms| create_puzzle_run(DAY - 2, elapsed_ms: ms) }
+      [90_000, 120_000, 140_000, 190_000].each { |ms| create_puzzle_run(DAY - 1, elapsed_ms: ms) }
+      [70_000, 110_000, 160_000, 190_000, 240_000].each { |ms| create_puzzle_run(DAY, elapsed_ms: ms) }
+      # DAY - 6 (#15): only 2 finishers -> unrated
+      [45_000, 95_000].each { |ms| create_puzzle_run(DAY - 6, elapsed_ms: ms) }
+
+      get "/archive"
+      assert_response :success
+      assert_select "a[href='/puzzle/16'] [data-difficulty-badge='easy']", "Easy"
+      assert_select "a[href='/puzzle/19'] [data-difficulty-badge='medium']", "Medium"
+      assert_select "a[href='/puzzle/21'] [data-difficulty-badge='hard'][data-best-ms='70000'][data-median-ms='160000'][data-p25-ms='110000'][data-p75-ms='190000'][data-count='5']", "Hard"
+      assert_select "a[href='/puzzle/19'] [data-difficulty-badge='medium'][data-p25-ms]", 0, "3 finishers omits quartile attrs"
+      assert_select "a[href='/puzzle/15'] [data-difficulty-badge]", 0, "2 finishers omits difficulty badge"
+      assert_select "a[href='/daily/9'] [data-difficulty-badge]", 0, "Daily Deal without 5 rated days stays unrated"
+
+      get "/puzzle/21"
+      assert_response :success
+      assert_select "button[data-difficulty-badge='hard'][data-best-ms='70000'][data-median-ms='160000'][data-p25-ms='110000'][data-p75-ms='190000'][data-count='5']", "Hard"
+
+      get "/puzzle/15"
+      assert_response :success
+      assert_select "[data-difficulty-badge]", 0
+    end
+  end
 end

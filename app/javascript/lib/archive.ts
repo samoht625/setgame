@@ -42,6 +42,8 @@ export type RankedResult = {
   percentile?: number
   medianMs?: number | null
   bestMs?: number | null
+  p25Ms?: number | null
+  p75Ms?: number | null
   /** The player's streak as of that day. */
   streak?: number
   /** Signed by the server; lets link previews show this result. */
@@ -154,6 +156,8 @@ type ServerResult = {
   percentile?: number
   median_ms?: number | null
   best_ms?: number | null
+  p25_ms?: number | null
+  p75_ms?: number | null
   streak?: number
   share_token?: string
 }
@@ -177,6 +181,8 @@ export async function fetchRankedResult(day: ArchiveDay, signal?: AbortSignal): 
     percentile: result.percentile,
     medianMs: result.median_ms,
     bestMs: result.best_ms,
+    p25Ms: result.p25_ms,
+    p75Ms: result.p75_ms,
     streak: result.streak,
     token: result.share_token || undefined
   }

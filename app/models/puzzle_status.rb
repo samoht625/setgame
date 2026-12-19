@@ -8,11 +8,13 @@ module PuzzleStatus
   def for(player_id)
     puzzle = ClassicPuzzle.today
     run = puzzle.run_for(player_id)
-    total = puzzle.total
+    distribution = DailyStanding.day_distribution("puzzle", puzzle.date)
+    total = distribution.count
     streak = puzzle.streak_for(player_id)
     yesterday = DailyStanding.serialize(DailyStanding.for_player("puzzle", puzzle.date - 1.day, player_id))
     summary(puzzle).merge(
       total: total,
+      stats: DailyStanding.serialize_distribution(distribution),
       leaderboard: puzzle.leaderboard.map { |entry_run| entry(entry_run) },
       me: {
         attempted: run.present?,

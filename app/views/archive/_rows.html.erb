@@ -1,5 +1,5 @@
 <%# A day's tile. The script (ArchivePlayed) sets data-played on it once it knows what this player did that day. %>
-<% tile = "flex min-h-11 min-w-0 flex-col justify-center rounded-xl border border-neutral-200 px-3 py-1.5 transition-colors hover:bg-neutral-50 " \
+<% tile = "@container flex min-h-11 min-w-0 flex-col rounded-xl border border-neutral-200 px-3 py-1.5 transition-colors hover:bg-neutral-50 " \
           "md:flex-row md:items-center md:justify-between md:gap-3 dark:border-neutral-600 dark:hover:bg-neutral-800 " \
           "data-[played=ranked]:border-emerald-200 data-[played=ranked]:bg-emerald-50 data-[played=ranked]:hover:bg-emerald-100 " \
           "dark:data-[played=ranked]:border-emerald-800 dark:data-[played=ranked]:bg-emerald-950/40 dark:data-[played=ranked]:hover:bg-emerald-950/70 " \
@@ -15,10 +15,14 @@
           <a href="<%= day.path %>" data-archive-tile="<%= kind %>:<%= day.number %>" data-archive-date="<%= day.date.iso8601 %>" class="<%= tile %>">
             <span class="flex min-w-0 flex-col">
               <span class="truncate text-sm font-medium"><%= day.name %></span>
-              <span class="truncate text-[11px] tabular-nums text-neutral-600 dark:text-neutral-300"><%= stats ? "#{pluralize(stats[:count], 'finisher')} · best #{archive_time(stats[:best_ms])}" : "No finishers" %></span>
+              <%# In a tile wide enough for both, the rating sits beside the times, on their baseline. In a narrower one (two across a phone) it takes the next line, in every tile rather than only in those whose times run long. %>
+              <span class="flex flex-col items-start gap-y-0.5 text-[11px] leading-[18px] tabular-nums text-neutral-600 @[17.5rem]:flex-row @[17.5rem]:flex-wrap @[17.5rem]:items-baseline @[17.5rem]:gap-x-1.5 dark:text-neutral-300">
+                <span><%= stats ? "#{pluralize(stats.count, 'finisher')} · best #{archive_time(stats.best_ms)}" : "No finishers" %></span>
+                <%= archive_difficulty_badge(stats, kind: kind, link_child: true) %>
+              </span>
             </span>
-            <%# Empty for everyone as served: the player's own time, or an invitation to play, is put here by the script. Its line is kept free on a phone so the list doesn't jump. %>
-            <span data-archive-status class="mt-0.5 flex min-h-4 items-center gap-1.5 text-[11px] leading-4 md:mt-0 md:min-h-0 md:shrink-0 md:flex-col md:items-end md:justify-center md:gap-0"></span>
+            <%# Empty for everyone as served: the player's own time, or an invitation to play, is put here by the script. Its line is kept free on a phone so the list doesn't jump, and sits at the foot of the tile so the two tiles of a day line up when only one of them has a rating. %>
+            <span data-archive-status class="mt-auto flex min-h-4 items-center gap-1.5 pt-0.5 text-[11px] leading-4 md:mt-0 md:min-h-0 md:shrink-0 md:flex-col md:items-end md:justify-center md:gap-0 md:pt-0"></span>
           </a>
         <% else %>
           <span aria-hidden="true"></span>

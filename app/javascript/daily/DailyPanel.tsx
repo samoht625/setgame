@@ -3,6 +3,7 @@ import { secondaryButtonSmall } from '../lib/buttons'
 import NameEditor from '../components/NameEditor'
 import { getSavedName } from '../lib/player_name'
 import LeaderboardList, { OWN_ROW, ROW_NAME } from '../components/LeaderboardList'
+import DifficultyBadge from '../components/DifficultyBadge'
 import { SectionLabel } from '../solitaire/SolitairePanel'
 import { formatTime } from '../solitaire/time'
 import NextDealCountdown from './NextDealCountdown'
@@ -13,6 +14,8 @@ interface DailyStandingsProps {
   error: boolean
   onRetry: () => void
   playerId: string
+  /** Which daily mode this leaderboard is for, used in the difficulty popover. */
+  kind?: 'daily' | 'puzzle'
   /** Show only the top of the leaderboard (the player's own row is always shown). */
   limit?: number
   /** Heading over the list; defaults to the deal's number. */
@@ -106,7 +109,7 @@ const StandingsSkeleton: React.FC<{ label?: string; aside?: React.ReactNode }> =
 )
 
 /** Today's leaderboard, with the player's row even when they are below the cut. */
-export const DailyStandings: React.FC<DailyStandingsProps> = ({ status, error, onRetry, playerId, limit, label, onNameScore, onCompare, aside, emptyText = 'No times yet — clear today’s deal to take the top spot.' }) => {
+export const DailyStandings: React.FC<DailyStandingsProps> = ({ status, error, onRetry, playerId, kind = 'daily', limit, label, onNameScore, onCompare, aside, emptyText = 'No times yet — clear today’s deal to take the top spot.' }) => {
   // The player's own name, being typed into their row.
   const [naming, setNaming] = useState(false)
   const nameActionRef = useRef<HTMLButtonElement | null>(null)
@@ -142,13 +145,18 @@ export const DailyStandings: React.FC<DailyStandingsProps> = ({ status, error, o
 
   return (
     <div>
-      <div className="flex min-h-6 items-center justify-between gap-2">
-        <SectionLabel>{label ?? `Daily Deal #${status.number}`}</SectionLabel>
-        {aside ?? (
-          <span className="text-[11px] text-neutral-600 dark:text-neutral-300">
-            {status.total} {status.total === 1 ? 'finisher' : 'finishers'}
-          </span>
-        )}
+      <div className="flex min-h-6 flex-wrap items-center gap-2">
+        <div className="flex items-baseline gap-2">
+          <SectionLabel>{label ?? `Daily Deal #${status.number}`}</SectionLabel>
+          {status.stats?.difficulty && <DifficultyBadge stats={status.stats} kind={kind} />}
+        </div>
+        <div className="ml-auto">
+          {aside ?? (
+            <span className="text-[11px] text-neutral-600 dark:text-neutral-300">
+              {status.total} {status.total === 1 ? 'finisher' : 'finishers'}
+            </span>
+          )}
+        </div>
       </div>
 
       {status.leaderboard.length === 0 ? (
@@ -214,7 +222,7 @@ const DailyPanel: React.FC<DailyPanelProps> = ({ status, error, onRetry, playerI
       </div>
 
       <div className="mt-4">
-        <DailyStandings status={status} error={error} onRetry={onRetry} playerId={playerId} label={label} emptyText={emptyText} />
+        <DailyStandings status={status} error={error} onRetry={onRetry} playerId={playerId} kind={noun === 'puzzle' ? 'puzzle' : 'daily'} label={label} emptyText={emptyText} />
       </div>
 
       <p className="mt-4 text-[11px] leading-relaxed text-neutral-600 dark:text-neutral-300">

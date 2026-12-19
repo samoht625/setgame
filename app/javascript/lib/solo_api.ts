@@ -67,6 +67,17 @@ export type DailyComparison = {
   them: DailyReplayRun
 }
 
+export type DayDifficulty = 'easy' | 'medium' | 'hard'
+
+export type DayTimeStats = {
+  count: number
+  best_ms: number
+  median_ms: number
+  p25_ms: number | null
+  p75_ms: number | null
+  difficulty: DayDifficulty | null
+}
+
 export type YesterdayStanding = {
   kind: 'daily' | 'puzzle'
   date: string
@@ -77,6 +88,8 @@ export type YesterdayStanding = {
   percentile: number
   median_ms: number | null
   best_ms: number | null
+  p25_ms?: number | null
+  p75_ms?: number | null
   streak: number
   marks: string
   share_token: string
@@ -87,6 +100,7 @@ export type DailyStatus = {
   number: number
   next_at: string
   total: number
+  stats?: DayTimeStats | null
   leaderboard: DailyEntry[]
   me: {
     attempted: boolean

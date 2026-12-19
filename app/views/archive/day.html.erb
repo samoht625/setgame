@@ -60,9 +60,12 @@
     </div>
 
     <section class="mt-6 rounded-2xl border border-neutral-200 bg-white p-4 lg:mt-0 dark:border-neutral-600 dark:bg-neutral-900" aria-labelledby="archive-leaderboard-title">
-      <div class="flex min-h-6 items-center justify-between gap-2">
-        <h2 id="archive-leaderboard-title" class="<%= section_label %>">Leaderboard</h2>
-        <span class="text-[11px] text-neutral-600 dark:text-neutral-300"><%= pluralize(day.total, "finisher") %></span>
+      <div class="flex min-h-6 flex-wrap items-center gap-2">
+        <div class="flex items-baseline gap-2">
+          <h2 id="archive-leaderboard-title" class="<%= section_label %>">Leaderboard</h2>
+          <%= archive_difficulty_badge(day.distribution, kind: day.kind) %>
+        </div>
+        <span class="ml-auto text-[11px] text-neutral-600 dark:text-neutral-300"><%= pluralize(day.total, "finisher") %></span>
       </div>
       <% if day.leaderboard.empty? %>
         <p class="mt-2 rounded-xl border border-dashed border-neutral-200 px-3 py-6 text-center text-xs text-neutral-600 dark:border-neutral-600 dark:text-neutral-300">Nobody finished this one on the day.</p>
