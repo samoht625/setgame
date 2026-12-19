@@ -111,13 +111,15 @@ html {
 
 button:focus-visible,
 a:focus-visible,
-input:focus-visible {
+input:focus-visible,
+textarea:focus-visible {
   outline: 2px solid currentColor;
   outline-offset: 3px;
 }
 
 /* Text fields show focus with their darker border and a soft halo instead. */
-input.text-field:focus-visible {
+input.text-field:focus-visible,
+textarea.text-field:focus-visible {
   outline: none;
   box-shadow: 0 0 0 3px rgb(163 163 163 / 0.3);
 }
@@ -134,7 +136,8 @@ dialog::backdrop {
     background: rgb(0 0 0 / 0.6);
   }
 
-  input.text-field:focus-visible {
+  input.text-field:focus-visible,
+  textarea.text-field:focus-visible {
     box-shadow: 0 0 0 3px rgb(163 163 163 / 0.45);
   }
 }

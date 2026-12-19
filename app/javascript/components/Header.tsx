@@ -6,6 +6,7 @@ import { openHowToPlay } from '../rules/HowToPlay'
 import { openNameDialog } from './NameDialog'
 import { MenuButton } from './GameMenu'
 import { openSignInDialog } from './SignInDialog'
+import { openFeedbackDialog } from './FeedbackDialog'
 import { signedInEmail, signInEnabled } from '../lib/player_id'
 import { signOut } from '../lib/account'
 import { openReminderDialog } from './ReminderDialog'
@@ -139,7 +140,8 @@ const Header: React.FC<HeaderProps> = ({ mode, page, onSwitchMode, othersOnline 
                 items: [
                   ...(page === 'archive' ? [] : [{ label: 'Archive', onSelect: () => window.location.assign('/archive') }]),
                   ...(page === 'stats' ? [] : [{ label: 'Stats', onSelect: () => window.location.assign('/stats') }]),
-                  { label: 'How to play', onSelect: openHowToPlay }
+                  { label: 'How to play', onSelect: openHowToPlay },
+                  { label: 'Feedback', onSelect: () => openFeedbackDialog({ source: 'menu', mode: mode ?? page ?? null }) }
                 ]
               },
               {

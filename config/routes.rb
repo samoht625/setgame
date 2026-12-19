@@ -30,6 +30,7 @@ Rails.application.routes.draw do
     patch "reminder", to: "reminders#update"
     post "email_capture/prompt", to: "email_capture#prompt"
     patch "settings", to: "settings#update"
+    post "feedback", to: "feedback#create"
   end
 
   # The emailed sign-in link lands here; the page posts the token back (or asks first, in another browser).

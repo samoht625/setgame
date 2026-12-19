@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_12_08_000000) do
+ActiveRecord::Schema[8.0].define(version: 2026_12_19_000000) do
   create_table "account_sessions", force: :cascade do |t|
     t.integer "account_id", null: false
     t.string "token_digest", null: false
@@ -46,6 +46,18 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_08_000000) do
     t.index ["account_id"], name: "index_email_capture_events_on_account_id"
     t.index ["event_type", "day_on"], name: "index_email_capture_events_on_type_and_day"
     t.index ["player_id", "day_on", "kind", "event_type"], name: "index_email_capture_events_unique", unique: true
+  end
+
+  create_table "feedbacks", force: :cascade do |t|
+    t.text "message", null: false
+    t.string "contact"
+    t.string "player_id"
+    t.string "path"
+    t.string "mode"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["created_at"], name: "index_feedbacks_on_created_at"
+    t.index ["player_id"], name: "index_feedbacks_on_player_id"
   end
 
   create_table "game_snapshots", force: :cascade do |t|

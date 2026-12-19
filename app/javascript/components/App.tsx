@@ -11,6 +11,7 @@ import { GameMenuProvider } from './GameMenu'
 import HowToPlay from '../rules/HowToPlay'
 import NameDialog from './NameDialog'
 import SignInDialog, { openSignInDialog } from './SignInDialog'
+import FeedbackDialog from './FeedbackDialog'
 import AppToast from './AppToast'
 import { showToast } from '../lib/toast'
 import { signedInEmail } from '../lib/player_id'
@@ -91,6 +92,7 @@ const App: React.FC = () => {
         <NameDialog />
         <SignInDialog />
         <ReminderDialog />
+        <FeedbackDialog />
         <AppToast />
       </div>
       </GameMenuProvider>
