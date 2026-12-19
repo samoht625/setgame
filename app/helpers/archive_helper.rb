@@ -39,11 +39,22 @@ module ArchiveHelper
     RANK_BADGES[rank - 1] || "text-neutral-600 dark:text-neutral-300"
   end
 
-  # "17 players finished it; the fastest took 0:42." for the page's text and description.
+  # "17 players finished it; the fastest took 0:42, the median was 1:18, and the middle half finished between 0:56 and 1:49."
   def archive_summary(day)
     return "Nobody finished it that day." if day.total.zero?
 
-    "#{pluralize(day.total, 'player')} finished it; the fastest took #{archive_time(day.best_ms)}."
+    lead = "#{pluralize(day.total, 'player')} finished it; the fastest took #{archive_time(day.best_ms)}"
+    return "#{lead}." unless day.distribution.show_median?
+    return "#{lead} and the median was #{archive_time(day.median_ms)}." unless day.distribution.show_quartiles?
+
+    "#{lead}, the median was #{archive_time(day.median_ms)}, and the middle half finished between #{archive_time(day.p25_ms)} and #{archive_time(day.p75_ms)}."
+  end
+
+  def archive_distribution_title(stats)
+    return unless stats&.show_median?
+    return "Median #{archive_time(stats.median_ms)}" unless stats.show_quartiles?
+
+    "Median #{archive_time(stats.median_ms)} · middle 50% (25th to 75th percentile): #{archive_time(stats.p25_ms)}–#{archive_time(stats.p75_ms)}"
   end
 
   def archive_day_description(day)

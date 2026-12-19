@@ -216,7 +216,9 @@ test('the list is served unmarked, and the same to a browser with a history as t
     expect(await slots.count()).toBeGreaterThanOrEqual(4)
     expect(await slots.evaluateAll(nodes => nodes.every(node => node.childNodes.length === 0))).toBe(true)
     // Without the script a tile is still the link to its day, with the day's own figures.
-    await expect(plain.locator(`a[data-archive-tile="${day!.key}"]`)).toHaveAccessibleName(new RegExp(`^Puzzle #${day!.number} (\\d+ finishers? · best \\d+:\\d\\d|No finishers)$`))
+    await expect(plain.locator(`a[data-archive-tile="${day!.key}"]`)).toHaveAccessibleName(
+      new RegExp(`^Puzzle #${day!.number} (\\d+ finishers? · best \\d+:\\d\\d( (med \\d+:\\d\\d · Q1–Q3 \\d+:\\d\\d–\\d+:\\d\\d|median \\d+:\\d\\d))?|No finishers)$`)
+    )
     await plain.locator(`a[data-archive-tile="${day!.key}"]`).click()
     await expect(plain).toHaveURL(new RegExp(`/puzzle/${day!.number}$`))
   })

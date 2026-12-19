@@ -72,7 +72,7 @@ module Api
             "kind" => "puzzle", "number" => 21, "date" => "2026-11-14",
             "result" => {
               "elapsed_ms" => 31_000, "misses" => 1, "rank" => 2, "total" => 2, "marks" => "hhhmhhh",
-              "percentile" => 100, "median_ms" => 25_500, "best_ms" => 20_000, "streak" => 1
+              "percentile" => 100, "median_ms" => 25_500, "best_ms" => 20_000, "p25_ms" => nil, "p75_ms" => nil, "streak" => 1
             }
           },
           body
@@ -83,7 +83,7 @@ module Api
         body = JSON.parse(response.body)
         assert_equal %w[date kind number result], body.keys.sort, "no seed, cards or sets: the page has those"
         assert_equal [190_000, 4, 1, 1], body.fetch("result").values_at("elapsed_ms", "misses", "rank", "total")
-        assert_equal %w[best_ms elapsed_ms marks median_ms misses percentile rank share_token streak total], body.fetch("result").keys.sort
+        assert_equal %w[best_ms elapsed_ms marks median_ms misses p25_ms p75_ms percentile rank share_token streak total], body.fetch("result").keys.sort
 
         get "/api/archive/puzzle/21", headers: { "X-Player-Id" => SecureRandom.uuid }
         assert_response :success

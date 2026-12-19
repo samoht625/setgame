@@ -196,6 +196,8 @@ module Reminder
       percentile: 14,
       median_ms: 72_000,
       best_ms: 19_000,
+      p25_ms: 48_000,
+      p75_ms: 105_000,
       streak: 5,
       marks: "hhhhhh",
       share_token: DailyShare.token(kind: "puzzle", number: puzzle.number, elapsed_ms: 48_000, rank: 42, total: 310, streak: 5, marks: "hhhhhh")

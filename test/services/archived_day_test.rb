@@ -121,7 +121,7 @@ class ArchivedDayTest < ActiveSupport::TestCase
 
       puzzle = ArchivedDay.find("puzzle", "21").result_for(me)
       assert_equal(
-        { elapsed_ms: 31_000, misses: 1, rank: 2, total: 2, marks: "hhmhhhh", percentile: 100, median_ms: 25_500, best_ms: 20_000, streak: 1 },
+        { elapsed_ms: 31_000, misses: 1, rank: 2, total: 2, marks: "hhmhhhh", percentile: 100, median_ms: 25_500, best_ms: 20_000, p25_ms: nil, p75_ms: nil, streak: 1 },
         puzzle.except(:share_token)
       )
       # The same standing the 12:15 AM PT results email and the share preview are written from.

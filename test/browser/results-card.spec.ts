@@ -17,6 +17,7 @@ async function finishedPuzzle(page: Page, { account = null, yesterday = null }: 
     return {
       ...status,
       total: times.length,
+      stats: { best_ms: 22_000, median_ms: 39_500, p25_ms: 29_250, p75_ms: 53_500 },
       leaderboard: times.map((elapsed_ms, index) => ({
         player_id: index === 3 ? playerId : `00000000-0000-4000-8000-0000000000${String(index).padStart(2, '0')}`,
         display_name: `Player ${index + 1}`, elapsed_ms, misses: 0, completed_at: new Date().toISOString(), replay: false
@@ -83,7 +84,8 @@ test('today’s card says where the run stands now, and has yesterday’s final 
   await expect(results.getByText(/pending/i)).toHaveCount(0)
 
   // Nothing of yesterday's result is on today's card: no rank, no times, no second share.
-  await expect(results.getByText(/#7 of 43|Median|Best/)).toHaveCount(0)
+  await expect(results.getByText(/#7 of 43|2:15|Top 17%/)).toHaveCount(0)
+  await expect(results.locator('[data-day-distribution]')).toContainText('Best0:22Median0:39Q1–Q30:29–0:53')
   await expect(results.getByRole('button', { name: /share/i })).toHaveCount(1)
   const number = Number((await results.locator('[data-card-title]').innerText()).replace(/\D/g, ''))
   const past = results.getByRole('navigation', { name: 'Past days' })

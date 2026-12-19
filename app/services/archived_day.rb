@@ -60,12 +60,28 @@ class ArchivedDay
     end
   end
 
+  def distribution
+    @distribution ||= DailyStanding.day_distribution(kind, date)
+  end
+
   def total
-    @total ||= game.total
+    distribution.count
   end
 
   def best_ms
-    leaderboard.first&.elapsed_ms
+    distribution.best_ms
+  end
+
+  def median_ms
+    distribution.median_ms
+  end
+
+  def p25_ms
+    distribution.p25_ms
+  end
+
+  def p75_ms
+    distribution.p75_ms
   end
 
   # What the page's script needs to deal this day again as practice.
@@ -88,6 +104,7 @@ class ArchivedDay
     {
       elapsed_ms: record.elapsed_ms, misses: record.misses, rank: standing.rank, total: standing.total, marks: standing.marks,
       percentile: standing.percentile, median_ms: standing.median_ms, best_ms: standing.best_ms,
+      p25_ms: standing.p25_ms, p75_ms: standing.p75_ms,
       streak: standing.streak, share_token: standing.share_token
     }
   end
