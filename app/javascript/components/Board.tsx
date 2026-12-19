@@ -193,7 +193,7 @@ const Board: React.FC<BoardProps> = ({
     // extra cards simply add rows below, so existing cards never move or resize.
     // The round-over card shares the board's grid cell, so a card taller than
     // the remaining rows grows the board instead of spilling over the page.
-    <div className="relative grid w-full" aria-busy={loading}>
+    <div className="board-fit relative mx-auto grid w-full" aria-busy={loading}>
       {gameOver && gameOverContent != null && (
         <div className="pointer-events-none z-10 col-start-1 row-start-1 flex items-start justify-center py-6 sm:items-center">
           <div className="pointer-events-auto w-full max-w-xs rounded-2xl border border-neutral-200 bg-white/95 p-5 text-center shadow-lg backdrop-blur dark:border-neutral-600 dark:bg-neutral-900/95">
@@ -217,7 +217,7 @@ const Board: React.FC<BoardProps> = ({
       )}
 
       <div
-        className={`col-start-1 row-start-1 grid grid-cols-3 content-start gap-2 sm:gap-3 lg:grid-cols-4 ${gameOver || paused ? 'opacity-40 saturate-50' : ''}`}
+        className={`board-grid col-start-1 row-start-1 grid content-start ${gameOver || paused ? 'opacity-40 saturate-50' : ''}`}
         onPointerDown={handlePointerDown}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerCancel}

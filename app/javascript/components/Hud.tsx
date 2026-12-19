@@ -6,7 +6,7 @@ import { useMediaQuery } from '../hooks/useSidePanel'
  * shifts when its contents change (status chips, announcements, countdowns).
  */
 export const Hud: React.FC<{ children: React.ReactNode; actions?: React.ReactNode }> = ({ children, actions }) => (
-  <div className="mb-3 flex h-11 items-center justify-between gap-2 sm:gap-4">
+  <div className="board-hud mx-auto mb-2 flex h-10 w-full items-center justify-between gap-2 sm:gap-4 lg:mb-3 lg:h-11">
     <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-4">{children}</div>
     {actions && <div className="flex shrink-0 items-center gap-0.5">{actions}</div>}
   </div>
