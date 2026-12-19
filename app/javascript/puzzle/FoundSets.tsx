@@ -7,12 +7,11 @@ const miniCard = 'min-w-0 flex-1 overflow-hidden rounded-md border border-neutra
 
 /**
  * The six slots for the Puzzle's sets, filled in as they're found. Each found
- * set is three real mini cards. They go under the board, so the board is where
- * the Daily Deal has its own: a 2×3 grid on phones, 3×2 from tablets up, and
- * one row on a wide screen too short for two under the board.
+ * set is three real mini cards. They go under the board, matching its width:
+ * a 2×3 grid on phones, 3×2 from tablets up, and one row on short landscape phones.
  */
 const FoundSets: React.FC<{ found: PuzzleClaim[]; total: number; latestKey?: number }> = ({ found, total, latestKey }) => (
-  <ol aria-label="Sets found" className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 sm:grid-cols-3 [@media(min-width:1024px)_and_(max-height:751px)]:grid-cols-6">
+  <ol aria-label="Sets found" className="board-fit found-sets mx-auto mt-3 grid w-full grid-cols-2 gap-x-3 gap-y-2 sm:grid-cols-3">
     {Array.from({ length: total }, (_, index) => {
       const claim = found[index]
       return claim ? (

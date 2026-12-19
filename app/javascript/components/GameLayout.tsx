@@ -28,9 +28,9 @@ interface GameLayoutProps {
  */
 const GameLayout: React.FC<GameLayoutProps> = ({ hud, board, panel, cover }) => {
   return (
-    <main className={`mx-auto w-full max-w-screen-2xl px-3 pb-safe pt-2 md:px-6 lg:flex lg:items-start lg:justify-center lg:gap-8 lg:px-10 lg:pt-6 lg:pb-10 ${cover ? 'relative' : ''}`}>
+    <main className={`mx-auto w-full max-w-screen-2xl px-3 pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)] pt-1.5 md:px-6 lg:flex lg:items-start lg:justify-center lg:gap-8 lg:px-10 lg:pb-10 lg:pt-6 ${cover ? 'relative' : ''}`}>
       {cover && <div className="pointer-events-none absolute inset-x-0 top-0 z-10">{cover}</div>}
-      <section className={`mx-auto w-full max-w-2xl lg:mx-0 lg:min-w-0 lg:max-w-4xl lg:flex-1 ${cover ? 'lg:invisible' : ''}`}>
+      <section className={`mx-auto w-full max-w-4xl lg:mx-0 lg:min-w-0 lg:flex-1 ${cover ? 'lg:invisible' : ''}`}>
         {hud}
         {board}
       </section>
