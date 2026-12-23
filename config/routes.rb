@@ -27,6 +27,7 @@ Rails.application.routes.draw do
     get "archive/:kind/:number", to: "archive#show", format: false
     post "sign_in", to: "sign_in#create"
     delete "sign_in", to: "sign_in#destroy"
+    get "reminder", to: "reminders#show"
     patch "reminder", to: "reminders#update"
     post "email_capture/prompt", to: "email_capture#prompt"
     patch "settings", to: "settings#update"

@@ -51,11 +51,12 @@ class SignInController < ApplicationController
       PlayerMerger.merge!(from: record.player_id, account: account)
     end
 
-    # Asked for from the finish screen: opening the link proves the address, so
-    # midnight results emails go on now.
-    if record.results_email?
+    # New accounts already start with results emails on (AccountSignIn.call).
+    # Preserve an existing account's opt-out even when signing in through a
+    # finish-screen or expired results-email link; only update metadata while
+    # results emails remain enabled.
+    if record.results_email? && account.reminder_enabled?
       account.update!(
-        reminder_enabled: true,
         reminder_minutes: record.reminder_minutes || account.reminder_minutes,
         time_zone: record.time_zone.presence || account.time_zone
       )
@@ -73,7 +74,7 @@ class SignInController < ApplicationController
 
     end_account_session! if current_account_session
     start_account_session!(account)
-    redirect_to with_signed_in_flag(record.return_to.presence || "/", results_email: record.results_email?), status: :see_other
+    redirect_to with_signed_in_flag(record.return_to.presence || "/", results_email: record.results_email? && account.reminder_enabled?), status: :see_other
   end
 
   private

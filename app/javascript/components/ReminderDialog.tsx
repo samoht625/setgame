@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { CloseIcon } from './Hud'
-import { getReminder, saveReminder, DEFAULT_REMINDER_MINUTES, type ReminderSetting } from '../lib/reminder'
+import { getReminder, onReminderChange, refreshReminder, saveReminder, DEFAULT_REMINDER_MINUTES, type ReminderSetting } from '../lib/reminder'
 import { primaryButtonSmall, secondaryButtonSmall } from '../lib/buttons'
+import { showToast } from '../lib/toast'
 
 const OPEN_EVENT = 'setgame:reminder-settings'
 
@@ -9,7 +10,7 @@ export function openReminderDialog(): void {
   window.dispatchEvent(new Event(OPEN_EVENT))
 }
 
-/** "Results email" from the header menu (signed in). Every change saves as it's made. */
+/** "Results email" from the header menu (signed in). Closes on save so a second tap can't flip it back. */
 const ReminderDialog: React.FC = () => {
   const ref = useRef<HTMLDialogElement | null>(null)
   const [open, setOpen] = useState(false)
@@ -21,25 +22,32 @@ const ReminderDialog: React.FC = () => {
     const onOpen = () => {
       setSetting(getReminder() ?? { enabled: false, minutes: DEFAULT_REMINDER_MINUTES })
       setFailed(false)
+      setSaving(false)
       setOpen(true)
       if (ref.current && !ref.current.open) ref.current.showModal()
+      void refreshReminder()
     }
     window.addEventListener(OPEN_EVENT, onOpen)
     return () => window.removeEventListener(OPEN_EVENT, onOpen)
   }, [])
 
+  useEffect(() => {
+    if (!open) return
+    return onReminderChange(setSetting)
+  }, [open])
+
   const close = () => ref.current?.close()
   const apply = async (next: ReminderSetting) => {
-    const previous = setting
-    setSetting(next)
     setSaving(true)
     setFailed(false)
     const ok = await saveReminder(next)
     setSaving(false)
     if (!ok) {
-      setSetting(previous)
       setFailed(true)
+      return
     }
+    close()
+    showToast(next.enabled ? 'Results email turned on' : 'Results email turned off')
   }
 
   return (
@@ -74,7 +82,7 @@ const ReminderDialog: React.FC = () => {
               onClick={() => void apply({ ...setting, enabled: !setting.enabled })}
               className={setting.enabled ? secondaryButtonSmall : primaryButtonSmall}
             >
-              {setting.enabled ? 'Turn off' : 'Turn on'}
+              {saving ? (setting.enabled ? 'Turning off…' : 'Turning on…') : (setting.enabled ? 'Turn off' : 'Turn on')}
             </button>
             {failed && <p role="status" className="text-xs text-rose-700 dark:text-rose-300">Couldn’t save. Try again.</p>}
           </div>

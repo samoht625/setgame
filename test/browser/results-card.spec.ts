@@ -256,44 +256,52 @@ test('a signed-in player with the results email on is asked nothing and told not
   await expect(page.getByRole('menuitem', { name: /Results email/ })).toContainText('On')
 })
 
-test('a signed-in player with it off turns it on in one tap, and can take that back', async ({ page }) => {
+test('a signed-in player who opted out is not shown a finish-card re-opt-in trap, and the menu dialog syncs live state and closes on save', async ({ page }) => {
   await finishedPuzzle(page, { account: 'off' })
+  let serverEnabled = false
   const saves: Record<string, unknown>[] = []
-  let fail = true
   await page.route('**/api/reminder', route => {
+    if (route.request().method() === 'GET') {
+      return route.fulfill({ json: { enabled: serverEnabled, minutes: 480 } })
+    }
     const body = route.request().postDataJSON() as { enabled: boolean; minutes: number }
     saves.push(body)
-    return fail ? route.fulfill({ status: 500, json: {} }) : route.fulfill({ json: { enabled: body.enabled, minutes: body.minutes } })
+    serverEnabled = body.enabled
+    return route.fulfill({ json: { enabled: body.enabled, minutes: body.minutes } })
   })
   await page.goto('/')
   const results = card(page)
-  const turnOn = results.getByRole('button', { name: INVITE, exact: true })
-  await expect(turnOn).toBeVisible()
-  await expect(results.getByRole('textbox')).toHaveCount(0)
-  const share = results.getByRole('button', { name: 'Share', exact: true })
-  const shareY = (await share.boundingBox())!.y
 
-  await turnOn.click()
-  await expect(results.getByRole('alert')).toHaveText('Couldn’t save. Try again.')
-  await expect(turnOn).toBeEnabled()
+  // Opted-out signed-in players are not shown the one-tap button above Share.
+  await expect(results.locator('[data-results-email], [data-email-capture]')).toHaveCount(0)
+  await expect(results.getByRole('button', { name: INVITE, exact: true })).toHaveCount(0)
 
-  fail = false
-  await turnOn.click()
-  // The tap is answered where it was made, and nothing under it moves.
-  await expect(results.locator('[data-results-email="on"]').getByRole('status')).toHaveText('Results email is on')
-  await expect(results.getByRole('alert')).toHaveCount(0)
-  expect((await share.boundingBox())!.y).toBe(shareY)
+  // Menu -> Results email lets them explicitly turn it on and closes the dialog on save.
+  await page.getByRole('button', { name: 'Menu' }).first().click()
+  await expect(page.getByRole('menuitem', { name: /Results email/ })).toContainText('Off')
+  await page.getByRole('menuitem', { name: /Results email/ }).click()
+  const dialog = page.getByRole('dialog', { name: /Results email/ })
+  await expect(dialog.getByRole('button', { name: 'Turn on', exact: true })).toBeVisible()
+  await dialog.getByRole('button', { name: 'Turn on', exact: true }).click()
+  await expect(dialog).toBeHidden()
+  await expect(page.getByText('Results email turned on')).toBeVisible()
   expect(saves.at(-1)).toMatchObject({ enabled: true, minutes: 480 })
-  // No dialog was needed, and the menu's setting agrees.
-  await expect(page.getByRole('dialog')).toHaveCount(0)
+
+  // Turning it off closes the dialog instead of swapping in a primary Turn on button in place.
   await page.getByRole('button', { name: 'Menu' }).first().click()
   await expect(page.getByRole('menuitem', { name: /Results email/ })).toContainText('On')
-  await page.keyboard.press('Escape')
+  await page.getByRole('menuitem', { name: /Results email/ }).click()
+  await expect(dialog.getByRole('button', { name: 'Turn off', exact: true })).toBeVisible()
+  await dialog.getByRole('button', { name: 'Turn off', exact: true }).click()
+  await expect(dialog).toBeHidden()
+  await expect(page.getByText('Results email turned off')).toBeVisible()
+  expect(saves.at(-1)).toMatchObject({ enabled: false, minutes: 480 })
 
-  await results.getByRole('button', { name: 'Undo', exact: true }).click()
-  await expect(turnOn).toBeVisible()
-  expect(saves.at(-1)).toMatchObject({ enabled: false })
-  expect((await share.boundingBox())!.y).toBe(shareY)
+  // Out-of-band server change (e.g. email unsubscribe or another tab) syncs when the dialog opens.
+  serverEnabled = true
+  await page.getByRole('button', { name: 'Menu' }).first().click()
+  await page.getByRole('menuitem', { name: /Results email/ }).click()
+  await expect(dialog.getByRole('button', { name: 'Turn off', exact: true })).toBeVisible()
 })
 
 for (const [width, height] of [[390, 844], [320, 640]] as const) {

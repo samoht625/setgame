@@ -3,6 +3,14 @@
 module Api
   # The signed-in account's reminder email: on/off and the local time.
   class RemindersController < BaseController
+    def show
+      account = current_account
+      return render json: { error: "not_signed_in" }, status: :unauthorized unless account
+
+      response.headers["Cache-Control"] = "no-store"
+      render json: { enabled: account.reminder_enabled, minutes: account.reminder_minutes }
+    end
+
     def update
       account = current_account
       return render json: { error: "not_signed_in" }, status: :unauthorized unless account

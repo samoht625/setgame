@@ -21,10 +21,11 @@ class RemindersControllerTest < ActionDispatch::IntegrationTest
     refute @account.reload.reminder_enabled
   end
 
-  test "the off page has a one-tap Turn back on, which enables 12:15 AM PT results emails" do
+  test "the off page has Back to Set Daily and a Turn back on option, which enables 12:15 AM PT results emails" do
     token = Reminder.unsubscribe_token(@account)
     post "/reminders/unsubscribe", params: { t: token }
     assert_select "h1", "Your results email is off"
+    assert_select "a.btn.primary[href='/']", "Back to Set Daily"
     assert_select "form[action='/reminders/resubscribe'] input[name='t'][value=?]", token
     assert_select "form[action='/reminders/resubscribe'] button", "Turn back on"
 
@@ -182,17 +183,52 @@ class RemindersControllerTest < ActionDispatch::IntegrationTest
     refute_match(/12:15 AM Pacific/i, mail[:text])
   end
 
-  test "reminder settings need a signed-in browser" do
+  test "reminder settings need a signed-in browser and GET reflects live server state" do
+    get "/api/reminder", as: :json
+    assert_response :unauthorized
     patch "/api/reminder", params: { enabled: true }, as: :json
     assert_response :unauthorized
 
     post "/play", params: { t: Reminder.play_token(@account, Date.current) }
+    get "/api/reminder", as: :json
+    assert_response :success
+    assert_equal "no-store", response.headers["Cache-Control"]
+    assert_equal({ "enabled" => true, "minutes" => 480 }, JSON.parse(response.body))
+
     patch "/api/reminder", params: { enabled: false, time_zone: "Asia/Tokyo" }, as: :json
     assert_response :success
     assert_equal false, JSON.parse(response.body)["enabled"]
     assert_equal [false, "Asia/Tokyo"], @account.reload.slice(:reminder_enabled, :time_zone).values
+    get "/api/reminder", as: :json
+    assert_response :success
+    assert_equal({ "enabled" => false, "minutes" => 480 }, JSON.parse(response.body))
     get "/"
     assert_select "meta[name='setgame-reminder'][content='off:480']"
+  end
+
+  test "an opted-out account stays opted out when signing in through a finish-screen results email link" do
+    post "/reminders/unsubscribe", params: { t: Reminder.unsubscribe_token(@account) }
+    assert_response :success
+    refute @account.reload.reminder_enabled
+    on_since_before = @account.reminder_on_since
+
+    reset!
+    post "/api/sign_in",
+         params: { email: @account.email, results_email: true, capture_source: "finish", capture_kind: "puzzle", return_to: "/" },
+         as: :json
+    assert_response :success
+    token = CGI.unescape(ResendMail.deliveries.last[:text][/token=([\w\-%]+)/, 1])
+
+    post "/signin", params: { token: token }
+    assert_redirected_to "/?signed_in=1"
+
+    @account.reload
+    refute @account.reminder_enabled, "signing in through finish-screen capture must not undo an opt-out"
+    assert_equal on_since_before, @account.reminder_on_since
+
+    get "/api/reminder", as: :json
+    assert_response :success
+    assert_equal false, JSON.parse(response.body)["enabled"]
   end
 
   test "unsubscribe skips CSRF for RFC 8058 while resubscribe requires a CSRF token" do
