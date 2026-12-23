@@ -1,7 +1,8 @@
 <% content_for :title, "Results email" %>
 <h1>Your results email is off</h1>
 <p>No more results or missed-day emails from Set Daily.</p>
+<a href="/" class="btn primary">Back to Set Daily</a>
 <%= form_with url: "/reminders/resubscribe", method: :post, data: { turbo: false } do %>
   <%= hidden_field_tag :t, @token %>
-  <button type="submit" class="btn secondary">Turn back on</button>
+  <button type="submit" class="btn quiet">Turn back on</button>
 <% end %>

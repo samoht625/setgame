@@ -11,8 +11,6 @@ import {
 import { track } from '../lib/analytics'
 import { primaryButton, quietButton, textButton } from '../lib/buttons'
 import { signedInEmail, signInEnabled } from '../lib/player_id'
-import { DEFAULT_REMINDER_MINUTES, saveReminder } from '../lib/reminder'
-import { useReminder } from '../hooks/useReminder'
 import ResendLine from '../components/ResendLine'
 
 const RESEND_SECONDS = 30
@@ -32,58 +30,15 @@ interface ResultsEmailLineProps {
 
 /**
  * Under the live rank on today's result card: the offer of the final rank,
- * which is the 12:15 AM PT results email. It is one tap with an account and
- * one email field without. Someone who already gets the email is shown
- * nothing (it is turned off in the menu), and neither is anyone when the
- * site can't send email.
+ * which is the 12:15 AM PT results email, for signed-out players. Signed-in
+ * players manage results emails in the menu (so opting out never leaves a
+ * one-tap re-enable trap above Share and Daily Deal), and nothing shows when
+ * the site can't send email.
  */
 const ResultsEmailLine: React.FC<ResultsEmailLineProps> = ({ kind, day }) => {
-  if (signedInEmail()) return <AccountLine kind={kind} />
+  if (signedInEmail()) return null
   if (!signInEnabled()) return null
   return <EmailCapture kind={kind} day={day} />
-}
-
-/** Signed in: the email is a setting, so the offer is one tap, and that tap can be taken back. */
-const AccountLine: React.FC<{ kind: 'daily' | 'puzzle' }> = ({ kind }) => {
-  const reminder = useReminder()
-  const [saving, setSaving] = useState(false)
-  const [failed, setFailed] = useState(false)
-  // Turned on from this card: the tap can be taken back where it was made.
-  const [turnedOnHere, setTurnedOnHere] = useState(false)
-
-  const set = async (enabled: boolean) => {
-    setSaving(true)
-    setFailed(false)
-    const ok = await saveReminder({ enabled, minutes: reminder?.minutes ?? DEFAULT_REMINDER_MINUTES })
-    setSaving(false)
-    setFailed(!ok)
-    if (ok) setTurnedOnHere(enabled)
-    track('results_email_prompt', { action: enabled ? 'turned_on' : 'undone', kind, ok })
-  }
-
-  // Already on when the card came up: nothing to offer and nothing to say.
-  if (reminder?.enabled && !turnedOnHere) return null
-
-  return (
-    <div data-results-email={reminder?.enabled ? 'on' : 'off'}>
-      <div className={SLOT}>
-        {reminder?.enabled ? (
-          <>
-            <p role="status" className="flex items-center gap-1.5 text-xs text-neutral-600 dark:text-neutral-300">
-              <CheckIcon />
-              Results email is on
-            </p>
-            <button type="button" disabled={saving} onClick={() => void set(false)} className={quietButton}>
-              Undo
-            </button>
-          </>
-        ) : (
-          <Invite disabled={saving} onClick={() => void set(true)} />
-        )}
-      </div>
-      {failed && <p role="alert" className={alert}>Couldn’t save. Try again.</p>}
-    </div>
-  )
 }
 
 /** Signed out: an invitation that opens one email field, then says to check the inbox. */
@@ -275,12 +230,6 @@ const MailIcon: React.FC = () => (
   <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="size-4 shrink-0 max-[359px]:hidden">
     <rect x="3" y="5" width="18" height="14" rx="2.5" />
     <path d="m4 7.5 8 6 8-6" />
-  </svg>
-)
-
-const CheckIcon: React.FC = () => (
-  <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400">
-    <path d="m5 12.5 4.5 4.5L19 7.5" />
   </svg>
 )
 
