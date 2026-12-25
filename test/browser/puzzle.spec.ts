@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
-import { isSet } from '../../app/javascript/lib/rules'
+import { describeCard } from '../../app/javascript/components/CardFace'
+import { isSet, orderSetCards } from '../../app/javascript/lib/rules'
 
 type Event = [string, Record<string, unknown> | undefined]
 
@@ -46,8 +47,9 @@ test('the Puzzle is 12 cards with exactly 6 sets; finding them all lands on a re
   const sets = allSets(board)
   expect(sets).toHaveLength(6)
 
-  await claim(page, sets[0]!)
+  await claim(page, [...sets[0]!].reverse())
   await expect(page.locator('[data-found-set]')).toHaveCount(1)
+  await expect(page.locator('[data-found-set]').first()).toHaveAttribute('aria-label', orderSetCards(sets[0]!).map(describeCard).join(', '))
   // The same set again doesn't count.
   await claim(page, sets[0]!)
   await expect(page.getByText('Already found')).toBeVisible()

@@ -32,7 +32,7 @@ module ArchiveHelper
 
   # Three small cards side by side: one set.
   def archive_set(cards)
-    safe_join(cards.map { |id| tag.span(set_card_svg(id, css: "block h-auto w-full"), class: MINI_CARD_FRAME) })
+    safe_join(Rules.order_set_cards(cards).map { |id| tag.span(set_card_svg(id, css: "block h-auto w-full"), class: MINI_CARD_FRAME) })
   end
 
   def archive_rank_badge(rank)

@@ -75,7 +75,7 @@ class ArchiveControllerTest < ActionDispatch::IntegrationTest
 
       assert_equal puzzle.cards.map { |card| describe(card) }, card_labels("#archive-board"), "the board, readable without the script"
       assert_select "#archive-solution ol > li", 6
-      assert_equal puzzle.sets.flatten.map { |card| describe(card) }, card_labels("#archive-solution"), "all six sets"
+      assert_equal puzzle.sets.flat_map { |set| Rules.order_set_cards(set) }.map { |card| describe(card) }, card_labels("#archive-solution"), "all six sets"
       assert_select "#archive-solution h2", "Solution: all 6 sets"
 
       rows = css_select("#archive-leaderboard-title").first.parent.parent.css("ol > li").map { |li| li.css("span").map { |span| span.text.strip } }

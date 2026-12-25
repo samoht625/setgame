@@ -47,6 +47,15 @@ module Rules
     !third.nil? && third == card3_id
   end
 
+  # Display order for the cards of a set: 1, 2, 3 when numbers differ; otherwise
+  # open, striped, solid when shadings differ; then color, then shape.
+  def self.order_set_cards(cards)
+    cards.sort_by do |id|
+      a = card_attributes(id)
+      [a[:number], 2 - a[:shading], a[:color], a[:shape]]
+    end
+  end
+
   def self.third_card(card1_id, card2_id)
     return unless card1_id.is_a?(Integer) && card1_id.between?(1, 81)
     return unless card2_id.is_a?(Integer) && card2_id.between?(1, 81)

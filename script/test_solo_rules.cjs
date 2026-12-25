@@ -80,7 +80,7 @@ try {
     outfile: bundle,
     logLevel: 'silent'
   })
-  const { cardAttributes, isSet, setExists, SeededRng, fullDeck, startSoloDeal, applySoloClaim, isRoundOver, restoreSoloDeal } = require(bundle)
+  const { cardAttributes, isSet, orderSetCards, setExists, SeededRng, fullDeck, startSoloDeal, applySoloClaim, isRoundOver, restoreSoloDeal } = require(bundle)
   const cards = fullDeck()
   for (const id of cards) {
     assert.deepEqual(Object.values(cardAttributes(id)), [1, 3, 9, 27].map(place => Math.floor((id - 1) / place) % 3))
@@ -88,6 +88,7 @@ try {
 
   let combinations = 0
   let sets = 0
+  const allValidSets = []
   for (let a = 1; a <= 81; a++) {
     for (let b = a; b <= 81; b++) {
       for (let c = b; c <= 81; c++) {
@@ -98,13 +99,37 @@ try {
         assert.equal(setExists(triple), expected, `setExists ${triple}`)
         assert.equal(setExists([c, b, a]), expected, `setExists reversed ${triple}`)
         combinations++
-        if (expected && a !== b && b !== c) sets++
+        if (expected && a !== b && b !== c) {
+          sets++
+          allValidSets.push(triple)
+        }
       }
     }
   }
   assert.equal(combinations, 91881)
   assert.equal(sets, 1080)
   console.log('  ok  all 91,881 triples including repeats match the reference; 1,080 distinct sets')
+
+  const expectedOrderedSets = allValidSets.map(triple => {
+    const ordered = orderSetCards(triple)
+    assert.deepEqual(ordered, orderSetCards([triple[2], triple[0], triple[1]]), `permutation invariant ${triple}`)
+    const attrs = ordered.map(cardAttributes)
+    const nums = attrs.map(a => a.number)
+    const shadings = attrs.map(a => a.shading)
+    const colors = attrs.map(a => a.color)
+    const shapes = attrs.map(a => a.shape)
+    if (new Set(nums).size === 3) {
+      assert.deepEqual(nums, [0, 1, 2], `numbers 1, 2, 3 for ${triple}`)
+    } else if (new Set(shadings).size === 3) {
+      assert.deepEqual(shadings, [2, 1, 0], `shadings open, striped, solid for ${triple}`)
+    } else if (new Set(colors).size === 3) {
+      assert.deepEqual(colors, [0, 1, 2], `colors tie-breaker for ${triple}`)
+    } else {
+      assert.deepEqual(shapes, [0, 1, 2], `shapes tie-breaker for ${triple}`)
+    }
+    return ordered
+  })
+  console.log('  ok  orderSetCards orders all 1,080 sets by number, shading (open/striped/solid), color, shape')
 
   const cap = [46, 10, 56, 61, 26, 62, 64, 69, 27, 22, 65, 17, 47, 67, 4, 18, 80, 19]
   assert.equal(firstSet(cap), null)
@@ -276,16 +301,21 @@ scenarios = input.fetch('scenarios').map do |scenario|
   sim.apply_claim!(scenario.fetch('claim'))
   snapshot(sim)
 end
-puts JSON.generate({ games: games, scenarios: scenarios })
+puts JSON.generate({
+  games: games,
+  scenarios: scenarios,
+  ordered_sets: input.fetch('ordered_sets').map { |triple| Rules.order_set_cards(triple) }
+})
 `
   const parity = JSON.parse(execFileSync('ruby', ['-e', ruby], {
     cwd: root,
-    input: JSON.stringify({ games, scenarios }),
+    input: JSON.stringify({ games, scenarios, ordered_sets: allValidSets }),
     encoding: 'utf8',
     maxBuffer: 16 * 1024 * 1024
   }))
   assert.deepEqual(parity.games, expectedGames, 'Ruby and TypeScript must match after every claim')
   assert.deepEqual(parity.scenarios, expectedScenarios, 'Ruby and TypeScript must match on every deal branch')
+  assert.deepEqual(parity.ordered_sets, expectedOrderedSets, 'Ruby and TypeScript must match on orderSetCards for all 1,080 sets')
   console.log(`  ok  Ruby/TypeScript board, deck, RNG and terminal-state parity for ${games.length} complete deals and ${scenarios.length} branch scenarios`)
   console.log('\nAll checks passed.')
 } finally {

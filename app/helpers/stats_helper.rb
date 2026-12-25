@@ -20,7 +20,7 @@ module StatsHelper
   end
 
   def set_cards(cards)
-    tag.span(safe_join(cards.map { |c| set_card_svg(c) }), class: "set")
+    tag.span(safe_join(Rules.order_set_cards(cards).map { |c| set_card_svg(c) }), class: "set")
   end
 
   def secs(ms)

@@ -55,6 +55,16 @@ assert(Rules.is_set?(1, 4, 7), 'cards 1,4,7 form a set (color varies, rest same)
 assert(!Rules.is_set?(1, 2, 4), 'cards 1,2,4 do not form a set')
 assert(Rules.is_set?(1, 1, 1), 'duplicated cards trivially "match" - the game engine rejects duplicate ids before this check')
 
+puts "\nSet card display ordering"
+# Different numbers (with solid/striped/open reversed by id): 1, 2, 3 wins over shading
+assert(Rules.order_set_cards([3, 29, 55]) == [55, 29, 3], 'different numbers sort 1, 2, 3 regardless of shading')
+# Same number, different shadings: open (2), striped (1), solid (0)
+assert(Rules.order_set_cards([1, 28, 55]) == [55, 28, 1], 'same number sorts open, striped, solid')
+# Same number and shading, different colors: red (0), purple (1), green (2)
+assert(Rules.order_set_cards([7, 1, 4]) == [1, 4, 7], 'same number and shading tie-breaks by color')
+# Same number, shading, and color, different shapes: squiggle (0), diamond (1), oval (2)
+assert(Rules.order_set_cards([19, 1, 10]) == [1, 10, 19], 'same number, shading, and color tie-breaks by shape')
+
 puts "\nExhaustive rule equivalence"
 cards = (1..81).to_a
 combinations = 0
