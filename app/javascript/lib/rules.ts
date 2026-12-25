@@ -51,6 +51,23 @@ export function isSet(card1: number, card2: number, card3: number): boolean {
   return third !== undefined && third === card3
 }
 
+/**
+ * Display order for the cards of a set: 1, 2, 3 when numbers differ; otherwise
+ * open, striped, solid when shadings differ; then color, then shape.
+ */
+export function orderSetCards(cards: readonly number[]): number[] {
+  return [...cards].sort((a, b) => {
+    const ca = cardAttributes(a)
+    const cb = cardAttributes(b)
+    return (
+      ca.number - cb.number ||
+      cb.shading - ca.shading ||
+      ca.color - cb.color ||
+      ca.shape - cb.shape
+    )
+  })
+}
+
 export function setExists(board: number[]): boolean {
   if (board.length < 3) return false
 

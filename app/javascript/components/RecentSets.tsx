@@ -1,4 +1,5 @@
 import React from 'react'
+import { orderSetCards } from '../lib/rules'
 import CardFace from './CardFace'
 
 interface RecentSetsProps {
@@ -16,7 +17,7 @@ const RecentSets = React.memo(function RecentSets({ claims, names }: RecentSetsP
         {claims.map((claim, index) => (
           <li key={index} className="flex items-center justify-between gap-2">
             <div className="flex shrink-0 gap-1">
-              {claim.cards.map(cardId => (
+              {orderSetCards(claim.cards).map(cardId => (
                 <CardFace
                   key={cardId}
                   cardId={cardId}
