@@ -40,10 +40,10 @@ module Api
 
         travel 20.seconds
         post "/api/puzzle/games/#{started["game_id"]}/finish",
-             params: { elapsed_ms: 13_000, claims: claims, misses: 1, display_name: "Rose" }, headers: @headers, as: :json
+             params: { elapsed_ms: 12_000, claims: claims, misses: 1, display_name: "Rose" }, headers: @headers, as: :json
         assert_response :success
         result = JSON.parse(response.body).fetch("result")
-        assert_equal 13_000, result.fetch("elapsed_ms")
+        assert_equal 12_000, result.fetch("elapsed_ms")
         assert_equal 1, result.fetch("rank")
 
         get "/api/puzzle", headers: @headers
@@ -80,6 +80,13 @@ module Api
         assert_response :unprocessable_entity
         assert_equal "invalid_time", JSON.parse(response.body).fetch("error"), "six sets in under a second is a script"
 
+        together = claims.map { |claim| claim.merge(t_ms: 12_000) }
+        post "/api/puzzle/games/#{id}/finish", params: { elapsed_ms: 12_000, claims: together }, headers: @headers, as: :json
+        assert_equal "invalid_time", JSON.parse(response.body).fetch("error"), "every find at one moment is a script"
+
+        post "/api/puzzle/games/#{id}/finish", params: { elapsed_ms: 20_000, claims: claims }, headers: @headers, as: :json
+        assert_equal "invalid_time", JSON.parse(response.body).fetch("error"), "the run ends on its last find"
+
         post "/api/puzzle/games/#{id}/finish", params: { elapsed_ms: 12_000, claims: claims }, headers: { "X-Player-Id" => SecureRandom.uuid }, as: :json
         assert_response :not_found
       end
@@ -99,9 +106,10 @@ module Api
         claims = claims_for(started.fetch("cards"))
         travel 20.seconds
         post "/api/puzzle/games/#{started["game_id"]}/finish",
-             params: { elapsed_ms: 13_000, claims: claims, misses: 0, display_name: "Rose" }, headers: @headers, as: :json
+             params: { elapsed_ms: 12_000, claims: claims, misses: 0, display_name: "Rose" }, headers: @headers, as: :json
         assert_response :success
 
+        DailyStanding.closed_days("puzzle", DailyPuzzle.last_closed_date)
         queries = []
         subscriber = ActiveSupport::Notifications.subscribe("sql.active_record") do |*, payload|
           queries << payload[:sql] unless %w[SCHEMA TRANSACTION].include?(payload[:name])
@@ -116,7 +124,7 @@ module Api
           ActiveSupport::Notifications.unsubscribe(subscriber)
         end
 
-        total_queries = queries.select { |sql| sql.include?("COUNT(*)") && sql.include?("puzzle_runs") && !sql.include?("elapsed_ms <") }
+        total_queries = queries.select { |sql| sql.include?("COUNT(*)") && sql.include?("puzzle_runs") && !sql.include?("elapsed_ms <") && !sql.include?("TOTAL(elapsed_ms)") }
         streak_queries = queries.select { |sql| sql.include?("SELECT \"puzzle_runs\".\"puzzle_on\"") }
         assert_equal 1, total_queries.length, "total should only be counted once"
         assert_equal 1, streak_queries.length, "streak should only be plucked once"

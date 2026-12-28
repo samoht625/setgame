@@ -41,11 +41,11 @@ class ClassicPuzzleTest < ActiveSupport::TestCase
       player = SecureRandom.uuid
       run = puzzle.start_run(player)
       stale = PuzzleRun.find(run.id)
-      claims = puzzle.sets.each_with_index.map { |set, i| { "cards" => set, "t_ms" => (i + 1) * 2_000 } }
+      claims = puzzle.sets.each_with_index.map { |set, i| { "cards" => set, "t_ms" => (i + 1) * 2_500 } }
 
       travel 30.seconds
       assert_equal :ok, puzzle.finish!(run, elapsed_ms: 15_000, claims: claims, misses: 0, display_name: "First")
-      assert_equal :already_finished, puzzle.finish!(stale, elapsed_ms: 12_000, claims: claims, misses: 0, display_name: "Second")
+      assert_equal :already_finished, puzzle.finish!(stale, elapsed_ms: 15_100, claims: claims, misses: 0, display_name: "Second")
 
       saved = PuzzleRun.find(run.id)
       assert_equal 15_000, saved.elapsed_ms

@@ -148,13 +148,15 @@ class DailyPuzzle
   end
 
   def rank_of(score)
-    SoloScore.where(daily_on: date)
-      .where("elapsed_ms < :ms OR (elapsed_ms = :ms AND completed_at < :at)", ms: score.elapsed_ms, at: score.completed_at)
-      .count + 1
+    DailyStanding.rank_of("daily", date, score)
+  end
+
+  def played_dates(player_id)
+    SoloScore.where(player_id: player_id).where.not(daily_on: nil).pluck(:daily_on)
   end
 
   def streak_for(player_id)
-    self.class.streak(SoloScore.where(player_id: player_id).where.not(daily_on: nil).pluck(:daily_on), today: date)
+    self.class.streak(played_dates(player_id), today: date)
   end
 
   private

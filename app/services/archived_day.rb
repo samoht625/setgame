@@ -99,10 +99,10 @@ class ArchivedDay
   # (DailyStanding, which the results email is written from too), and a
   # token to share it with.
   def result_for(player_id)
-    record = puzzle? ? game.run_for(player_id) : game.score_for(player_id)
-    return unless record && (!puzzle? || record.finished?)
+    record = DailyStanding.entry_for(kind, date, player_id, puzzle: game)
+    return unless record
 
-    standing = DailyStanding.for_player(kind, date, player_id)
+    standing = DailyStanding.for_player(kind, date, player_id, entry: record)
     return unless standing
 
     {

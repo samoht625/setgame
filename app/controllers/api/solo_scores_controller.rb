@@ -3,7 +3,7 @@
 module Api
   class SoloScoresController < BaseController
     def create
-      game = SoloGame.find_by(id: params[:game_id])
+      game = SoloGame.find_by(id: params[:game_id].to_s)
       events = normalize_events(params[:events])
 
       verification = SoloReplay::Verifier.new(
@@ -24,11 +24,11 @@ module Api
           solo_game: game,
           player_id: current_player_id,
           display_name: display_name,
-          elapsed_ms: params[:elapsed_ms].to_i,
+          elapsed_ms: Integer(params[:elapsed_ms]),
           completed_at: now,
           events: events,
           daily_on: game.daily_on,
-          misses: params[:misses].presence&.to_i&.clamp(0, 9_999)
+          misses: Integer(params[:misses], exception: false)&.clamp(0, 9_999)
         ).tap { game.mark_completed!(sets_found: events.length) }
       end
       return render json: { error: "day_closed" }, status: :unprocessable_entity unless score
@@ -48,22 +48,10 @@ module Api
         }
       end
 
-      personal = SoloScore.personal_bests(player_id: current_player_id)
       render json: {
         ok: true,
         score: serialize_score(score),
-        previous_best_ms: SoloScore.regular.where(player_id: current_player_id).where.not(id: score.id).minimum(:elapsed_ms),
-        personal_bests: {
-          daily: personal[:daily]&.elapsed_ms,
-          weekly: personal[:weekly]&.elapsed_ms,
-          monthly: personal[:monthly]&.elapsed_ms,
-          all_time: personal[:all_time]&.elapsed_ms
-        },
-        is_personal_best: {
-          daily: personal[:daily]&.id == score.id,
-          weekly: personal[:weekly]&.id == score.id,
-          monthly: personal[:monthly]&.id == score.id
-        }
+        previous_best_ms: SoloScore.regular.where(player_id: current_player_id).where.not(id: score.id).minimum(:elapsed_ms)
       }
     rescue ActiveRecord::RecordNotUnique
       render json: { error: "already_completed" }, status: :unprocessable_entity
@@ -77,7 +65,7 @@ module Api
         return render json: { error: "invalid_period" }, status: :bad_request
       end
 
-      limit = [[params.fetch(:limit, 20).to_i, 1].max, 100].min
+      limit = (Integer(params[:limit], exception: false) || 20).clamp(1, 100)
       rows = SoloScore.leaderboard(period: period, limit: limit)
 
       render json: {

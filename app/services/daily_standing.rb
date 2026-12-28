@@ -62,30 +62,90 @@ module DailyStanding
     sorted_values.length.odd? ? sorted_values[mid] : (sorted_values[mid - 1] + sorted_values[mid]) / 2
   end
 
+  ClosedDays = Data.define(:through, :fingerprint, :days, :thresholds)
+
+  @closed_days = {}
+  @closed_lock = Mutex.new
+
   # Per-day finisher count, best, median, Q1-Q3 times, and relative difficulty
   # rating (easy/medium/hard vs historical closed days for this mode) across one
-  # or many dates in a single SQL query backed by the (date, elapsed_ms) index.
+  # or many dates. Closed days are computed once and kept; only open days are
+  # read live.
   def day_stats(kind, dates, as_of: nil, baseline_through: nil)
     date_list = Array(dates).map(&:to_date).uniq
     return {} if date_list.empty?
 
-    puzzle = kind.to_s == "puzzle"
+    kind = kind.to_s == "puzzle" ? "puzzle" : "daily"
+    baseline_end = (baseline_through || DailyPuzzle.last_closed_date(as_of || Time.current)).to_date
+
+    if as_of || baseline_through
+      all = per_day(kind, through: [baseline_end, date_list.max].max, as_of: as_of)
+      thresholds = difficulty_thresholds(all, baseline_end)
+      days = all.slice(*date_list)
+    else
+      closed = closed_days(kind, baseline_end)
+      thresholds = closed.thresholds
+      days = closed.days.slice(*date_list)
+      open_dates = date_list.select { |date| date > baseline_end }
+      days = days.merge(per_day(kind, dates: open_dates)) if open_dates.any?
+    end
+
+    days.transform_values do |dist|
+      next dist unless thresholds && dist.count >= MIN_MEDIAN_COUNT
+
+      dist.with(difficulty: classify_difficulty(dist.median_ms, easy_max_ms: thresholds[0], hard_min_ms: thresholds[1]))
+    end
+  end
+
+  # Every closed day's distribution and the difficulty thresholds drawn from
+  # them. A cheap count over the (date, elapsed_ms) index notices the rare
+  # change to a closed day, such as a merge dropping a duplicate run.
+  def closed_days(kind, through)
+    scope = finished_scope(kind, ..through)
+    scope = scope.where.not(elapsed_ms: nil) if kind == "puzzle"
+    fingerprint = scope.pick(Arel.sql("COUNT(*)"), Arel.sql("TOTAL(elapsed_ms)"))
+    cached = @closed_days[kind]
+    return cached if cached && cached.through == through && cached.fingerprint == fingerprint
+
+    @closed_lock.synchronize do
+      cached = @closed_days[kind]
+      return cached if cached && cached.through == through && cached.fingerprint == fingerprint
+
+      days = per_day(kind, through: through).freeze
+      @closed_days[kind] = ClosedDays.new(through: through, fingerprint: fingerprint, days: days,
+                                          thresholds: difficulty_thresholds(days, through))
+    end
+  end
+
+  def reset_closed_days!
+    @closed_lock.synchronize { @closed_days = {} }
+  end
+
+  # [easy_max, hard_min] from the medians of the rated days, or nil while
+  # there are too few of them.
+  def difficulty_thresholds(days, through)
+    medians = days.filter_map { |date, dist| dist.median_ms if date <= through && dist.count >= MIN_MEDIAN_COUNT }.sort
+    total = medians.length
+    return nil if total < MIN_RATING_DAYS
+
+    [
+      interpolate_third(medians[(total - 1) / 3], medians[(total + 1) / 3], (total - 1) % 3),
+      interpolate_third(medians[(2 * (total - 1)) / 3], medians[(2 * (total - 1) + 2) / 3], (2 * (total - 1)) % 3)
+    ]
+  end
+
+  def per_day(kind, through: nil, dates: nil, as_of: nil)
+    puzzle = kind == "puzzle"
     table = puzzle ? "puzzle_runs" : "solo_scores"
     date_col = puzzle ? "puzzle_on" : "daily_on"
-    baseline_end = (baseline_through || DailyPuzzle.last_closed_date(as_of || Time.current)).to_date
-    upper_date = [baseline_end, date_list.max].max
 
-    where_sql = if puzzle
-      "completed_at IS NOT NULL AND elapsed_ms IS NOT NULL AND #{date_col} <= ?"
-    else
-      "#{date_col} <= ?"
-    end
-    binds = [upper_date]
+    where_sql = dates ? "#{date_col} IN (?)" : "#{date_col} <= ?"
+    where_sql = "completed_at IS NOT NULL AND elapsed_ms IS NOT NULL AND #{where_sql}" if puzzle
+    binds = [dates || through]
     if as_of
       where_sql = "#{where_sql} AND completed_at <= ?"
       binds << as_of
     end
-    binds.push(MIN_MEDIAN_COUNT, baseline_end, date_list)
 
     sql = ApplicationRecord.sanitize_sql_array([<<~SQL, *binds])
       WITH ranked AS (
@@ -101,76 +161,32 @@ module DailyStanding
         FROM #{table}
         WHERE #{where_sql}
         WINDOW w AS (PARTITION BY #{date_col} ORDER BY elapsed_ms)
-      ),
-      per_day AS (
-        SELECT
-          day_on,
-          MAX(n) AS cnt,
-          MIN(elapsed_ms) AS best_ms,
-          (MAX(CASE WHEN rn = (n - 1) / 2 + 1 THEN elapsed_ms END) +
-           MAX(CASE WHEN rn = n / 2 + 1 THEN elapsed_ms END)) / 2 AS median_ms,
-          MAX(CASE WHEN rn = (n - 1) / 4 + 1 THEN elapsed_ms END) AS p25_lo,
-          MAX(CASE WHEN rn = (n + 2) / 4 + 1 THEN elapsed_ms END) AS p25_hi,
-          MAX(CASE WHEN rn = (3 * (n - 1)) / 4 + 1 THEN elapsed_ms END) AS p75_lo,
-          MAX(CASE WHEN rn = (3 * (n - 1) + 3) / 4 + 1 THEN elapsed_ms END) AS p75_hi
-        FROM ranked
-        GROUP BY day_on
-      ),
-      qualified AS (
-        SELECT
-          median_ms,
-          ROW_NUMBER() OVER (ORDER BY median_ms) AS rn,
-          COUNT(*) OVER () AS total_days
-        FROM per_day
-        WHERE cnt >= ? AND day_on <= ?
-      ),
-      thresholds AS (
-        SELECT
-          MAX(total_days) AS rated_days,
-          MAX(CASE WHEN rn = (total_days - 1) / 3 + 1 THEN median_ms END) AS p33_lo,
-          MAX(CASE WHEN rn = (total_days + 1) / 3 + 1 THEN median_ms END) AS p33_hi,
-          MAX(CASE WHEN rn = (2 * (total_days - 1)) / 3 + 1 THEN median_ms END) AS p67_lo,
-          MAX(CASE WHEN rn = (2 * (total_days - 1) + 2) / 3 + 1 THEN median_ms END) AS p67_hi
-        FROM qualified
       )
       SELECT
-        p.day_on,
-        p.cnt,
-        p.best_ms,
-        p.median_ms,
-        p.p25_lo,
-        p.p25_hi,
-        p.p75_lo,
-        p.p75_hi,
-        t.rated_days,
-        t.p33_lo,
-        t.p33_hi,
-        t.p67_lo,
-        t.p67_hi
-      FROM per_day p
-      LEFT JOIN thresholds t ON 1 = 1
-      WHERE p.day_on IN (?)
+        day_on,
+        MAX(n) AS cnt,
+        MIN(elapsed_ms) AS best_ms,
+        (MAX(CASE WHEN rn = (n - 1) / 2 + 1 THEN elapsed_ms END) +
+         MAX(CASE WHEN rn = n / 2 + 1 THEN elapsed_ms END)) / 2 AS median_ms,
+        MAX(CASE WHEN rn = (n - 1) / 4 + 1 THEN elapsed_ms END) AS p25_lo,
+        MAX(CASE WHEN rn = (n + 2) / 4 + 1 THEN elapsed_ms END) AS p25_hi,
+        MAX(CASE WHEN rn = (3 * (n - 1)) / 4 + 1 THEN elapsed_ms END) AS p75_lo,
+        MAX(CASE WHEN rn = (3 * (n - 1) + 3) / 4 + 1 THEN elapsed_ms END) AS p75_hi
+      FROM ranked
+      GROUP BY day_on
     SQL
 
     ApplicationRecord.connection.select_rows(sql).each_with_object({}) do |row, out|
-      day_on, cnt, best_ms, median_ms, p25_lo, p25_hi, p75_lo, p75_hi, rated_days, p33_lo, p33_hi, p67_lo, p67_hi = row
+      day_on, cnt, best_ms, median_ms, p25_lo, p25_hi, p75_lo, p75_hi = row
       n = cnt.to_i
-      med = median_ms.to_i
       quartiles = n >= MIN_QUARTILE_COUNT
-      days = rated_days.to_i
-      difficulty = if n >= MIN_MEDIAN_COUNT && days >= MIN_RATING_DAYS
-        easy_max = interpolate_third(p33_lo.to_i, p33_hi.to_i, (days - 1) % 3)
-        hard_min = interpolate_third(p67_lo.to_i, p67_hi.to_i, (2 * (days - 1)) % 3)
-        classify_difficulty(med, easy_max_ms: easy_max, hard_min_ms: hard_min)
-      end
-
       out[day_on.to_date] = Distribution.new(
         count: n,
         best_ms: best_ms.to_i,
         p25_ms: quartiles ? interpolate_quarter(p25_lo.to_i, p25_hi.to_i, (n - 1) % 4) : nil,
-        median_ms: med,
+        median_ms: median_ms.to_i,
         p75_ms: quartiles ? interpolate_quarter(p75_lo.to_i, p75_hi.to_i, (3 * (n - 1)) % 4) : nil,
-        difficulty: difficulty
+        difficulty: nil
       )
     end
   end
@@ -214,9 +230,9 @@ module DailyStanding
   # The results email passes the day's cutoff (DailyPuzzle.closes_at). Nothing
   # finishes on a day after that, so it only matters for days from before
   # the cutoff was 12:15 AM, when a run could finish until 2:00 AM.
-  def day_summary(kind, date, as_of: nil)
+  def day_summary(kind, date, as_of: nil, distribution: nil)
     kind = kind.to_s
-    dist = day_distribution(kind, date, as_of: as_of)
+    dist = distribution || day_distribution(kind, date, as_of: as_of)
     puzzle = puzzle_for(kind, date)
     Summary.new(
       kind: kind,
@@ -232,15 +248,26 @@ module DailyStanding
 
   # One player's standing for a day, ranked against ALL finishers.
   # Returns nil if the player did not finish that mode on that date (or after `as_of`).
-  def for_player(kind, date, player_id, summary: nil, as_of: nil)
-    kind = kind.to_s
-    puzzle = puzzle_for(kind, date)
-    entry = if kind == "puzzle"
+  def entry_for(kind, date, player_id, puzzle: puzzle_for(kind, date))
+    if kind.to_s == "puzzle"
       run = puzzle.run_for(player_id)
       run if run&.finished?
     else
       puzzle.score_for(player_id)
     end
+  end
+
+  def marks_for(kind, entry)
+    return entry.marks if kind.to_s == "puzzle"
+
+    claims = entry.claims
+    claims ? ShareGrid.daily_marks(claims) : ""
+  end
+
+  def for_player(kind, date, player_id, summary: nil, as_of: nil, entry: nil, played_dates: nil)
+    kind = kind.to_s
+    puzzle = puzzle_for(kind, date)
+    entry ||= entry_for(kind, date, player_id, puzzle: puzzle)
     return nil unless entry
     return nil if as_of && entry.completed_at > as_of
 
@@ -248,8 +275,8 @@ module DailyStanding
     return nil if summary.total.zero?
 
     rank = rank_of(kind, date, entry, as_of: as_of)
-    streak = puzzle.streak_for(player_id)
-    marks = kind == "puzzle" ? entry.marks : (entry.claims ? ShareGrid.daily_marks(entry.claims) : "")
+    streak = played_dates ? DailyPuzzle.streak(played_dates, today: puzzle.date) : puzzle.streak_for(player_id)
+    marks = marks_for(kind, entry)
     token = DailyShare.token(
       kind: kind,
       number: puzzle.number,
@@ -304,10 +331,6 @@ module DailyStanding
       marks: result.marks,
       share_token: result.share_token
     }
-  end
-
-  def elapsed_times(kind, date, as_of: nil)
-    finished_scope(kind, date, as_of: as_of).order(:elapsed_ms).pluck(:elapsed_ms)
   end
 
   def rank_of(kind, date, entry, as_of: nil)

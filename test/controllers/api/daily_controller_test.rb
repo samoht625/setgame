@@ -244,6 +244,7 @@ module Api
         day = Date.new(2026, 10, 3)
         create_daily_score(day, elapsed_ms: 50_000, events: claim_events, player_id: @player_id)
 
+        DailyStanding.closed_days("daily", DailyPuzzle.last_closed_date)
         queries = []
         subscriber = ActiveSupport::Notifications.subscribe("sql.active_record") do |*, payload|
           queries << payload[:sql] unless %w[SCHEMA TRANSACTION].include?(payload[:name])
@@ -258,7 +259,7 @@ module Api
           ActiveSupport::Notifications.unsubscribe(subscriber)
         end
 
-        count_queries = queries.select { |sql| sql.include?("COUNT(*)") && sql.include?("solo_scores") && !sql.include?("elapsed_ms <") }
+        count_queries = queries.select { |sql| sql.include?("COUNT(*)") && sql.include?("solo_scores") && !sql.include?("elapsed_ms <") && !sql.include?("TOTAL(elapsed_ms)") }
         streak_queries = queries.select { |sql| sql.include?('SELECT "solo_scores"."daily_on"') }
         assert_equal 1, count_queries.length, "total should only be counted once"
         assert_equal 1, streak_queries.length, "streak should only be plucked once"
