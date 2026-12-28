@@ -168,7 +168,8 @@ class RemindersControllerTest < ActionDispatch::IntegrationTest
     assert_select "strong", "cross@example.com"
     assert_select "button[type=submit]", "Turn on"
     assert_select "title", "Results email | Set Daily"
-    post "/signin", params: { token: token }
+    assert_select "input[type=checkbox][name=include_requester][checked]"
+    post "/signin", params: { token: token, include_requester: "1" }
     assert_response :see_other
 
     account = Account.find_by!(email: "cross@example.com")

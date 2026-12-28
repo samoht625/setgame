@@ -17,7 +17,7 @@ module AccountSignIn
     begin
       ApplicationRecord.transaction do
         account = Account.find_by(email: email)
-        mergeable = PlayerResolver.uuid?(browser_player_id) && signed_in_account.nil? && !Account.owns_player?(browser_player_id)
+        mergeable = PlayerResolver.uuid?(browser_player_id) && signed_in_account.nil? && PlayerResolver.anonymous?(browser_player_id)
 
         if account.nil?
           # New accounts get the daily reminder at the default time; it's one tap to turn off.

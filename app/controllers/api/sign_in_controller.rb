@@ -23,7 +23,7 @@ module Api
       capture_kind = params[:capture_kind].to_s.presence
       # Remember this anonymous browser's verified player_id so even opening
       # the confirm link on another device still attaches today's run.
-      anonymous_player_id = current_account.nil? && !Account.owns_player?(current_player_id) ? current_player_id : nil
+      anonymous_player_id = current_account.nil? && PlayerResolver.anonymous?(current_player_id) ? current_player_id : nil
 
       record, token = SignInToken.issue!(
         email: email,

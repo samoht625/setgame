@@ -168,6 +168,55 @@ class SignInFlowTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "the account's own finished run wins over an earlier anonymous one" do
+    travel_to NOON do
+      account = Account.create!(email: "rose@example.com", player_id: SecureRandom.uuid)
+      stranger = SecureRandom.uuid
+      day = Date.new(2026, 10, 20)
+      theirs = daily(stranger, day, elapsed_ms: 40_000, completed_at: 3.hours.ago)
+      mine = daily(account.player_id, day, elapsed_ms: 90_000, completed_at: 1.hour.ago)
+      PlayerSource.record(stranger, "reddit", "/")
+      EmailCaptureEvent.record!(player_id: stranger, day_on: day, kind: "daily", event_type: "shown")
+      EmailCaptureEvent.record!(player_id: stranger, day_on: day, kind: "daily", event_type: "submitted")
+      EmailCaptureEvent.record!(player_id: account.player_id, day_on: day, kind: "daily", event_type: "shown")
+
+      PlayerMerger.merge!(from: stranger, account: account)
+      assert SoloGame.exists?(mine.id)
+      refute SoloGame.exists?(theirs.id)
+      assert_equal [account.player_id], PlayerSource.pluck(:player_id)
+      assert_equal [account.player_id] * 2, EmailCaptureEvent.pluck(:player_id)
+
+      get "/api/daily", headers: { "X-Player-Id" => stranger }
+      refute_equal stranger, response.headers["X-Player-Id"], "a merged-away id is retired"
+    end
+  end
+
+  test "a link opened on another device leaves the requester's games behind unless the owner agrees" do
+    requester = SecureRandom.uuid
+    run = puzzle(requester, DailyPuzzle.today.date, elapsed_ms: 40_000, completed_at: Time.current)
+    account = Account.create!(email: "rose@example.com", player_id: SecureRandom.uuid)
+
+    token = request_link("rose@example.com", requester)
+    reset!
+    get "/signin", params: { token: token }
+    assert_select "input[name=include_requester]"
+    post "/signin", params: { token: token }
+    assert_response :see_other
+    assert_equal requester, run.reload.player_id
+    assert_empty account.player_merges
+
+    # Signed in to another account, the extra merge never happens.
+    reset!
+    token = request_link("rose@example.com", requester)
+    reset!
+    sign_in_as("other@example.com", SecureRandom.uuid)
+    get "/signin", params: { token: token }
+    assert_select "input[name=include_requester]", false
+    post "/signin", params: { token: token, include_requester: "1" }
+    assert_response :see_other
+    assert_equal requester, run.reload.player_id
+  end
+
   test "a browser signed in to one account switches without merging into another" do
     a = SecureRandom.uuid
     sign_in_as("a@example.com", a)

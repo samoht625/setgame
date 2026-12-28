@@ -28,7 +28,13 @@ module PlayerResolver
       elsif uuid?(cookie)
         cookie
       end
-    candidate && !Account.owns_player?(candidate) ? candidate : SecureRandom.uuid
+    candidate && anonymous?(candidate) ? candidate : SecureRandom.uuid
+  end
+
+  # An account's player needs a session, and a player merged into an account
+  # is retired for good.
+  def self.anonymous?(player_id)
+    !Account.owns_player?(player_id) && !PlayerMerge.exists?(from_player_id: player_id)
   end
 
   def self.owns?(claimed, cookie:, key:)
