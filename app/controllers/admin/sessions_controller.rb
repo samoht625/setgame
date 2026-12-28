@@ -2,10 +2,6 @@
 
 module Admin
   class SessionsController < BaseController
-    FAILED_LOGIN_LIMIT = 5
-    FAILED_LOGIN_WINDOW = 15.minutes
-    RATE_LIMIT_NAME = "admin-login-failed"
-
     skip_before_action :require_admin_auth!
 
     def new
@@ -47,16 +43,13 @@ module Admin
     end
 
     def destroy
+      revoke_admin_sessions! if authorized_by_cookie?(admin_token)
       clear_admin_session_cookie!
       reset_session
       redirect_to admin_login_path, status: :see_other
     end
 
     private
-
-    def login_rate_limited?
-      RateLimit.count(RATE_LIMIT_NAME, request.remote_ip) >= FAILED_LOGIN_LIMIT
-    end
 
     def submitted_username
       params[:username].to_s.presence || "admin"

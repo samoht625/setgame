@@ -4,7 +4,7 @@ require "test_helper"
 
 module Admin
   class EmailMetricsControllerTest < ActionDispatch::IntegrationTest
-    TOKEN = "test-admin-secret-token-42"
+    TOKEN = "test-admin-secret-token-42-0123456789"
 
     test "fails closed with 404 when SETGAME_ADMIN_TOKEN is unset or blank" do
       with_admin_token(nil) do
