@@ -38,11 +38,6 @@ module Reminder
 
   Plan = Struct.new(:account, :deal_on, :result_on, :email_type, :results, :preferred_game, keyword_init: true)
 
-  def self.label(minutes)
-    hour, minute = minutes.to_i.divmod(60)
-    format("%d:%02d %s", ((hour - 1) % 12) + 1, minute, hour < 12 ? "AM" : "PM")
-  end
-
   def self.valid_minutes(value)
     minutes = Integer(value, exception: false)
     minutes if minutes && TIMES.include?(minutes)
@@ -61,7 +56,7 @@ module Reminder
     return nil if account.reminder_on_since && account.reminder_on_since > send_at
 
     existing = account.reminder_deliveries.where(deal_on: deal_on).or(account.reminder_deliveries.where(local_on: deal_on))
-    return nil if existing.where.not(status: "failed").exists? || existing.where("attempts >= ?", ReminderDelivery::MAX_ATTEMPTS).exists?
+    return nil if existing.where.not(id: existing.retryable.select(:id)).exists?
 
     results = DailyStanding.results_for(account.player_id, result_on, summaries: summaries, as_of: send_at)
     if results.any?
@@ -124,6 +119,10 @@ module Reminder
   # from overlapping processes: each day is claimed atomically before sending.
   def self.run!(now: Time.current, logger: Rails.logger, pause: SEND_INTERVAL)
     counts = Hash.new(0)
+    send_at = DailyPuzzle.closes_at(DailyPuzzle.today(now).date - 1)
+    return counts unless now >= send_at && now < send_at + CATCH_UP
+    raise "RESEND_API_KEY is not set" if Rails.env.production? && ResendMail.api_key.nil?
+
     summaries = {}
     # A finish accepted just before the cutoff may still be on its way into the database.
     DailyPuzzle.settle_finishes!
@@ -134,6 +133,9 @@ module Reminder
       outcome = deliver(plan, logger: logger)
       counts[outcome] += 1
       sleep(pause) if outcome == :sent && pause.positive?
+    rescue StandardError => e
+      counts[:failed] += 1
+      logger.error("[Reminder] account=#{account.id} #{e.class}: #{e.message}")
     end
     counts
   end
@@ -149,7 +151,11 @@ module Reminder
     return :taken unless delivery
 
     kinds = plan.results.any? ? plan.results.map(&:kind).join(",") : plan.preferred_game.to_s
-    result = ReminderMailer.deliver(plan)
+    result = begin
+      ReminderMailer.deliver(plan, idempotency_key: "setgame-reminder-#{delivery.id}-#{plan.deal_on.iso8601}")
+    rescue StandardError => e
+      ResendMail::Result.new(ok: false, error: "#{e.class}: #{e.message}")
+    end
     if result.ok?
       delivery.update!(status: "sent", email_type: plan.email_type, kinds: kinds, resend_id: result.id, error: nil)
       logger.info("[Reminder] sent account=#{plan.account.id} deal=#{plan.deal_on} type=#{plan.email_type} kinds=#{kinds} resend_id=#{result.id}")
@@ -216,8 +222,7 @@ module Reminder
       attempts: 1
     )
   rescue ActiveRecord::RecordNotUnique
-    retried = ReminderDelivery.where(account: plan.account, deal_on: plan.deal_on, status: "failed")
-      .where("attempts < ?", ReminderDelivery::MAX_ATTEMPTS)
+    retried = ReminderDelivery.where(account: plan.account, deal_on: plan.deal_on).retryable
       .update_all(["status = 'sending', email_type = ?, attempts = attempts + 1, updated_at = ?", plan.email_type, Time.current])
     retried == 1 ? ReminderDelivery.find_by!(account: plan.account, deal_on: plan.deal_on) : nil
   end
@@ -229,13 +234,21 @@ module Reminder
     target >= since ? target : DailyPuzzle.closes_at(since.to_date)
   end
 
-  # Signed links. Play offers to sign the browser in for a couple of days; unsubscribe never expires.
+  # Signed links. Play signs one browser in, once, until the day ends. Its
+  # expiry is fixed so a retried email is the same email. Unsubscribe never
+  # expires; turning email back on takes a short-lived token of its own.
+  RESUBSCRIBE_LIFETIME = 1.hour
+
   def self.play_token(account, deal_on)
-    verifier(:play).generate([account.id, deal_on.iso8601], expires_in: 2.days)
+    verifier(:play).generate([account.id, deal_on.iso8601], expires_at: (deal_on + 1).in_time_zone(DailyPuzzle::TIME_ZONE))
   end
 
   def self.unsubscribe_token(account)
     verifier(:unsubscribe).generate(account.id)
+  end
+
+  def self.resubscribe_token(account)
+    verifier(:resubscribe).generate(account.id, expires_in: RESUBSCRIBE_LIFETIME)
   end
 
   def self.account_for(purpose, token)
@@ -243,6 +256,29 @@ module Reminder
     id = purpose == :play ? Array(payload).first : payload
     id && Account.find_by(id: id)
   rescue ActiveSupport::MessageVerifier::InvalidSignature, ArgumentError
+    nil
+  end
+
+  # The account a still unused Play link names.
+  def self.play_account(token)
+    account, day = play_link(token)
+    account if account && (account.play_link_used_on.nil? || account.play_link_used_on < day)
+  end
+
+  # Spends a Play link and returns its account, or nil when it was already spent.
+  def self.redeem_play(token)
+    account, day = play_link(token)
+    return unless account
+
+    spent = Account.where(id: account.id).where("play_link_used_on IS NULL OR play_link_used_on < ?", day)
+      .update_all(play_link_used_on: day)
+    account if spent == 1
+  end
+
+  def self.play_link(token)
+    account = account_for(:play, token) or return
+    [account, Date.iso8601(Array(verifier(:play).verified(token.to_s)).second.to_s)]
+  rescue Date::Error
     nil
   end
 
