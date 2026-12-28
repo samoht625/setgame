@@ -27,7 +27,9 @@ jobs:
       - name: Rails tests
         env:
           RAILS_ENV: test
-        run: bin/rails db:prepare test
+        run: |
+          bin/rails db:prepare
+          bin/rails test
       - name: Typecheck
         run: yarn typecheck
       - name: Rules and game checks
