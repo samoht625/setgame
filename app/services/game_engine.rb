@@ -12,8 +12,9 @@ class GameEngine
   RECENT_CLAIMS_LIMIT = 10
   SET_REVEAL_SECONDS = 2
   RESET_SECONDS = 5
-  # How long a player waits between reset requests, so nobody can keep the
-  # table in a permanent countdown.
+  # How long the table waits between reset requests, so nobody can keep it
+  # in a permanent countdown. Player ids are cheap to renew, so the wait
+  # applies to everyone.
   RESET_COOLDOWN_SECONDS = 30
 
   def initialize(
@@ -55,7 +56,7 @@ class GameEngine
     @reset_request_token = nil
     @reset_request_sequence = 0
     @reset_deadline = nil
-    @reset_requested_at = {} # player_id => monotonic time of their last request
+    @reset_requested_at = nil # monotonic time of the table's last request
     @reset_seconds = reset_seconds.to_f
     raise ArgumentError, 'reset_seconds must be positive' unless @reset_seconds.positive?
 
@@ -183,12 +184,11 @@ class GameEngine
       end
 
       now = monotonic_time
-      @reset_requested_at.delete_if { |_, at| now - at >= RESET_COOLDOWN_SECONDS }
-      if @reset_requested_at.key?(player_id)
+      if @reset_requested_at && now - @reset_requested_at < RESET_COOLDOWN_SECONDS
         return { success: false, message: 'Wait a moment before asking for a new game again' }
       end
 
-      @reset_requested_at[player_id] = now
+      @reset_requested_at = now
       @reset_request_sequence += 1
       @reset_request_token = @reset_request_sequence
       @reset_requested_by = player_id
@@ -282,14 +282,11 @@ class GameEngine
   def update_name(player_id, new_name)
     @mutex.synchronize do
       @last_seen[player_id] = Time.now
-      name = new_name.to_s.strip
-      if name.length < 1 || name.length > 20
-        return { success: false, message: 'Name must be between 1 and 20 characters' }
-      end
-
-      # Allow letters, numbers, spaces, underscore and hyphen
-      unless name.match?(/\A[\p{L}\p{Nd} _\-]+\z/u)
-        return { success: false, message: 'Name contains invalid characters' }
+      name = PlayerName.sanitize(new_name)
+      unless name
+        length = new_name.to_s.strip.length
+        message = length.between?(1, PlayerName::MAX_LENGTH) ? 'Name contains invalid characters' : "Name must be between 1 and #{PlayerName::MAX_LENGTH} characters"
+        return { success: false, message: message }
       end
 
       if @names[player_id] == name

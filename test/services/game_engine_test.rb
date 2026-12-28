@@ -41,14 +41,13 @@ class GameEngineTest < ActiveSupport::TestCase
     refute @engine.request_reset(player)[:success], "asking again right away is refused"
 
     other = SecureRandom.uuid
-    assert @engine.request_reset(other)[:success], "someone else may still ask"
-    @engine.cancel_reset(other)
+    refute @engine.request_reset(other)[:success], "a new player id doesn't get around the cooldown"
 
     now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
     Process.stub(:clock_gettime, now + GameEngine::RESET_COOLDOWN_SECONDS) do
-      assert @engine.request_reset(player)[:success]
+      assert @engine.request_reset(other)[:success]
     end
-    @engine.cancel_reset(player)
+    @engine.cancel_reset(other)
   end
 
   test "update_name short-circuits when the sanitized name did not change" do

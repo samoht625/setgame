@@ -17,9 +17,9 @@ module ApplicationCable
       assert PlayerResolver.uuid?(connection.player_id)
     end
 
-    test "the player's key proves the id" do
+    test "a player key in the URL is ignored" do
       connect params: { player_id: @rose, key: PlayerKey.for(@rose) }
-      assert_equal @rose, connection.player_id
+      refute_equal @rose, connection.player_id
     end
 
     test "the signed cookie proves the id" do
