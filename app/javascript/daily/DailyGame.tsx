@@ -1,9 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { withTimeout } from '../lib/abort'
-import { isStatusFresh, knownStatus, sharedResult } from '../lib/boot'
+import { EMPTY_CARDS, isRankedRun, keepRun, readSave, useDailyGame, writeSave, type RankedRun } from '../hooks/useDailyGame'
 import { useOtherDailyDone, PRACTICE_LINK } from '../hooks/useOtherDailyDone'
-import { useFeedback } from '../hooks/useFeedback'
-import { secondaryButtonSmall } from '../lib/buttons'
 import Board from '../components/Board'
 import GameLayout from '../components/GameLayout'
 import SidePanel from '../components/SidePanel'
@@ -12,28 +9,15 @@ import { Hud, HudChip, HudDivider, HudStat } from '../components/Hud'
 import { useGameMenu } from '../components/GameMenu'
 import ScoreValue from '../components/ScoreValue'
 import { useSound } from '../components/SoundProvider'
-import { useSidePanel } from '../hooks/useSidePanel'
-import { useAutoCompleteReveal } from '../hooks/useAutoCompleteReveal'
 import { SoloTimer } from '../solitaire/SolitaireHud'
 import DailyPanel from './DailyPanel'
+import SubmissionNote from './SubmissionNote'
 import DailyCard, { primaryButton } from './DailyCard'
 import { Challenge, StartCard, StartStage } from './StartNotes'
 import { missMessage, newToRules } from '../rules/Tour'
 import { autoCompletePick, twoCardModeOn, THIRD_CARD_MISSING } from '../lib/two_card_mode'
-import { afterNextPaint } from '../lib/after_paint'
 import { seconds, track } from '../lib/analytics'
-import {
-  dailyDate,
-  dailyShareLink,
-  dayClosed,
-  DAY_CLOSED_ERROR,
-  LATE_RUN_NOTE,
-  LATE_RUN_TOAST,
-  shareLink,
-  type DailyShare
-} from '../lib/daily'
-import { getPlayerId } from '../lib/player_id'
-import { onNameChange, saveName } from '../lib/player_name'
+import { dailyShareLink } from '../lib/daily'
 import { applySoloClaim, isRoundOver, restoreSoloDeal, startSoloDeal } from '../lib/solo_deal'
 import {
   fetchDailyStatus,
@@ -43,165 +27,44 @@ import {
   PROGRESS_SYNC_EVERY,
   startDailyGame,
   submitSoloScore,
-  type ClaimEvent,
-  type DailyStatus
+  type ClaimEvent
 } from '../lib/solo_api'
 
-const SAVE_KEY = 'setgame_daily_v1'
-// Session-scoped so a reload mid-game doesn't report the same quit twice.
-const QUIT_REPORTED_KEY = 'setgame_daily_quit_reported'
 const START_LINES: [string, string] = ['Same deal for everyone today.', 'One try, against the clock.']
-const EMPTY_CARDS: number[] = []
 
-type DailyRun = {
-  date: string
-  number: number
-  gameId: string
+type DailyRun = RankedRun & {
   seed: number
   board: number[]
   deck: number[]
   rngState: number
-  status: 'playing' | 'finished'
-  startedAtMs: number
-  elapsedMs: number
   events: ClaimEvent[]
-  // Invalid claims; shown and shared, but the server can't check them.
-  misses: number
-  // 'late': finished after its day closed at 12:15 AM PT.
-  submission?: 'pending' | 'submitted' | 'rejected' | 'late'
-  /** The friend's time on the shared link this run was started from. */
-  rivalMs?: number
 }
-
-// Today's one try. Stored under `ranked` so runs saved before practice was removed still load.
-type DailySave = { ranked: DailyRun | null }
-
-type DailyResult = DailyShare & { rank?: number; total?: number }
 
 const isCard = (id: unknown) => Number.isInteger(id) && (id as number) >= 1 && (id as number) <= 81
 
 function isRun(value: unknown): value is DailyRun {
-  if (!value || typeof value !== 'object') return false
+  if (!isRankedRun(value)) return false
   const run = value as DailyRun
   return (
-    typeof run.date === 'string' &&
-    Number.isInteger(run.number) &&
-    typeof run.gameId === 'string' &&
     Number.isFinite(run.seed) &&
     Array.isArray(run.board) &&
     Array.isArray(run.deck) &&
     [...run.board, ...run.deck].every(isCard) &&
     Number.isFinite(run.rngState) &&
-    (run.status === 'playing' || run.status === 'finished') &&
-    Number.isFinite(run.startedAtMs) &&
-    Number.isFinite(run.elapsedMs) &&
-    Array.isArray(run.events) &&
-    Number.isInteger(run.misses)
+    Array.isArray(run.events)
   )
 }
 
-/** Today's run. An unfinished run from yesterday is kept so it can still be finished, until that day closes. */
-function loadSave(today: string): DailySave {
-  try {
-    const parsed = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null') as Partial<DailySave> | null
-    const ranked = parsed?.ranked
-    return { ranked: isRun(ranked) && (ranked.date === today || (ranked.status === 'playing' && !dayClosed(ranked.date))) ? ranked : null }
-  } catch {
-    return { ranked: null }
-  }
-}
-
-function storeSave(save: DailySave): void {
-  try {
-    localStorage.setItem(SAVE_KEY, JSON.stringify(save))
-  } catch {
-    // Ignore storage failures
-  }
+// Stored under `ranked` so runs saved before practice was removed still load.
+function loadRun(): DailyRun | null {
+  const ranked = (readSave('daily') as { ranked?: unknown } | null)?.ranked
+  return isRun(ranked) && keepRun(ranked) ? ranked : null
 }
 
 const DailyGame: React.FC = () => {
   const { playSelection, playSet } = useSound()
-  const panel = useSidePanel()
-  const [save, setSave] = useState<DailySave>(() => loadSave(dailyDate()))
-  const saveRef = useRef(save)
-  const [status, setStatus] = useState<DailyStatus | null>(() => knownStatus('daily'))
-  const [statusError, setStatusError] = useState(false)
-  const [statusRevision, setStatusRevision] = useState(0)
-  const [starting, setStarting] = useState(false)
-  const [clockPending, setClockPending] = useState(false)
-  const [submitting, setSubmitting] = useState(false)
-  const [selectedCards, setSelectedCards] = useState<number[]>(EMPTY_CARDS)
-  const autoReveal = useAutoCompleteReveal()
-  const { toast, rejectedCards, showToast, dismissToast, flashRejection, clearRejection } = useFeedback()
-  const [claimAnimationKey, setClaimAnimationKey] = useState(0)
-  const [shareNote, setShareNote] = useState<string | null>(null)
-  const shareNoteTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const progressSentRef = useRef<{ gameId: string; sets: number } | null>(null)
-  const namedScoreRef = useRef<string | null>(null)
-  const showingTimes = panel.open
-  const showedTimesRef = useRef(showingTimes)
-  const [shared] = useState(() => sharedResult('daily'))
   const [newPlayer] = useState(newToRules)
-
-  const run = save.ranked
-  const playerId = getPlayerId()
-
-  const commit = (next: DailySave) => {
-    saveRef.current = next
-    setSave(next)
-    storeSave(next)
-  }
-
-  const putRun = (next: DailyRun) => commit({ ranked: next })
-
-  const currentRun = () => saveRef.current.ranked
-
-  const refreshStatus = () => setStatusRevision(value => value + 1)
-
-  useEffect(() => {
-    if (statusRevision === 0 && isStatusFresh('daily')) return
-    const request = new AbortController()
-    const { signal, cleanup } = withTimeout(10000, request.signal)
-    fetchDailyStatus(signal)
-      .then(data => {
-        if (request.signal.aborted) return
-        setStatus(data)
-        setStatusError(false)
-      })
-      .catch(() => {
-        if (!request.signal.aborted) setStatusError(true)
-      })
-      .finally(cleanup)
-    return () => {
-      request.abort()
-      cleanup()
-    }
-  }, [statusRevision])
-
-  useEffect(() => {
-    if (showingTimes && !showedTimesRef.current) refreshStatus()
-    showedTimesRef.current = showingTimes
-  }, [showingTimes])
-
-  useEffect(() => {
-    if (shared) track('shared_landing', { mode: 'daily' })
-  }, [shared])
-
-  useEffect(() => () => {
-    if (shareNoteTimeoutRef.current) clearTimeout(shareNoteTimeoutRef.current)
-  }, [])
-
-  // The clock starts when the dealt cards are on screen, not when they were requested.
-  useEffect(() => {
-    if (!clockPending) return
-    return afterNextPaint(() => {
-      const current = currentRun()
-      if (current?.status === 'playing' && current.events.length === 0) {
-        putRun({ ...current, startedAtMs: Date.now() })
-      }
-      setClockPending(false)
-    })
-  }, [clockPending])
 
   const syncProgress = (current: DailyRun) => {
     const sets = current.events.length
@@ -212,41 +75,28 @@ const DailyGame: React.FC = () => {
     reportSoloProgress(current.gameId, current.events)
   }
 
-  const isPlaying = run?.status === 'playing' && !clockPending
-  useEffect(() => {
-    if (!isPlaying) return
-    const onPageHide = () => {
-      const current = currentRun()
-      if (current?.status !== 'playing') return
-      const key = `${current.date}:ranked:${current.startedAtMs}`
-      let reported = false
-      try {
-        reported = sessionStorage.getItem(QUIT_REPORTED_KEY) === key
-        sessionStorage.setItem(QUIT_REPORTED_KEY, key)
-      } catch {
-        // Without session storage a reload may report the same quit twice.
-      }
-      if (!reported) {
-        track('game_quit', {
-          mode: 'daily',
-          reason: 'page_hide',
-          sets: current.events.length,
-          seconds: seconds(Date.now() - current.startedAtMs)
-        })
-      }
-      syncProgress(current)
-    }
-    const onVisibilityChange = () => {
-      const current = currentRun()
-      if (document.visibilityState === 'hidden' && current?.status === 'playing') syncProgress(current)
-    }
-    window.addEventListener('pagehide', onPageHide)
-    document.addEventListener('visibilitychange', onVisibilityChange)
-    return () => {
-      window.removeEventListener('pagehide', onPageHide)
-      document.removeEventListener('visibilitychange', onVisibilityChange)
-    }
-  }, [isPlaying])
+  const {
+    panel, run, runRef, putRun, status, statusError, refreshStatus, starting, setStarting, clockPending, setClockPending,
+    submitting, submit, selectedCards, setSelectedCards, autoReveal, claimAnimationKey, bumpClaims, playerId, shared,
+    isPlaying, share, shareNote, goToToday, finishedRun, staleRun, result, streak, number, onNameScore,
+    toast, rejectedCards, showToast, dismissToast, flashRejection, clearRejection
+  } = useDailyGame<DailyRun>({
+    kind: 'daily',
+    load: loadRun,
+    store: next => writeSave('daily', { ranked: next }),
+    setsFound: current => current.events.length,
+    fetchStatus: fetchDailyStatus,
+    send: finished => submitSoloScore({
+      game_id: finished.gameId,
+      elapsed_ms: finished.elapsedMs,
+      events: finished.events,
+      misses: finished.misses,
+      display_name: getPlayerDisplayName()
+    }),
+    nameRun: nameDailyScore,
+    shareLinkFor: dailyShareLink,
+    onLeave: syncProgress
+  })
 
   const begin = async () => {
     if (starting) return
@@ -266,7 +116,17 @@ const DailyGame: React.FC = () => {
     }
 
     const deal = startSoloDeal(started.seed)
-    const fresh: DailyRun = {
+    const resumed = started.resumed === true
+    const events: ClaimEvent[] = []
+    for (const event of resumed ? started.events ?? [] : []) {
+      if (!applySoloClaim(deal, event.cards).ok) break
+      events.push(event)
+    }
+    const lastMs = events[events.length - 1]?.t_ms ?? 0
+    // A resumed run keeps the clock it started with.
+    const startedAtMs = resumed && started.started_at ? Math.min(Date.parse(started.started_at), Date.now() - lastMs) : Date.now()
+    const finished = resumed && isRoundOver(deal)
+    const next: DailyRun = {
       date: started.date,
       number: started.number,
       gameId: started.game_id,
@@ -274,45 +134,22 @@ const DailyGame: React.FC = () => {
       board: deal.board,
       deck: deal.deck,
       rngState: deal.rng.getState(),
-      status: 'playing',
-      startedAtMs: Date.now(),
-      elapsedMs: 0,
-      events: [],
+      status: finished ? 'finished' : 'playing',
+      startedAtMs,
+      elapsedMs: lastMs,
+      events,
       misses: 0,
+      ...(finished ? { submission: 'pending' as const } : {}),
       ...(shared?.number === started.number ? { rivalMs: shared.elapsed_ms } : {})
     }
-    commit({ ranked: fresh })
-    setClockPending(true)
-    track('game_start', { mode: 'daily', ranked: true })
-  }
-
-  const submit = async (finished: DailyRun) => {
-    if (submitting) return
-    setSubmitting(true)
-    const res = await submitSoloScore({
-      game_id: finished.gameId,
-      elapsed_ms: finished.elapsedMs,
-      events: finished.events,
-      misses: finished.misses,
-      display_name: getPlayerDisplayName()
-    })
-    setSubmitting(false)
-    const latest = saveRef.current.ranked
-    if (latest?.gameId !== finished.gameId) return
-    const late = !res.ok && res.error === DAY_CLOSED_ERROR
-    putRun({ ...latest, submission: res.ok ? 'submitted' : res.retryable ? 'pending' : late ? 'late' : 'rejected' })
-    if (res.ok) {
-      refreshStatus()
-    } else if (!res.retryable) {
-      showToast(late ? LATE_RUN_TOAST : 'This run couldn’t be verified', 'error')
-      syncProgress(latest)
-      // A late run's day is over: the card moves on to today's standings.
-      if (late) refreshStatus()
-    }
+    putRun(next)
+    if (finished) void submit(next)
+    else if (!resumed) setClockPending(true)
+    track('game_start', { mode: 'daily', ranked: true, ...(resumed ? { resumed } : {}) })
   }
 
   const claimSet = (cardIds: number[], thirdCardMissing = false, atMs = Date.now()) => {
-    const current = currentRun()
+    const current = runRef.current
     if (!current || current.status !== 'playing') return
 
     // Sorted, like the solo game: the server replays claims in this order.
@@ -342,7 +179,7 @@ const DailyGame: React.FC = () => {
     }
     putRun(next)
     if (!finished && events.length % PROGRESS_SYNC_EVERY === 0) syncProgress(next)
-    setClaimAnimationKey(value => value + 1)
+    bumpClaims()
     playSet()
 
     if (events.length === 1) track('first_set', { mode: 'daily', seconds: seconds(tMs) })
@@ -386,103 +223,17 @@ const DailyGame: React.FC = () => {
   handleCardClickRef.current = handleCardClick
   const onCardClick = useCallback((cardId: number) => handleCardClickRef.current(cardId), [])
 
-  const share = async (result: DailyShare) => {
-    const outcome = await shareLink(dailyShareLink(result))
-    track('daily_share', { outcome })
-    if (outcome === 'shared' || outcome === 'cancelled') return
-    if (shareNoteTimeoutRef.current) clearTimeout(shareNoteTimeoutRef.current)
-    setShareNote(outcome === 'copied' ? 'Result copied — paste it anywhere' : 'Couldn’t copy your result')
-    shareNoteTimeoutRef.current = setTimeout(() => setShareNote(null), 3000)
-  }
-
-  const goToToday = () => {
-    autoReveal.cancel()
-    commit(loadSave(dailyDate()))
-    setStatus(null)
-    refreshStatus()
-  }
-
-  const serverResult = status?.me.result ?? null
-  const finishedRun = run?.status === 'finished' ? run : null
-  const statusMatchesRun = status !== null && finishedRun !== null && status.date === finishedRun.date
-  // A run finished after midnight shows yesterday's result while today's deal is already open.
-  const staleRun = finishedRun !== null && (finishedRun.submission === 'late' || (status !== null && status.date !== finishedRun.date))
-  const result: DailyResult | null = finishedRun
-    ? {
-        number: finishedRun.number,
-        elapsedMs: finishedRun.elapsedMs,
-        rank: statusMatchesRun ? serverResult?.rank : undefined,
-        total: statusMatchesRun ? serverResult?.total : undefined,
-        token: statusMatchesRun ? serverResult?.share_token : undefined,
-        marks: statusMatchesRun ? serverResult?.marks : undefined,
-        streak: statusMatchesRun ? serverResult?.streak : undefined
-      }
-    : status && serverResult
-      ? {
-          number: status.number,
-          elapsedMs: serverResult.elapsed_ms,
-          rank: serverResult.rank,
-          total: serverResult.total,
-          token: serverResult.share_token,
-          marks: serverResult.marks,
-          streak: serverResult.streak
-        }
-      : null
-  const streak = status && (!run || run.date === status.date) ? status.me.streak : 0
-  const number = run?.number ?? status?.number
-  // The player's own score for today exists on the server, so a name can still be put on it.
-  const namedRun = finishedRun && statusMatchesRun && finishedRun.submission === 'submitted' ? finishedRun : null
-  const myEntry = status?.leaderboard.find(entry => entry.player_id === playerId)
-  const myScoreName = myEntry ? myEntry.display_name : status?.me.result?.display_name
-
-  const nameScore = async (name: string): Promise<boolean> => {
-    if (!namedRun) return false
-    const ok = await nameDailyScore(namedRun.gameId, name)
-    if (!ok) return false
-    namedScoreRef.current = name
-    saveName(name)
-    setStatus(current => current && {
-      ...current,
-      leaderboard: current.leaderboard.map(entry => (entry.player_id === playerId ? { ...entry, display_name: name } : entry)),
-      me: { ...current.me, result: current.me.result && { ...current.me.result, display_name: name } }
-    })
-    track('daily_name', { from: 'card' })
-    refreshStatus()
-    return true
-  }
-
-  // A name changed elsewhere (the menu) also goes on today's score.
-  const nameScoreRef = useRef(nameScore)
-  nameScoreRef.current = nameScore
-  useEffect(() => onNameChange(name => {
-    if (namedScoreRef.current === name) return
-    void nameScoreRef.current(name)
-  }), [])
-
   const toastNode = toast && <Toast message={toast} onClose={dismissToast} />
   const playing = starting || run?.status === 'playing'
 
-  const showCard = !playing && Boolean(result || status?.me.attempted)
+  const resumable = Boolean(status?.me.attempted && status.me.resumable)
+  const showCard = !playing && Boolean(result || (status?.me.attempted && !resumable))
   // The card has the leaderboard in it already.
   useGameMenu(showCard ? [] : [{ label: 'Leaderboard', onSelect: panel.toggle }])
   const puzzleDone = useOtherDailyDone('puzzle', showCard)
 
   // Once today's try is used, the Daily Deal is a result card, not a game.
   if (showCard) {
-    const submissionNote = finishedRun && !submitting && (
-      finishedRun.submission === 'pending' ? (
-        <div className="mt-3 rounded-xl bg-amber-50 p-2.5 text-xs text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
-          <p role="status">Your time is saved. Retry when you’re connected.</p>
-          <button type="button" onClick={() => void submit(finishedRun)} className={`${secondaryButtonSmall} mt-2`}>
-            Retry submission
-          </button>
-        </div>
-      ) : finishedRun.submission === 'late' ? (
-        <p role="status" data-late-run className="mt-2 text-balance text-xs text-neutral-600 dark:text-neutral-300">{LATE_RUN_NOTE}</p>
-      ) : finishedRun.submission === 'rejected' ? (
-        <p role="status" className="mt-2 text-xs text-rose-700 dark:text-rose-300">This run couldn’t be verified, so it isn’t ranked.</p>
-      ) : null
-    )
     return (
       <>
         {toastNode}
@@ -490,7 +241,7 @@ const DailyGame: React.FC = () => {
           number={result?.number ?? status!.number}
           result={result}
           streak={streak}
-          note={submissionNote}
+          note={finishedRun && !submitting && <SubmissionNote submission={finishedRun.submission} onRetry={() => void submit(finishedRun)} />}
           submitting={submitting}
           status={status}
           statusError={statusError}
@@ -500,7 +251,7 @@ const DailyGame: React.FC = () => {
           shareNote={shareNote}
           onNextDeal={goToToday}
           stale={staleRun}
-          onNameScore={namedRun && status?.me.result && !myScoreName ? nameScore : undefined}
+          onNameScore={onNameScore}
           next={puzzleDone ? PRACTICE_LINK : undefined}
           rivalMs={finishedRun && !staleRun ? finishedRun.rivalMs : undefined}
         />
@@ -517,11 +268,12 @@ const DailyGame: React.FC = () => {
       content: (
         <StartCard
           challenge={shared && !status.me.attempted && <Challenge shared={shared} number={status.number} name="Daily Deal" />}
-          lines={START_LINES}
+          lines={resumable ? ['Pick up where you left off.', 'Your clock kept running.'] : START_LINES}
+          action={resumable ? 'Continue' : 'Start'}
           onStart={() => void begin()}
           starting={starting}
           streak={streak}
-          offerRules={newPlayer}
+          offerRules={newPlayer && !resumable}
         />
       )
     }

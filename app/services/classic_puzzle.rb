@@ -6,9 +6,9 @@
 class ClassicPuzzle
   TIME_ZONE = DailyPuzzle::TIME_ZONE
   LAUNCH_DATE = Date.new(2026, 10, 25)
-  CARD_COUNT = 12
-  SET_COUNT = 6
-  LEADERBOARD_SIZE = 20
+  CARD_COUNT = DailyPuzzle::CONFIG.fetch("puzzle_card_count")
+  SET_COUNT = DailyPuzzle::CONFIG.fetch("puzzle_set_count")
+  LEADERBOARD_SIZE = DailyPuzzle::LEADERBOARD_SIZE
   # Clock slack between the browser's timer (started once the cards paint)
   # and the server's start time.
   CLOCK_SLACK_MS = 10_000

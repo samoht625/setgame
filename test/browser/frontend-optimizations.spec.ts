@@ -171,7 +171,8 @@ test.describe('Mount-time boot hydration dedup (P1)', () => {
       me: { attempted: false, streak: 0, result: null }
     }))
 
-    const seen = trackRequests(page, ['/api/daily', '/api/puzzle', '/presence'])
+    const seen = trackRequests(page, ['/api/daily', '/api/puzzle', '/api/puzzle/done', '/presence'])
+    await page.clock.install()
     await page.goto('/daily')
     const results = page.getByRole('region', { name: 'Daily Deal #7' })
     await expect(results).toBeVisible()
@@ -179,13 +180,14 @@ test.describe('Mount-time boot hydration dedup (P1)', () => {
     await page.waitForTimeout(500)
     expect(seen).toEqual([])
 
-    // Returning to the tab (visibilitychange -> visible) refreshes presence and other-daily status.
+    // Returning to the tab (visibilitychange -> visible) refreshes presence and, once stale, other-daily status.
+    await page.clock.fastForward(31_000)
     await page.evaluate(() => {
       Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true })
       document.dispatchEvent(new Event('visibilitychange'))
     })
     await expect.poll(() => seen.includes('/presence')).toBe(true)
-    await expect.poll(() => seen.includes('/api/puzzle')).toBe(true)
+    await expect.poll(() => seen.includes('/api/puzzle/done')).toBe(true)
   })
 
   test('opening the Leaderboard panel on / triggers a fresh /api/puzzle request', async ({ page }) => {

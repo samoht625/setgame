@@ -107,6 +107,8 @@ export type DailyStatus = {
   leaderboard: DailyEntry[]
   me: {
     attempted: boolean
+    /** The Daily Deal's unfinished try can be picked up again. */
+    resumable?: boolean
     streak: number
     result: {
       display_name?: string | null
@@ -131,6 +133,9 @@ export type DailyStart = {
   seed: number
   rules_version: number
   game_id: string
+  started_at?: string
+  resumed?: boolean
+  events?: ClaimEvent[]
 }
 
 export async function startSoloGame(parentSignal?: AbortSignal): Promise<SoloGameStart | null> {
@@ -229,6 +234,13 @@ export async function fetchDailyStatus(signal?: AbortSignal): Promise<DailyStatu
   return rememberStatus('daily', await res.json())
 }
 
+/** Whether this player is done with today's Daily Deal or Puzzle. */
+export async function fetchDailyDone(kind: 'daily' | 'puzzle', signal?: AbortSignal): Promise<boolean> {
+  const res = await apiFetch(`/api/${kind}/done`, { headers: headers(false), credentials: 'same-origin', signal })
+  if (!res.ok) throw new Error('Could not load the daily')
+  return Boolean((await res.json()).done)
+}
+
 /** The player's finished run and another finisher's from the same day, claim by claim. */
 export async function fetchDailyComparison(date: string, playerId: string, parentSignal?: AbortSignal): Promise<DailyComparison> {
   const { signal, cleanup } = withTimeout(10000, parentSignal)
@@ -246,7 +258,7 @@ export async function fetchDailyComparison(date: string, playerId: string, paren
   }
 }
 
-/** Deals today's one try, or says it's already been used. */
+/** Deals today's one try, hands back an unfinished one, or says it's already been used. */
 export async function startDailyGame(): Promise<DailyStart | 'already_played' | null> {
   try {
     const res = await apiFetch('/api/daily/games', {

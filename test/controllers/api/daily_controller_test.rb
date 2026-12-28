@@ -25,6 +25,19 @@ module Api
         assert_equal first.fetch("seed"), game.seed.to_i
 
         again = start_daily
+        assert_response :ok
+        assert_equal first.fetch("game_id"), again.fetch("game_id"), "an unfinished try is resumed"
+        assert again.fetch("resumed")
+        assert_equal game.started_at.iso8601(3), again.fetch("started_at")
+
+        get "/api/daily/done", headers: @headers
+        assert_equal({ "done" => true }, JSON.parse(response.body))
+
+        get "/api/daily", headers: @headers
+        assert JSON.parse(response.body).dig("me", "resumable")
+
+        game.update!(status: "expired")
+        again = start_daily
         assert_response :conflict
         assert_equal "already_played", again.fetch("error")
         assert_equal 1, again.fetch("number")

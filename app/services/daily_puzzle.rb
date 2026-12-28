@@ -3,15 +3,16 @@
 # One shared solo deal per day. Days roll over at midnight Pacific time and are
 # numbered from launch: "Set Daily #1" is the first day anyone played one.
 class DailyPuzzle
-  TIME_ZONE = "America/Los_Angeles"
-  LEADERBOARD_SIZE = 20
+  CONFIG = JSON.parse(Rails.root.join("config/daily.json").read).freeze
+  TIME_ZONE = CONFIG.fetch("time_zone")
+  LEADERBOARD_SIZE = CONFIG.fetch("leaderboard_size")
   # A day closes this long after it ends at midnight Pacific: 12:15 AM. It is
   # the one cutoff for a day's results. A run started before midnight can be
   # finished until then; at that moment the standings are final, the results
   # email is written from them (Reminder) and the day opens in the archive
   # with its solution (DailyArchive). The number is in config/daily.json,
   # which the pages read too (lib/daily.ts).
-  RESULTS_CUTOFF = JSON.parse(Rails.root.join("config/daily.json").read).fetch("results_cutoff_minutes").minutes
+  RESULTS_CUTOFF = CONFIG.fetch("results_cutoff_minutes").minutes
 
   attr_reader :date
 
@@ -145,6 +146,13 @@ class DailyPuzzle
     )
   rescue ActiveRecord::RecordNotUnique
     nil
+  end
+
+  # The player's unfinished try while its reported time can still be ranked.
+  def resumable_game(player_id)
+    game = SoloGame.open_games.find_by(player_id: player_id, daily_on: date)
+    game if game && game.rules_version == SoloGame::RULES_VERSION &&
+      game.started_at > (SoloReplay::Verifier::MAX_ELAPSED_MS / 1000).seconds.ago
   end
 
   def leaderboard(limit: LEADERBOARD_SIZE)

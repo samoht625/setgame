@@ -4,8 +4,8 @@ import config from '../../../config/daily.json'
 export const DAILY_URL = 'https://setdaily.app/daily'
 // The Puzzle is the home page.
 export const PUZZLE_URL = 'https://setdaily.app/'
-// Must match DailyPuzzle::TIME_ZONE.
-export const DAILY_TIME_ZONE = 'America/Los_Angeles'
+// The server's zone too (DailyPuzzle::TIME_ZONE).
+export const DAILY_TIME_ZONE = config.time_zone
 
 /** The Daily's calendar day (YYYY-MM-DD) at `now`. Days roll over at midnight Pacific. */
 export function dailyDate(now: Date = new Date()): string {

@@ -26,15 +26,14 @@ class DailyPuzzleTest < ActiveSupport::TestCase
 
   test "no other time zone is written into the app" do
     sources = Dir[Rails.root.join("{app,config,lib,script}/**/*.{rb,erb,rake,ts,tsx,js}").to_s].reject { |path| path.include?("/assets/builds/") }
-    sources += [Rails.root.join("script/retention").to_s]
+    sources += [Rails.root.join("script/retention").to_s, Rails.root.join("config/daily.json").to_s]
     assert_operator sources.length, :>, 100, "the app's source was found"
 
     named = sources.flat_map do |path|
       File.read(path).scan(%r{\b(?:Africa|America|Antarctica|Asia|Atlantic|Australia|Europe|Indian|Pacific|US|Etc)/[A-Z][A-Za-z_]+(?:/[A-Z][A-Za-z_]+)?}).map { |zone| [zone, path.delete_prefix("#{Rails.root}/")] }
     end
     assert_equal ["America/Los_Angeles"], named.map(&:first).uniq, "zones named in #{named.map(&:last).uniq.sort.join(', ')}"
-    assert_includes named.map(&:last), "app/services/daily_puzzle.rb"
-    assert_includes named.map(&:last), "app/javascript/lib/daily.ts"
+    assert_includes named.map(&:last), "config/daily.json"
     in_words = sources.select { |path| File.read(path).match?(/\b(?:Central|Eastern|Mountain) time\b/i) }
     assert_empty in_words.map { |path| path.delete_prefix("#{Rails.root}/") }, "days and hours are given in Pacific time only"
   end

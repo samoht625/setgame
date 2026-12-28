@@ -24,17 +24,27 @@ class GameStatus
       DailyStanding.for_player(@kind, yesterday, player_id, summary: summary, played_dates: played)
     end
 
+    attempted = mine.present? || game.attempted?(player_id)
+    resumable = attempted && mine.nil? && @kind == "daily" && game.resumable_game(player_id).present?
     summary(game).merge(
       total: total,
       stats: DailyStanding.serialize_distribution(distribution),
       leaderboard: game.leaderboard.map { |row| entry(row) },
       me: {
-        attempted: mine.present? || game.attempted?(player_id),
+        attempted: attempted,
         streak: streak,
         result: mine && result(game, mine, total: total, streak: streak),
-        yesterday: DailyStanding.serialize(theirs)
+        yesterday: DailyStanding.serialize(theirs),
+        **(resumable ? { resumable: true } : {})
       }
     )
+  end
+
+  # Whether the player is done with today's game: the Daily Deal once its try
+  # is used, the Puzzle once it's finished.
+  def done?(player_id)
+    game = @game_class.today
+    @kind == "daily" ? game.attempted?(player_id) : PuzzleRun.finished.exists?(player_id: player_id, puzzle_on: game.date)
   end
 
   def summary(game)

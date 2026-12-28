@@ -1,3 +1,9 @@
 {
-  "results_cutoff_minutes": 15
+  "time_zone": "America/Los_Angeles",
+  "results_cutoff_minutes": 15,
+  "leaderboard_size": 20,
+  "puzzle_card_count": 12,
+  "puzzle_set_count": 6,
+  "two_card_default_on_names": ["Tido", "Rose", "Yaniv"],
+  "third_card_missing": "The third card isn't on the board"
 }

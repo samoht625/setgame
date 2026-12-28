@@ -9,6 +9,10 @@ module Api
       render json: PuzzleStatus.for(current_player_id)
     end
 
+    def done
+      render json: { done: PuzzleStatus.done?(current_player_id) }
+    end
+
     # Deals today's board, or hands back the player's unfinished run so a
     # reload (or a wiped browser) picks it up where it was, clock still running.
     def create
