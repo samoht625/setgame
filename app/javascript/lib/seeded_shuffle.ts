@@ -61,10 +61,6 @@ function seedToU32(seed: number | string): number {
   return h >>> 0
 }
 
-export function seededShuffle(array: number[], seed: number | string): number[] {
-  return new SeededRng(seed).shuffle(array)
-}
-
 export function fullDeck(): number[] {
   return Array.from({ length: 81 }, (_, i) => i + 1)
 }

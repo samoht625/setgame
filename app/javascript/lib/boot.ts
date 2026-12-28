@@ -29,12 +29,6 @@ function bootData(): Boot | null {
   return boot
 }
 
-/** Timestamp (ms) when `setgame-boot` was parsed, or null if no boot payload existed. */
-export function bootTimestamp(): number | null {
-  bootData()
-  return bootedAt
-}
-
 /** The shared result this page was opened with, for the game it's from. Anyone may see it; it's in the link. */
 export function sharedResult(kind: SharedResult['kind']): SharedResult | null {
   const shared = bootData()?.shared

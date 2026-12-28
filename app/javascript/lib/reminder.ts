@@ -11,11 +11,6 @@ let requestSeq = 0
 let syncSubscribers = 0
 let stopGlobalSync: (() => void) | null = null
 
-export function reminderLabel(minutes: number): string {
-  const hour = Math.floor(minutes / 60)
-  return `${((hour + 11) % 12) + 1}:${String(minutes % 60).padStart(2, '0')} ${hour < 12 ? 'AM' : 'PM'}`
-}
-
 export function browserTimeZone(): string | undefined {
   try {
     return Intl.DateTimeFormat().resolvedOptions().timeZone

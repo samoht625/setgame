@@ -25,10 +25,6 @@ class Account < ApplicationRecord
 
   before_save :restart_reminder_clock, if: -> { reminder_enabled? && (will_save_change_to_reminder_enabled? || will_save_change_to_reminder_minutes?) }
 
-  def zone
-    ActiveSupport::TimeZone[time_zone.to_s] || ActiveSupport::TimeZone[DailyPuzzle::TIME_ZONE]
-  end
-
   def self.owns_player?(player_id)
     exists?(player_id: player_id)
   end
