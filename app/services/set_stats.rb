@@ -15,7 +15,7 @@ class SetStats
   IDLE_MS = 5 * 60 * 1000
   CHART_DAYS = 90
 
-  CACHE_KEY = "set_stats/v13"
+  CACHE_KEY = "set_stats/v14"
   CACHE_FOR = 5.minutes
 
   # Precomputed [number, color, shape, shading] for card ids 1..81 (indexed by id - 1).
@@ -27,10 +27,11 @@ class SetStats
   # At most CACHE_FOR old, and never a day behind: the per-day chart ends on
   # today, so numbers worked out before midnight are worked out again after it.
   def self.cached
-    stats = Rails.cache.fetch(CACHE_KEY, expires_in: CACHE_FOR, race_condition_ttl: 30.seconds) { new.compute }
+    compute = -> { new.compute }
+    stats = StaleCache.fetch(CACHE_KEY, fresh_for: CACHE_FOR, &compute)
     return stats if stats[:activity_by_day].last[:date] == DailyPuzzle.today.date
 
-    new.compute.tap { |fresh| Rails.cache.write(CACHE_KEY, fresh, expires_in: CACHE_FOR) }
+    StaleCache.refresh(CACHE_KEY, &compute)
   end
 
   def self.all_sets
@@ -58,14 +59,10 @@ class SetStats
       runs[mode] << s.elapsed_ms
       add_claims(s.events, mode, finds)
     end
-    unfinished_counted = 0
-    SoloGame.where.not(status: "completed").select(:id, :events, :sets_found, :daily_on).find_each do |g|
-      claims = Array(g.events)
-      if claims.any?
-        add_claims(claims, g.daily_on ? "daily" : "solo", finds)
-      else
-        unfinished_counted += g.sets_found.to_i
-      end
+    # Only claims that replayed on the game's deal count; sets_found alone is
+    # whatever the browser said.
+    SoloGame.where.not(status: "completed").where("sets_found > 0").select(:id, :events, :daily_on).find_each do |g|
+      add_claims(g.events, g.daily_on ? "daily" : "solo", finds)
     end
 
     counts = Hash.new(0)
@@ -78,7 +75,7 @@ class SetStats
       counts[cards] += 1
       k = self.class.kind(cards)
       type_counts[k.count(true)] += 1
-      next if gap > IDLE_MS
+      next if gap <= 0 || gap > IDLE_MS
 
       by_triple[cards] << gap
       by_kind[k] << gap
@@ -94,7 +91,7 @@ class SetStats
     {
       generated_at: Time.current,
       total_finds: finds.length,
-      total_incl_unfinished: finds.length + unfinished_counted,
+      total_incl_unfinished: finds.length,
       players: (games.distinct.pluck(:player_id) | SoloScore.distinct.pluck(:player_id)).length,
       runs: SoloScore.count,
       distinct_found: counts.length,

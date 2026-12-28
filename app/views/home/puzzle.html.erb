@@ -7,7 +7,7 @@
   <% content_for :social_description, @shared_result.standing.presence || @shared_result.title %>
   <% content_for :social_url, "#{ApplicationHelper::SITE_URL}/?r=#{@shared_result.token}" %>
   <% content_for :social_image, "#{ApplicationHelper::SITE_URL}#{puzzle_og_image_path(@shared_result.token)}" %>
-  <% content_for :social_image_alt, ["#{@shared_result.title} · #{@shared_result.time}", @shared_result.standing.presence].compact.join(" · ") %>
+  <% content_for :social_image_alt, ["#{@shared_result.title} · #{@shared_result.time}", @shared_result.image_standing.presence].compact.join(" · ") %>
 <% end %>
 <%# The page's main heading, for search engines and screen readers; the game below names its own cards. %>
 <h1 class="sr-only">Daily Set Puzzle: find all 6 sets in 12 cards</h1>

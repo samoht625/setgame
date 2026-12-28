@@ -9,22 +9,19 @@ require "open3"
 class OgImage
   class BusyError < StandardError; end
 
-  VERSION = 7
+  VERSION = 8
   CACHE_DIR = Rails.root.join("tmp/cache/og")
   RENDERER = Rails.root.join("script/og_image.cjs")
   TIMEOUT_SECONDS = 10
-  MAX_CONCURRENT_RENDERS = 2
-
-  Flight = Struct.new(:cond, :done, :path, :error, keyword_init: true)
-  private_constant :Flight
+  # A render holds a Puma thread, so only one runs and the rest are told to retry.
+  MAX_CONCURRENT_RENDERS = 1
 
   @lock = Mutex.new
-  @in_flight = {}
   @active_renders = 0
 
   class << self
     def path_for(result)
-      key = Digest::SHA256.hexdigest([result.kind, result.number, result.elapsed_ms, result.rank, result.total, result.streak, result.marks].join("|"))[0, 20]
+      key = Digest::SHA256.hexdigest([result.kind, *image_args(result).values].join("|"))[0, 20]
       CACHE_DIR.join("#{result.kind}-v#{VERSION}-#{key}.png")
     end
 
@@ -34,62 +31,33 @@ class OgImage
     end
 
     # Path to the cached PNG, or nil when rendering failed.
-    # Raises BusyError when MAX_CONCURRENT_RENDERS distinct renders are already running.
+    # Raises BusyError when MAX_CONCURRENT_RENDERS renders are already running.
     def daily(result)
       path = path_for(result)
       return path if path.file?
 
-      key = path.basename.to_s
-      flight = nil
-      owner = false
-
       @lock.synchronize do
         return path if path.file?
+        raise BusyError, "OG image renderer is busy" if @active_renders >= MAX_CONCURRENT_RENDERS
 
-        if (existing = @in_flight[key])
-          flight = existing
-        elsif @active_renders >= MAX_CONCURRENT_RENDERS
-          raise BusyError, "OG image renderer is busy"
-        else
-          flight = Flight.new(cond: ConditionVariable.new, done: false)
-          @in_flight[key] = flight
-          @active_renders += 1
-          owner = true
-        end
+        @active_renders += 1
       end
 
-      unless owner
-        @lock.synchronize do
-          flight.cond.wait(@lock) until flight.done
-        end
-        raise flight.error if flight.error
-
-        return flight.path
-      end
-
-      rendered_path = nil
-      render_error = nil
       begin
-        rendered_path = render_and_cache(result, path)
-      rescue Exception => e
-        render_error = e
-        raise
+        render_and_cache(result, path)
       ensure
-        @lock.synchronize do
-          @in_flight.delete(key)
-          @active_renders -= 1
-          flight.path = rendered_path
-          flight.error = render_error
-          flight.done = true
-          flight.cond.broadcast
-        end
+        @lock.synchronize { @active_renders -= 1 }
       end
     end
 
     private
 
+    def image_args(result)
+      { title: result.title, time: result.time, standing: result.image_standing, marks: result.marks }
+    end
+
     def render_and_cache(result, path)
-      png = render("daily", title: result.title, time: result.time, standing: result.standing, marks: result.marks)
+      png = render("daily", image_args(result))
       return unless png
 
       FileUtils.mkdir_p(CACHE_DIR)
