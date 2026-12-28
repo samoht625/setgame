@@ -35,7 +35,7 @@ module Api
     end
 
     def finish_puzzle(started, headers: @headers, elapsed_ms: 13_000)
-      claims = ClassicPuzzle.sets_in(started.fetch("cards")).each_with_index.map { |set, i| { cards: set, t_ms: (i + 1) * 2_000 } }
+      claims = ClassicPuzzle.sets_in(started.fetch("cards")).each_with_index.map { |set, i| { cards: set, t_ms: (i + 1) * elapsed_ms / 6 } }
       post "/api/puzzle/games/#{started.fetch("game_id")}/finish", params: { elapsed_ms: elapsed_ms, claims: claims, misses: 0, display_name: "Late" }, headers: headers, as: :json
     end
 

@@ -87,31 +87,12 @@ const iconProps = {
   className: 'h-5 w-5'
 }
 
-export const PauseIcon: React.FC = () => (
-  <svg {...iconProps} fill="currentColor" stroke="none"><path d="M6 5h4v14H6zM14 5h4v14h-4z" /></svg>
-)
-
 export const PlayIcon: React.FC = () => (
   <svg {...iconProps} fill="currentColor" stroke="none"><path d="M8 5v14l11-7z" /></svg>
 )
 
 export const RestartIcon: React.FC = () => (
   <svg {...iconProps}><path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.2" /></svg>
-)
-
-export const TrophyIcon: React.FC = () => (
-  <svg {...iconProps}>
-    <path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z" />
-    <path d="M7 6H4.5a1.5 1.5 0 0 0-1.5 1.5C3 9.5 4.5 11 7 11M17 6h2.5A1.5 1.5 0 0 1 21 7.5C21 9.5 19.5 11 17 11" />
-  </svg>
-)
-
-export const PeopleIcon: React.FC = () => (
-  <svg {...iconProps}>
-    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-    <circle cx="9" cy="7" r="4" />
-    <path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
-  </svg>
 )
 
 export const CloseIcon: React.FC = () => (

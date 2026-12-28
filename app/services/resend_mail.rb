@@ -26,7 +26,7 @@ module ResendMail
     ENV["SETGAME_MAIL_FROM"].presence || DEFAULT_FROM
   end
 
-  def self.deliver(to:, subject:, html:, text:, headers: {})
+  def self.deliver(to:, subject:, html:, text:, headers: {}, idempotency_key: nil)
     message = { from: from, to: [to], subject: subject, html: html, text: text }
     message[:headers] = headers if headers.present?
 
@@ -34,15 +34,19 @@ module ResendMail
       deliveries << message
       Result.new(ok: true, id: "test-#{deliveries.length}")
     elsif api_key
-      post(message)
+      post(message, idempotency_key: idempotency_key)
+    elsif Rails.env.production?
+      Rails.logger.error("[ResendMail] No RESEND_API_KEY; not sending #{subject.inspect}")
+      Result.new(ok: false, error: "RESEND_API_KEY is not set")
     else
       Rails.logger.info("[ResendMail] No RESEND_API_KEY; would send #{subject.inspect} to #{to}:\n#{text}")
       Result.new(ok: true, id: "logged")
     end
   end
 
-  def self.post(message)
+  def self.post(message, idempotency_key: nil)
     request = Net::HTTP::Post.new(URL)
+    request["Idempotency-Key"] = idempotency_key if idempotency_key
     request["Authorization"] = "Bearer #{api_key}"
     request["Content-Type"] = "application/json"
     request.body = message.to_json

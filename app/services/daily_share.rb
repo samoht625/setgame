@@ -37,6 +37,17 @@ class DailyShare
       parts.join(" · ")
     end
 
+    # The standing drawn on the preview image. In a large field below the top
+    # ten it is a 5% band, so one image serves as the live rank moves.
+    def image_standing
+      return standing unless ranked? && total >= 50 && rank > 10
+
+      band = ((DailyStanding.percentile(rank, total) + 4) / 5) * 5
+      parts = ["Top #{band}%"]
+      parts << "#{streak}-day streak" if streak.to_i >= 2
+      parts.join(" · ")
+    end
+
     def token
       extras = rank.nil? && total.nil? && streak.nil? ? {} : { rank:, total:, streak:, marks: }
       DailyShare.token(kind:, number:, elapsed_ms:, **extras)

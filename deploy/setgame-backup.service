@@ -1,0 +1,9 @@
+[Unit]
+Description=Back up the Set Game SQLite database to the NAS
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/www/setgame
+EnvironmentFile=%h/www/setgame/deploy/setgame.env
+ExecStart=%h/www/setgame/scripts/setgame-backup.sh
+TimeoutStartSec=15min

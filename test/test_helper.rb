@@ -27,6 +27,7 @@ module ActiveSupport
 
     setup do
       RateLimit.reset!
+      DailyStanding.reset_closed_days!
       DailyPuzzle.reset_launch_date!
       SoloGame.reset_expire_stale_throttle!
     end

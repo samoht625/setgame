@@ -58,6 +58,9 @@ module Api
       game.update!(status: "expired", sets_found: 3)
       assert_equal 5, progress.call(5).sets_found, "abandoned games still record how far they got"
 
+      game.update!(started_at: (SoloGame::EXPIRES_AFTER + 1.minute).ago)
+      assert_equal 5, progress.call(6).sets_found, "a game past its lifetime takes no more progress"
+
       game.mark_completed!(sets_found: 24)
       assert_equal 24, progress.call(26).sets_found, "a verified finish is never overwritten"
     end

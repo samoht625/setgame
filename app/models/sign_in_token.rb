@@ -8,6 +8,8 @@ class SignInToken < ApplicationRecord
   # Requests per hour; past this the request is refused without sending.
   PER_EMAIL_PER_HOUR = 5
   PER_IP_PER_HOUR = 20
+  # Across the whole site, to protect the sending domain and its quota.
+  GLOBAL_PER_HOUR = 200
   RETURN_PATHS = %w[/ /daily /puzzle /practice /m].freeze
   CAPTURE_SOURCES = %w[finish menu expired].freeze
 
@@ -16,9 +18,17 @@ class SignInToken < ApplicationRecord
   end
 
   def self.rate_limited?(email:, ip:)
-    since = 1.hour.ago
-    where(email: email).where("created_at > ?", since).count >= PER_EMAIL_PER_HOUR ||
-      (ip.present? && where(ip: ip).where("created_at > ?", since).count >= PER_IP_PER_HOUR)
+    recent = where("created_at > ?", 1.hour.ago)
+    recent.where(email: email).count >= PER_EMAIL_PER_HOUR ||
+      (ip.present? && recent.where(ip: RateLimit.client(ip)).count >= PER_IP_PER_HOUR) ||
+      recent.count >= GLOBAL_PER_HOUR
+  end
+
+  # issue! unless the limits are reached, checked and written as one step.
+  def self.issue_within_limits!(email:, ip:, **attrs)
+    transaction do
+      issue!(email: email, ip: ip, **attrs) unless rate_limited?(email: email, ip: ip)
+    end
   end
 
   # Returns [record, raw_token].
@@ -29,7 +39,7 @@ class SignInToken < ApplicationRecord
     record = create!(
       email: email,
       token_digest: digest(token),
-      ip: ip,
+      ip: ip.present? ? RateLimit.client(ip) : nil,
       return_to: RETURN_PATHS.include?(return_to) ? return_to : "/",
       time_zone: valid_time_zone(time_zone),
       reminder_minutes: reminder_minutes,

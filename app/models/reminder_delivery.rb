@@ -7,6 +7,12 @@ class ReminderDelivery < ApplicationRecord
   STATUSES = %w[sending sent skipped failed].freeze
   EMAIL_TYPES = %w[results nudge_1 nudge_2].freeze
   MAX_ATTEMPTS = 3
+  # Longer than a reminder run may take, so a row still sending was abandoned.
+  STALE_AFTER = 20.minutes
+
+  scope :retryable, ->(now = Time.current) {
+    where("attempts < ?", MAX_ATTEMPTS).where("status = 'failed' OR (status = 'sending' AND updated_at < ?)", now - STALE_AFTER)
+  }
 
   belongs_to :account
 

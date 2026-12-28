@@ -229,6 +229,35 @@ class ReminderTest < ActiveSupport::TestCase
     assert_empty Reminder.run!(now: SEND_AT_PT + 15.minutes, pause: 0), "gives up after MAX_ATTEMPTS"
   end
 
+  test "an error while building one email fails only that delivery, and abandoned sends are retried" do
+    finish_puzzle(YESTERDAY, player_id: @account.player_id, elapsed_ms: 45_000)
+    other = travel_to(SEND_AT_PT - 30.days) { Account.create!(email: "bo@example.com", player_id: SecureRandom.uuid, reminder_enabled: true) }
+    finish_puzzle(YESTERDAY, player_id: other.player_id, elapsed_ms: 50_000)
+
+    keys = []
+    flaky = lambda do |plan, idempotency_key: nil|
+      keys << idempotency_key
+      raise "template broke" if plan.account == @account
+
+      ResendMail::Result.new(ok: true, id: "ok")
+    end
+    travel_to SEND_AT_PT do
+      ReminderMailer.stub(:deliver, flaky) { assert_equal({ failed: 1, sent: 1 }, Reminder.run!(pause: 0)) }
+    end
+    delivery = ReminderDelivery.find_by!(account: @account)
+    assert_equal "failed", delivery.status
+    assert keys.all?(&:present?)
+
+    delivery.update_columns(status: "sending", updated_at: SEND_AT_PT)
+    travel_to SEND_AT_PT + 5.minutes do
+      assert_empty Reminder.run!(pause: 0), "a send in progress is left alone"
+    end
+    travel_to SEND_AT_PT + ReminderDelivery::STALE_AFTER + 1.minute do
+      assert_equal({ sent: 1 }, Reminder.run!(pause: 0))
+    end
+    assert_equal "sent", delivery.reload.status
+  end
+
   test "turned on after 12:15 AM PT waits until next 12:15 AM PT; turned off gets nothing" do
     late = Account.create!(email: "late@example.com", player_id: SecureRandom.uuid)
     finish_puzzle(YESTERDAY, player_id: late.player_id, elapsed_ms: 50_000)
@@ -250,7 +279,10 @@ class ReminderTest < ActiveSupport::TestCase
   end
 
   test "play and unsubscribe tokens are signed and scoped to their purpose" do
+    travel_to SEND_AT_PT
     play = Reminder.play_token(@account, TODAY)
+    travel 10.minutes
+    assert_equal play, Reminder.play_token(@account, TODAY), "a retried email carries the same link"
     unsub = Reminder.unsubscribe_token(@account)
     assert_equal @account, Reminder.account_for(:play, play)
     assert_equal @account, Reminder.account_for(:unsubscribe, unsub)

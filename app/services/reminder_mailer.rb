@@ -6,12 +6,12 @@
 module ReminderMailer
   NAMES = { "daily" => "Daily Deal", "puzzle" => "Puzzle" }.freeze
 
-  def self.deliver(plan)
-    deliver_message(message(plan), plan.account.email)
+  def self.deliver(plan, idempotency_key: nil)
+    deliver_message(message(plan), plan.account.email, idempotency_key: idempotency_key)
   end
 
-  def self.deliver_message(msg, to)
-    ResendMail.deliver(to: to, subject: msg[:subject], html: msg[:html], text: msg[:text], headers: msg[:headers])
+  def self.deliver_message(msg, to, idempotency_key: nil)
+    ResendMail.deliver(to: to, subject: msg[:subject], html: msg[:html], text: msg[:text], headers: msg[:headers], idempotency_key: idempotency_key)
   end
 
   def self.message(plan, base: ApplicationHelper::SITE_URL)

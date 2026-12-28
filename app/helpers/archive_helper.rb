@@ -20,11 +20,6 @@ module ArchiveHelper
     date.strftime("%A, %B %-d, %Y")
   end
 
-  # "Nov 14, 2026"
-  def archive_short_date(date)
-    date.strftime("%b %-d, %Y")
-  end
-
   # A card on the board, framed like the game's.
   def archive_card(id)
     tag.li(set_card_svg(id, css: "block h-auto w-full"), class: CARD_FRAME)

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_12_19_000000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_28_000100) do
   create_table "account_sessions", force: :cascade do |t|
     t.integer "account_id", null: false
     t.string "token_digest", null: false
@@ -31,6 +31,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_19_000000) do
     t.boolean "reminder_enabled", default: false, null: false
     t.integer "reminder_minutes", default: 480, null: false
     t.datetime "reminder_on_since"
+    t.date "play_link_used_on"
     t.index ["email"], name: "index_accounts_on_email", unique: true
     t.index ["player_id"], name: "index_accounts_on_player_id", unique: true
     t.index ["reminder_enabled"], name: "index_accounts_on_reminder_enabled"
@@ -110,9 +111,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_19_000000) do
     t.datetime "updated_at", null: false
     t.string "attempts"
     t.index ["player_id", "completed_at"], name: "index_puzzle_runs_on_player_id_and_completed_at"
-    t.index ["player_id"], name: "index_puzzle_runs_on_player_id"
     t.index ["puzzle_on", "elapsed_ms", "completed_at"], name: "index_puzzle_runs_on_puzzle_on_and_elapsed_ms_and_completed_at", where: "completed_at IS NOT NULL"
-    t.index ["puzzle_on", "elapsed_ms"], name: "index_puzzle_runs_on_puzzle_on_and_elapsed_ms"
     t.index ["puzzle_on", "player_id"], name: "index_puzzle_runs_on_puzzle_on_and_player_id", unique: true
   end
 
@@ -131,7 +130,6 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_19_000000) do
     t.index ["account_id", "deal_on"], name: "index_reminder_deliveries_on_account_id_and_deal_on", unique: true
     t.index ["account_id", "email_type", "deal_on"], name: "index_reminder_deliveries_on_account_type_deal"
     t.index ["account_id", "local_on"], name: "index_reminder_deliveries_on_account_id_and_local_on", unique: true
-    t.index ["account_id"], name: "index_reminder_deliveries_on_account_id"
   end
 
   create_table "sign_in_tokens", force: :cascade do |t|
@@ -147,9 +145,18 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_19_000000) do
     t.string "capture_source"
     t.string "capture_kind"
     t.string "player_id"
+    t.index ["created_at"], name: "index_sign_in_tokens_on_created_at"
     t.index ["email", "created_at"], name: "index_sign_in_tokens_on_email_and_created_at"
     t.index ["ip", "created_at"], name: "index_sign_in_tokens_on_ip_and_created_at"
     t.index ["token_digest"], name: "index_sign_in_tokens_on_token_digest", unique: true
+  end
+
+  create_table "site_settings", force: :cascade do |t|
+    t.string "key", null: false
+    t.string "value", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["key"], name: "index_site_settings_on_key", unique: true
   end
 
   create_table "solo_games", id: :string, force: :cascade do |t|
@@ -167,10 +174,8 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_19_000000) do
     t.json "events", default: [], null: false
     t.index ["daily_on", "player_id"], name: "index_solo_games_on_daily_on_and_player_id", unique: true, where: "daily_on IS NOT NULL"
     t.index ["player_id", "status", "started_at"], name: "index_solo_games_on_player_id_and_status_and_started_at"
-    t.index ["player_id"], name: "index_solo_games_on_player_id"
     t.index ["started_at"], name: "index_solo_games_on_started_at"
     t.index ["status", "started_at"], name: "index_solo_games_on_status_and_started_at"
-    t.index ["status"], name: "index_solo_games_on_status"
   end
 
   create_table "solo_scores", force: :cascade do |t|
@@ -187,15 +192,16 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_19_000000) do
     t.index ["completed_at", "elapsed_ms"], name: "index_solo_scores_on_completed_at_and_elapsed_ms", where: "daily_on IS NULL"
     t.index ["completed_at"], name: "index_solo_scores_on_completed_at"
     t.index ["daily_on", "elapsed_ms", "completed_at"], name: "index_solo_scores_on_daily_on_and_elapsed_ms_and_completed_at"
-    t.index ["daily_on", "elapsed_ms"], name: "index_solo_scores_on_daily_on_and_elapsed_ms"
     t.index ["elapsed_ms"], name: "index_solo_scores_on_elapsed_ms"
     t.index ["player_id", "completed_at"], name: "index_solo_scores_on_player_id_and_completed_at"
-    t.index ["player_id", "daily_on"], name: "index_solo_scores_on_player_id_and_daily_on", where: "daily_on IS NOT NULL"
+    t.index ["player_id", "daily_on"], name: "index_solo_scores_on_player_id_and_daily_on", unique: true, where: "daily_on IS NOT NULL"
     t.index ["player_id", "elapsed_ms"], name: "index_solo_scores_on_player_id_and_elapsed_ms", where: "daily_on IS NULL"
     t.index ["solo_game_id"], name: "index_solo_scores_on_solo_game_id", unique: true
   end
 
   add_foreign_key "account_sessions", "accounts"
+  add_foreign_key "email_capture_events", "accounts", on_delete: :nullify
   add_foreign_key "player_merges", "accounts"
   add_foreign_key "reminder_deliveries", "accounts"
+  add_foreign_key "solo_scores", "solo_games", on_delete: :cascade
 end

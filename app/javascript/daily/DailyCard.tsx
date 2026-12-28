@@ -152,7 +152,7 @@ const DailyCard: React.FC<DailyCardProps> = ({
                 </div>
               )}
               {rivalMs !== undefined && <RivalLine mine={result.elapsedMs} theirs={rivalMs} />}
-              {!stale && <ResultsEmailLine kind={kind} day={status?.date} />}
+              {!stale && <ResultsEmailLine kind={kind} day={status?.date} recorded={!submitting && Boolean(rank)} />}
             </>
           ) : (
             <>

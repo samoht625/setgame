@@ -23,6 +23,8 @@ class SignInController < ApplicationController
     @email = record.email
     @merges = current_account.nil?
     @confirm = cookies.signed[SignInToken::REQUEST_COOKIE] != record.id
+    requester = requester_player(record)
+    @requester_games = @confirm && requester.present? && PlayerMerger.any_games?(requester)
   end
 
   def create
@@ -32,24 +34,19 @@ class SignInController < ApplicationController
       return render :expired, status: :unprocessable_entity
     end
 
+    same_browser = cookies.signed[SignInToken::REQUEST_COOKIE] == record.id
     cookies.delete(SignInToken::REQUEST_COOKIE)
-    cookie_player = cookies.signed[:player_id].to_s
-    browser_player = PlayerResolver.uuid?(cookie_player) ? cookie_player : nil
-    # Prefer the redeeming browser's anonymous player, falling back to the
-    # requesting browser's verified anonymous player (e.g. finished on desktop,
-    # clicked confirm link on phone).
-    primary_browser_player = browser_player || record.player_id
+    browser_player = cookie_player
+    # The browser that asked for the link may be someone else's, so on another
+    # device its games join the account only when the owner agrees.
+    requester = requester_player(record) if same_browser || params[:include_requester] == "1"
     account = AccountSignIn.call(
       email: record.email,
-      browser_player_id: primary_browser_player,
+      browser_player_id: browser_player || requester,
       signed_in_account: current_account,
       time_zone: record.time_zone
     )
-    # If confirmed from another browser, also attach the requesting browser's
-    # anonymous scores/runs so tonight's midnight results email includes them.
-    if record.player_id.present? && record.player_id != primary_browser_player && record.player_id != account.player_id && !Account.owns_player?(record.player_id)
-      PlayerMerger.merge!(from: record.player_id, account: account)
-    end
+    PlayerMerger.merge!(from: requester, account: account) if browser_player && requester && requester != account.player_id
 
     # New accounts already start with results emails on (AccountSignIn.call).
     # Preserve an existing account's opt-out even when signing in through a
@@ -78,6 +75,21 @@ class SignInController < ApplicationController
   end
 
   private
+
+  def cookie_player
+    id = cookies.signed[:player_id].to_s
+    id if PlayerResolver.uuid?(id) && PlayerResolver.anonymous?(id)
+  end
+
+  # The anonymous player of the browser that asked for this link, when that
+  # is another browser and this one isn't signed in to some account.
+  def requester_player(record)
+    id = record.player_id
+    return unless current_account.nil? && PlayerResolver.uuid?(id)
+    return if id == cookies.signed[:player_id].to_s
+
+    id if PlayerResolver.anonymous?(id)
+  end
 
   def limit_create!
     return unless RateLimit.exceeded?("sign-in-create", request.remote_ip, to: REDEEMS_PER_MINUTE, within: 1.minute)

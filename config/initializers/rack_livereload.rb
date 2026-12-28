@@ -4,5 +4,3 @@ if Rails.env.development?
     Rack::LiveReload
   )
 end
-
-

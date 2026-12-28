@@ -1,0 +1,10 @@
+[Unit]
+Description=Run Set Game cleanup every day
+
+[Timer]
+OnCalendar=*-*-* 03:30:00 America/Los_Angeles
+Persistent=true
+RandomizedDelaySec=5min
+
+[Install]
+WantedBy=timers.target

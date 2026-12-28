@@ -41,14 +41,13 @@ class GameEngineTest < ActiveSupport::TestCase
     refute @engine.request_reset(player)[:success], "asking again right away is refused"
 
     other = SecureRandom.uuid
-    assert @engine.request_reset(other)[:success], "someone else may still ask"
-    @engine.cancel_reset(other)
+    refute @engine.request_reset(other)[:success], "a new player id doesn't get around the cooldown"
 
     now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
     Process.stub(:clock_gettime, now + GameEngine::RESET_COOLDOWN_SECONDS) do
-      assert @engine.request_reset(player)[:success]
+      assert @engine.request_reset(other)[:success]
     end
-    @engine.cancel_reset(player)
+    @engine.cancel_reset(other)
   end
 
   test "update_name short-circuits when the sanitized name did not change" do
@@ -97,7 +96,7 @@ class GameEngineTest < ActiveSupport::TestCase
   test "round ends only after the final set is revealed" do
     engine = build_timed_engine(board: [1, 2, 3], deck: [])
     # Prevent the 10s round-over countdown thread from running in the background.
-    engine.define_singleton_method(:start_round_countdown) {}
+    engine.define_singleton_method(:start_round_countdown) { }
 
     result = engine.claim_set("winner", [1, 2, 3])
     assert result[:success]

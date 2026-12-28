@@ -8,18 +8,26 @@ module Api
       render json: DailyStatus.for(current_player_id)
     end
 
-    # Each player gets one try at the day's deal; once it's started there is
-    # nothing more to deal until tomorrow.
+    def done
+      render json: { done: DailyStatus.done?(current_player_id) }
+    end
+
+    # Each player gets one try at the day's deal. An unfinished try is handed
+    # back with its start time and saved claims, so a wiped browser resumes it.
     def create
       puzzle = DailyPuzzle.today
-      game = puzzle.start_ranked_game(current_player_id)
+      game = puzzle.start_ranked_game(current_player_id) || puzzle.resumable_game(current_player_id)
       return render json: summary(puzzle).merge(error: "already_played"), status: :conflict unless game
 
+      fresh = game.previously_new_record?
       render json: summary(puzzle).merge(
-        seed: puzzle.seed,
+        seed: game.seed.to_i,
         rules_version: SoloGame::RULES_VERSION,
-        game_id: game.id
-      ), status: :created
+        game_id: game.id,
+        started_at: game.started_at.iso8601(3),
+        resumed: !fresh,
+        events: fresh ? [] : SoloGame.replayable_claims(game.seed, SoloGame.sanitize_claims(game.events))
+      ), status: fresh ? :created : :ok
     end
 
     # Puts a name on the player's own score for today, e.g. after finishing as

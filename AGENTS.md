@@ -8,7 +8,7 @@ This repo is a **Rails 8 + React + Tailwind** app with a **SQLite** database: ac
 
 The default cloud image has Node but **not Ruby**. Use the committed setup:
 
-- **`.cursor/environment.json`** — builds `.cursor/Dockerfile` (Ruby 3.2.3, Node 22, Yarn), runs `./script/bootstrap-dev.sh` as the `install` step, and starts the `dev` terminal
+- **`.cursor/environment.json`** — builds `.cursor/Dockerfile` (Ruby 3.3.14, Node 22, Yarn), runs `./script/bootstrap-dev.sh` as the `install` step, and starts the `dev` terminal
 - **`./script/bootstrap-dev.sh`** — `bundle install`, `yarn install`, `bin/rails db:prepare`, then an asset build. On the default image without the custom Dockerfile it first installs Ruby via apt.
 
 On each agent start, Cursor runs the `install` command from `environment.json`, then starts the `dev` terminal (`bin/dev`).

@@ -38,70 +38,44 @@ class OgImagesControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to "/og-image.png"
   end
 
-  test "concurrent requests for the same uncached result render only once" do
-    result = DailyShare.verify(DailyShare.token(number: 14, elapsed_ms: 88_000))
-    entered = Queue.new
-    release = Queue.new
-    calls = 0
-    fake_png = "\x89PNG\r\n\x1a\nfake".b
-
-    fake_render = lambda do |_kind, _args|
-      calls += 1
-      entered << true
-      release.pop
-      fake_png
-    end
-
-    OgImage.stub(:render, fake_render) do
-      first = Thread.new { OgImage.daily(result) }
-      Timeout.timeout(2) { entered.pop }
-      second = Thread.new { OgImage.daily(result) }
-      sleep 0.05
-      release << true
-
-      path1 = Timeout.timeout(2) { first.value }
-      path2 = Timeout.timeout(2) { second.value }
-      assert_equal path1, path2
-      assert path1.file?
-      assert_equal 1, calls
-    end
-  ensure
-    release << true if release
-  end
-
-  test "renders beyond max concurrency return 503 with Retry-After" do
+  test "while one image renders, every other miss gets 503 with Retry-After" do
     t1 = DailyShare.token(number: 21, elapsed_ms: 71_000)
     t2 = DailyShare.token(number: 22, elapsed_ms: 72_000)
-    t3 = DailyShare.token(number: 23, elapsed_ms: 73_000)
     r1 = DailyShare.verify(t1)
-    r2 = DailyShare.verify(t2)
-    r3 = DailyShare.verify(t3)
 
     entered = Queue.new
     release = Queue.new
-    fake_png = "\x89PNG\r\n\x1a\nfake".b
-
     fake_render = lambda do |_kind, _args|
       entered << true
       release.pop
-      fake_png
+      "\x89PNG\r\n\x1a\nfake".b
     end
 
-    threads = []
+    thread = nil
     OgImage.stub(:render, fake_render) do
-      threads << Thread.new { OgImage.daily(r1) }
-      threads << Thread.new { OgImage.daily(r2) }
-      2.times { Timeout.timeout(2) { entered.pop } }
+      thread = Thread.new { OgImage.daily(r1) }
+      Timeout.timeout(2) { entered.pop }
 
-      assert_raises(OgImage::BusyError) { OgImage.daily(r3) }
-
-      get "/og/daily/#{t3}.png"
+      assert_raises(OgImage::BusyError) { OgImage.daily(r1) }
+      get "/og/daily/#{t2}.png"
       assert_response :service_unavailable
       assert_equal OgImagesController::RETRY_AFTER_SECONDS.to_s, response.headers["Retry-After"]
+
+      release << true
+      assert Timeout.timeout(2) { thread.value }.file?
     end
+    assert OgImage.daily(r1).file?
   ensure
-    2.times { release << true } if release
-    threads&.each { |t| Timeout.timeout(2) { t.join } }
+    release << true if release
+    Timeout.timeout(2) { thread.join } if thread
+  end
+
+  test "a moving rank in a large field reuses one image" do
+    a = DailyShare.verify(DailyShare.token(number: 5, elapsed_ms: 60_000, rank: 21, total: 100, streak: 2, marks: "gy"))
+    b = DailyShare.verify(DailyShare.token(number: 5, elapsed_ms: 60_400, rank: 23, total: 101, streak: 2, marks: "gy"))
+    assert_equal "Top 25% · 2-day streak", a.image_standing
+    assert_equal OgImage.path_for(a), OgImage.path_for(b)
+    assert_equal "21st of 100 · 2-day streak", a.standing
   end
 
   test "cache misses are rate-limited while cache hits still succeed" do

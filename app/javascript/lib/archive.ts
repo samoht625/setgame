@@ -1,4 +1,5 @@
 import { isNewPlayer } from './player_id'
+import { RUN_SAVE_KEYS as RANKED_SAVE_KEYS } from './run_saves'
 import { apiFetch, headers } from './solo_api'
 import type { PuzzleClaim } from './puzzle_api'
 
@@ -6,8 +7,6 @@ import type { PuzzleClaim } from './puzzle_api'
 // again as practice. Nothing about a practice run is sent to the server, and
 // it is kept under its own key: the day's ranked saves are only ever read.
 const SAVE_KEY = 'setgame_archive_v1'
-// Must match SAVE_KEY in DailyGame.tsx and PuzzleGame.tsx.
-const RANKED_SAVE_KEYS = { daily: 'setgame_daily_v1', puzzle: 'setgame_puzzle_v1' } as const
 
 export type ArchiveKind = 'daily' | 'puzzle'
 

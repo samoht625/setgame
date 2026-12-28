@@ -10,7 +10,6 @@ module Api
 
       email = Account.normalize_email(params[:email])
       return render json: { error: "invalid_email" }, status: :unprocessable_entity unless email
-      return render json: { error: "rate_limited" }, status: :too_many_requests if SignInToken.rate_limited?(email: email, ip: request.remote_ip)
 
       results_email = ActiveModel::Type::Boolean.new.cast(params[:results_email])
       reminder = if params[:reminder_minutes].present?
@@ -23,11 +22,9 @@ module Api
       capture_kind = params[:capture_kind].to_s.presence
       # Remember this anonymous browser's verified player_id so even opening
       # the confirm link on another device still attaches today's run.
-      anonymous_player_id = current_account.nil? && !Account.owns_player?(current_player_id) ? current_player_id : nil
+      anonymous_player_id = current_account.nil? && PlayerResolver.anonymous?(current_player_id) ? current_player_id : nil
 
-      record, token = SignInToken.issue!(
-        email: email,
-        ip: request.remote_ip,
+      record, token = SignInToken.issue_within_limits!(email: email, ip: request.remote_ip,
         return_to: params[:return_to].to_s,
         time_zone: params[:time_zone],
         reminder_minutes: reminder,
@@ -35,6 +32,8 @@ module Api
         capture_kind: capture_kind,
         player_id: anonymous_player_id
       )
+      return render json: { error: "rate_limited" }, status: :too_many_requests unless record
+
       sent = SignInMailer.deliver(to: email, url: sign_in_url(token: token), results_email: record.results_email?)
       return render json: { error: "send_failed" }, status: :bad_gateway unless sent
 
@@ -54,6 +53,8 @@ module Api
     # Signs this browser out and gives it a fresh anonymous player, so the
     # next person on it doesn't play as the account.
     def destroy
+      # everywhere=1 ends every session of the account.
+      current_account&.account_sessions&.delete_all if params[:everywhere] == "1"
       end_account_session!
       @player_id = SecureRandom.uuid
       remember_player!(@player_id)

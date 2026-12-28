@@ -91,13 +91,13 @@ export function rememberPendingResultsEmail(email: string | null, now: number = 
 }
 
 /** Signs this browser out; it continues as a new anonymous player. */
-export async function signOut(): Promise<boolean> {
+export async function signOut(everywhere = false): Promise<boolean> {
   try {
-    const res = await apiFetch('/api/sign_in', { method: 'DELETE', headers: headers(), credentials: 'same-origin' })
+    const res = await apiFetch(everywhere ? '/api/sign_in?everywhere=1' : '/api/sign_in', { method: 'DELETE', headers: headers(), credentials: 'same-origin' })
     if (!res.ok) throw new Error(`sign out: ${res.status}`)
     const data = await res.json()
     switchPlayer(data.player_id, data.player_key, { forgetRuns: 'all' })
-    toastAfterReload('Signed out')
+    toastAfterReload(everywhere ? 'Signed out on every device' : 'Signed out')
     window.location.reload()
     return true
   } catch {
@@ -106,4 +106,4 @@ export async function signOut(): Promise<boolean> {
   }
 }
 
-export const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
+export const EMAIL_PATTERN = /^[^@\s,;:<>()"\[\]\\]+@[^@\s,;:<>()"\[\]\\]+\.[^@\s,;:<>()"\[\]\\]+$/

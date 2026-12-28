@@ -32,9 +32,14 @@ step() { echo "== $*"; "$@" || fail=1; }
 step $BUNDLE exec ruby bin/rails db:prepare
 step $BUNDLE exec ruby bin/rails test
 step npx --no-install tsc --noEmit
+step ruby script/test_rules.rb
 for s in test:rules test:daily test:cards test:demo test:two-card; do step npm run --silent "$s"; done
 
 if [ "${1:-}" = "--browser" ]; then
+  if [ -f "$ROOT/deploy/setgame.env" ]; then
+    echo "bin/test-nuc --browser rebuilds assets; run it from a separate checkout, not the production one" >&2
+    exit 1
+  fi
   # Playwright has no build for Ubuntu 26.04 yet; the 24.04 build works.
   PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=${PLAYWRIGHT_HOST_PLATFORM_OVERRIDE:-ubuntu24.04-x64} \
     npx --no-install playwright install chromium >/dev/null || echo "warning: playwright install failed"
@@ -43,7 +48,16 @@ if [ "${1:-}" = "--browser" ]; then
   $BUNDLE exec ruby bin/rails server -p "$PORT" -b 127.0.0.1 >tmp/test-server.log 2>&1 &
   srv=$!
   trap 'kill $srv 2>/dev/null' EXIT
-  for _ in $(seq 60); do curl -sf "http://127.0.0.1:$PORT/up" >/dev/null && break; sleep 1; done
+  up=0
+  for _ in $(seq 60); do
+    if curl -sf "http://127.0.0.1:$PORT/up" >/dev/null; then up=1; break; fi
+    kill -0 "$srv" 2>/dev/null || break
+    sleep 1
+  done
+  if [ "$up" != 1 ]; then
+    echo "test server did not start; see tmp/test-server.log" >&2
+    exit 1
+  fi
   PLAYWRIGHT_BASE_URL="http://127.0.0.1:$PORT" step npx --no-install playwright test
 fi
 exit $fail

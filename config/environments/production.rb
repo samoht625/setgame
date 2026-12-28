@@ -43,8 +43,8 @@ Rails.application.configure do
   # Don't log any deprecations.
   config.active_support.report_deprecations = false
 
-  # Replace the default in-process memory cache store with a durable alternative.
-  # config.cache_store = :mem_cache_store
+  # One Puma process serves the site, so its cache lives in that process.
+  config.cache_store = :memory_store, { size: 64 * 1024 * 1024 }
 
   # Replace the default in-process and non-durable queuing backend for Active Job.
   # config.active_job.queue_adapter = :resque
@@ -61,7 +61,7 @@ Rails.application.configure do
   #
   # Skip DNS rebinding protection for the default health check endpoint.
   # config.host_authorization = { exclude: ->(request) { request.path == "/up" } }
-  
+
   # The site is served at setdaily.app. set.tido.site is its old name, which
   # the proxy redirects there. It stays allowed, so a request for the old name
   # that still reaches the app is served instead of refused.
@@ -74,7 +74,7 @@ Rails.application.configure do
   config.hosts << "set.tido.site"
 
   config.host_authorization = { exclude: ->(request) { request.path == "/up" } }
-  
+
   # Mount ActionCable at /cable
   config.action_cable.mount_path = '/cable'
 end

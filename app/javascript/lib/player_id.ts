@@ -1,8 +1,10 @@
+import { RUN_SAVE_KEYS } from './run_saves'
+
 const STORAGE_KEY = 'setgame_player_id'
 const KEY_PREFIX = 'setgame_player_key:'
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 // Today's runs saved in this browser; see DailyGame and PuzzleGame.
-const RUN_SAVES = ['setgame_daily_v1', 'setgame_puzzle_v1']
+const RUN_SAVES = Object.values(RUN_SAVE_KEYS)
 
 let cachedPlayerId: string | undefined
 let createdThisVisit = false

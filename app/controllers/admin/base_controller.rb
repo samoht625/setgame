@@ -5,7 +5,7 @@ require "uri"
 
 module Admin
   # Base controller for private admin pages.
-  # Fails closed (404) when SETGAME_ADMIN_TOKEN is unset or blank; otherwise
+  # Fails closed (404) when SETGAME_ADMIN_TOKEN is unset or too short; otherwise
   # authenticates browser sessions via a signed HttpOnly cookie (set through
   # /admin/login) and API/JSON requests via Authorization: Bearer <token> or
   # X-Admin-Token: <token>.
@@ -13,6 +13,11 @@ module Admin
     ADMIN_COOKIE = :setgame_admin
     ADMIN_SESSION_TTL = 30.days
     RETURN_TO_SESSION_KEY = :admin_return_to
+    MIN_TOKEN_LENGTH = 32
+    FAILED_LOGIN_LIMIT = 5
+    FAILED_LOGIN_WINDOW = 15.minutes
+    RATE_LIMIT_NAME = "admin-login-failed"
+    GENERATION_KEY = "admin_session_generation"
 
     layout false
 
@@ -35,6 +40,7 @@ module Admin
 
     def require_admin_auth!
       return if admin_authenticated?
+      return head :too_many_requests if @header_limited
 
       respond_to do |format|
         format.html do
@@ -48,7 +54,12 @@ module Admin
     end
 
     def admin_token
-      ENV["SETGAME_ADMIN_TOKEN"].to_s.strip
+      token = ENV["SETGAME_ADMIN_TOKEN"].to_s.strip
+      token.length >= MIN_TOKEN_LENGTH ? token : ""
+    end
+
+    def login_rate_limited?
+      RateLimit.count(RATE_LIMIT_NAME, request.remote_ip) >= FAILED_LOGIN_LIMIT
     end
 
     def admin_authenticated?
@@ -65,7 +76,16 @@ module Admin
 
     def authorized_by_header?(expected)
       token = bearer_token || request.headers["X-Admin-Token"].to_s
-      token.present? && secure_token_match?(token, expected)
+      return false if token.blank?
+
+      if login_rate_limited?
+        @header_limited = true
+        return false
+      end
+      return true if secure_token_match?(token, expected)
+
+      RateLimit.increment(RATE_LIMIT_NAME, request.remote_ip, within: FAILED_LOGIN_WINDOW)
+      false
     end
 
     def bearer_token
@@ -85,6 +105,11 @@ module Admin
       }
     end
 
+    # Signing out ends every admin session, so a copied cookie stops working.
+    def revoke_admin_sessions!
+      SiteSetting.upsert({ key: GENERATION_KEY, value: SecureRandom.hex(16) }, unique_by: :key)
+    end
+
     def clear_admin_session_cookie!
       cookies.delete(
         ADMIN_COOKIE,
@@ -100,7 +125,7 @@ module Admin
     end
 
     def admin_cookie_digest(token)
-      OpenSSL::HMAC.hexdigest("SHA256", token, "setgame-admin-session-v1")
+      OpenSSL::HMAC.hexdigest("SHA256", token, "setgame-admin-session-v2:#{SiteSetting.get(GENERATION_KEY)}")
     end
 
     def secure_token_match?(provided, expected)

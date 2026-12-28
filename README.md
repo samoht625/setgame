@@ -28,7 +28,7 @@ There is no Redis and no background job server. One Puma process owns the multip
 
 ## Run it locally
 
-You need Ruby 3.2 or newer (`.ruby-version` names 3.2.3), Node 22, Yarn 1 and SQLite.
+You need Ruby 3.3 or newer (`.ruby-version` names 3.3.14), Node 22, Yarn 1 and SQLite.
 
 ```sh
 bin/setup

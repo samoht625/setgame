@@ -3,15 +3,21 @@
   "private": true,
   "devDependencies": {
     "@playwright/test": "^1.56.1",
+    "@tailwindcss/cli": "^4.3.5",
+    "@types/node": "^24.8.1",
+    "@types/react": "^19.2.2",
+    "@types/react-dom": "^19.2.2",
     "esbuild": "^0.25.11",
-    "playwright": "^1.56.1"
+    "playwright": "^1.56.1",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^5.9.3"
   },
   "scripts": {
-    "build": "esbuild app/javascript/application.ts --bundle --minify --sourcemap --format=esm --outdir=app/assets/builds --public-path=/assets --loader:.js=jsx --loader:.ts=ts --loader:.tsx=tsx --jsx=automatic && npm run --silent prerender",
+    "build": "node script/build_js.mjs && npm run --silent prerender",
     "prerender": "esbuild script/prerender.tsx --bundle --platform=node --format=esm --packages=external --outfile=tmp/prerender.mjs --loader:.js=jsx --jsx=automatic --log-level=warning && node tmp/prerender.mjs",
-    "build:css": "npx @tailwindcss/cli -i ./app/assets/stylesheets/application.tailwind.css -o ./app/assets/builds/application.css --minify",
-    "dev:js": "esbuild app/javascript/application.ts --bundle --sourcemap --format=esm --outdir=app/assets/builds --public-path=/assets --loader:.js=jsx --loader:.ts=ts --loader:.tsx=tsx --jsx=automatic --watch",
-    "dev:css": "npx @tailwindcss/cli -i ./app/assets/stylesheets/application.tailwind.css -o ./app/assets/builds/application.css --watch",
+    "build:css": "tailwindcss -i ./app/assets/stylesheets/application.tailwind.css -o ./app/assets/builds/application.css --minify",
+    "dev:js": "node script/build_js.mjs --watch",
+    "dev:css": "tailwindcss -i ./app/assets/stylesheets/application.tailwind.css -o ./app/assets/builds/application.css --watch",
     "typecheck": "tsc --noEmit",
     "test:browser": "playwright test",
     "test:rules": "node script/test_solo_rules.cjs",
@@ -24,13 +30,7 @@
   "dependencies": {
     "@rails/actioncable": "^8.0.300",
     "@resvg/resvg-js": "^2.6.2",
-    "@tailwindcss/cli": "^4.1.14",
-    "@types/node": "^24.8.1",
-    "@types/react": "^19.2.2",
-    "@types/react-dom": "^19.2.2",
     "react": "^19.2.0",
-    "react-dom": "^19.2.0",
-    "tailwindcss": "^4.1.14",
-    "typescript": "^5.9.3"
+    "react-dom": "^19.2.0"
   }
 }

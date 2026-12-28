@@ -71,12 +71,13 @@ test('the Puzzle is 12 cards with exactly 6 sets; finding them all lands on a re
   await expect(card).toBeVisible()
   await expect(card.locator('[data-rank-status="live"]')).toHaveText(/^#\d+ of \d+ so far today$/)
   await expect(card.getByRole('link', { name: 'Daily Deal', exact: true })).toHaveAttribute('href', '/daily')
-  // Once today's Daily Deal try is used too (here or on another device), it offers Practice instead; rechecked on focus.
-  await page.route('**/api/daily', route => route.fulfill({ json: { date: '', number: 1, next_at: new Date(Date.now() + 3600_000).toISOString(), total: 0, leaderboard: [], me: { attempted: true, streak: 0, result: null } } }))
-  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  // Once today's Daily Deal try is used too (here or on another device), it offers Practice instead; rechecked when another tab saves it.
+  const savedElsewhere = () => page.evaluate(() => window.dispatchEvent(new StorageEvent('storage', { key: 'setgame_daily_v1' })))
+  await page.route('**/api/daily/done', route => route.fulfill({ json: { done: true } }))
+  await savedElsewhere()
   await expect(card.getByRole('link', { name: 'Practice', exact: true })).toHaveAttribute('href', '/practice')
-  await page.unroute('**/api/daily')
-  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await page.unroute('**/api/daily/done')
+  await savedElsewhere()
   await expect(card.getByRole('link', { name: 'Daily Deal', exact: true })).toHaveAttribute('href', '/daily')
   expect(events.filter(([name]) => name === 'game_complete').map(([, data]) => data?.mode)).toEqual(['puzzle'])
   await expect(card.locator('[data-share-grid]')).toHaveAttribute('data-share-grid', 'hmhhhhh')

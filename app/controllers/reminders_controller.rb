@@ -26,7 +26,7 @@ class RemindersController < ApplicationController
     @path = play_path
     @to = params[:to].to_s
     @token = params[:t].to_s
-    account = Reminder.account_for(:play, @token)
+    account = Reminder.play_account(@token)
     return redirect_to @path, status: :see_other if account.nil? || current_account == account
 
     @email = account.email
@@ -34,8 +34,8 @@ class RemindersController < ApplicationController
   end
 
   def sign_in_and_play
-    account = Reminder.account_for(:play, params[:t])
-    if account && current_account != account
+    account = Reminder.play_account(params[:t])
+    if account && current_account != account && Reminder.redeem_play(params[:t])
       cookie_player = cookies.signed[:player_id].to_s
       AccountSignIn.call(email: account.email, browser_player_id: PlayerResolver.uuid?(cookie_player) ? cookie_player : nil, signed_in_account: current_account)
       end_account_session! if current_account_session
@@ -56,13 +56,13 @@ class RemindersController < ApplicationController
 
     account.update!(reminder_enabled: false)
     Rails.logger.info("[Reminder] unsubscribed account=#{account.id}")
-    @token = params[:t].to_s
+    @token = Reminder.resubscribe_token(account)
     render :unsubscribed
   end
 
-  # "Turn back on" from the page above: same token, same time as before.
+  # "Turn back on" from the page above.
   def resubscribe
-    @account = Reminder.account_for(:unsubscribe, params[:t])
+    @account = Reminder.account_for(:resubscribe, params[:t])
     return render :invalid, status: :not_found unless @account
 
     @account.update!(reminder_enabled: true)

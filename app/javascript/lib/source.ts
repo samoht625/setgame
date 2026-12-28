@@ -1,6 +1,7 @@
 import { isNewPlayer } from './player_id'
 
 const STORAGE_KEY = 'setgame_source_v1'
+const RECORDED_KEY = 'setgame_source_recorded_v1'
 const TAG = /^[a-z0-9][a-z0-9._-]{0,39}$/
 
 export type FirstTouch = { source: string; landing: string }
@@ -64,4 +65,28 @@ export function firstTouch(): FirstTouch | null {
     cached = null
   }
   return cached
+}
+
+let recorded: boolean | undefined
+
+/** The first touch until a game start has carried it to the server. */
+export function unrecordedFirstTouch(): FirstTouch | null {
+  if (recorded === undefined) {
+    try {
+      recorded = localStorage.getItem(RECORDED_KEY) === '1'
+    } catch {
+      recorded = false
+    }
+  }
+  return recorded ? null : firstTouch()
+}
+
+export function markFirstTouchRecorded(): void {
+  if (recorded || !firstTouch()) return
+  recorded = true
+  try {
+    localStorage.setItem(RECORDED_KEY, '1')
+  } catch {
+    // Kept for this page load only.
+  }
 }

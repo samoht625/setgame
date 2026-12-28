@@ -6,6 +6,7 @@ module ApplicationCable
     OPEN_PER_IP = 30
 
     identified_by :player_id
+    attr_reader :remote_ip
 
     @open_by_ip = Hash.new(0)
     @open_lock = Mutex.new
@@ -30,11 +31,12 @@ module ApplicationCable
     end
 
     # Same rule as the API (see PlayerResolver): a signed-in browser plays as
-    # its account's player, and an id from the URL needs the cookie or its key.
+    # its account's player, and an id from the URL needs the cookie. The
+    # player key is never read from the URL, where it would end up in logs.
     # Every connection joins the shared table, so one client can't open them
     # without limit.
     def connect
-      ip = request.remote_ip
+      ip = @remote_ip = RateLimit.client(request.remote_ip)
       reject_unauthorized_connection if RateLimit.exceeded?("cable-connects", ip, to: CONNECTS_PER_MINUTE, within: 1.minute)
       reject_unauthorized_connection unless self.class.reserve(ip)
       @reserved_ip = ip
@@ -43,7 +45,6 @@ module ApplicationCable
         account = AccountSession.authenticate(cookies.signed[CurrentAccount::SESSION_COOKIE])&.account
         self.player_id = PlayerResolver.resolve(
           claimed: request.params["player_id"],
-          key: request.params["key"],
           cookie: cookies.signed[:player_id],
           freshly_minted: request.params["new"] == "1",
           account: account

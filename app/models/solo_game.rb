@@ -77,11 +77,11 @@ class SoloGame < ApplicationRecord
   # Only claims that replay on the game's own deal are kept: they feed the
   # public /stats page.
   def self.record_progress!(id:, player_id:, sets_found:, events: nil)
-    seed = where(id: id, player_id: player_id).where.not(status: "completed").pick(:seed)
+    seed = where(id: id, player_id: player_id, started_at: EXPIRES_AFTER.ago..).where.not(status: "completed").pick(:seed)
     return 0 unless seed
 
     claims = replayable_claims(seed, sanitize_claims(events))
-    sets = [sets_found.to_i, claims.length].max.clamp(0, MAX_SETS)
+    sets = [Integer(sets_found, exception: false).to_i, claims.length].max.clamp(0, MAX_SETS)
     now = Time.current
     attrs = { sets_found: sets, progress_at: now, updated_at: now }
     attrs[:events] = claims if claims.any?

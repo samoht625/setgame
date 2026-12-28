@@ -78,7 +78,7 @@ class ArchiveControllerTest < ActionDispatch::IntegrationTest
       assert_equal puzzle.sets.flat_map { |set| Rules.order_set_cards(set) }.map { |card| describe(card) }, card_labels("#archive-solution"), "all six sets"
       assert_select "#archive-solution h2", "Solution: all 6 sets"
 
-      rows = css_select("#archive-leaderboard-title").first.parent.parent.css("ol > li").map { |li| li.css("span").map { |span| span.text.strip } }
+      rows = css_select("section[aria-labelledby=archive-leaderboard-title] ol > li").map { |li| li.css("span").map { |span| span.text.strip } }
       assert_equal [["1", "Anonymous", "0:42"], ["2", "Rose", "1:05"], ["3", "Tom & <b>Jerry</b>", "1:20"]], rows
       assert_includes response.body, "Tom &amp; &lt;b&gt;Jerry&lt;/b&gt;", "names are text, never markup"
       [rose, anonymous].each { |run| refute_includes response.body, run.player_id, "player ids stay off the page" }

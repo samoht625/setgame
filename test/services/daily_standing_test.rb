@@ -165,6 +165,19 @@ class DailyStandingTest < ActiveSupport::TestCase
     assert_equal [6, 10_000, 35_000, 22_500, 47_500], [d6.count, d6.best_ms, d6.median_ms, d6.p25_ms, d6.p75_ms]
   end
 
+  test "closed days are computed once and recomputed only when one changes" do
+    travel_to Time.utc(2026, 11, 12, 20) do
+      run = PuzzleRun.create!(id: SecureRandom.uuid, player_id: SecureRandom.uuid, puzzle_on: DAY, cards: ClassicPuzzle.new(DAY).cards,
+                              started_at: 2.days.ago, completed_at: 2.days.ago, elapsed_ms: 20_000)
+      first = DailyStanding.closed_days("puzzle", DailyPuzzle.last_closed_date)
+      assert_same first, DailyStanding.closed_days("puzzle", DailyPuzzle.last_closed_date)
+      assert_equal DailyStanding.day_stats("puzzle", [DAY], baseline_through: DailyPuzzle.last_closed_date), DailyStanding.day_stats("puzzle", [DAY])
+
+      run.destroy!
+      assert_empty DailyStanding.day_stats("puzzle", [DAY])
+    end
+  end
+
   test "day_stats rates days Easy, Medium, or Hard separately per mode once enough historical closed days exist" do
     travel_to Time.utc(2026, 11, 20, 20) do # Nov 20 PT -> last closed date is Nov 19
       # 6 closed Puzzle days with medians 40s, 60s, 90s, 110s, 150s, 190s -> 2 Easy, 2 Medium, 2 Hard

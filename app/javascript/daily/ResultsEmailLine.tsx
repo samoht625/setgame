@@ -26,6 +26,8 @@ interface ResultsEmailLineProps {
   kind: 'daily' | 'puzzle'
   /** The day the result is for (YYYY-MM-DD). */
   day?: string
+  /** The server records the prompt only once the run is in. */
+  recorded?: boolean
 }
 
 /**
@@ -35,14 +37,14 @@ interface ResultsEmailLineProps {
  * one-tap re-enable trap above Share and Daily Deal), and nothing shows when
  * the site can't send email.
  */
-const ResultsEmailLine: React.FC<ResultsEmailLineProps> = ({ kind, day }) => {
+const ResultsEmailLine: React.FC<ResultsEmailLineProps> = (props) => {
   if (signedInEmail()) return null
   if (!signInEnabled()) return null
-  return <EmailCapture kind={kind} day={day} />
+  return <EmailCapture {...props} />
 }
 
 /** Signed out: an invitation that opens one email field, then says to check the inbox. */
-const EmailCapture: React.FC<ResultsEmailLineProps> = ({ kind, day }) => {
+const EmailCapture: React.FC<ResultsEmailLineProps> = ({ kind, day, recorded = true }) => {
   const [email, setEmail] = useState(() => pendingResultsEmail() ?? '')
   const [step, setStep] = useState<'invite' | 'form' | 'sent'>(() => (pendingResultsEmail() ? 'sent' : 'invite'))
   const [sending, setSending] = useState(false)
@@ -58,11 +60,11 @@ const EmailCapture: React.FC<ResultsEmailLineProps> = ({ kind, day }) => {
 
   useEffect(() => {
     const key = `${kind}:${day ?? ''}`
-    if (reportedKeyRef.current === key) return
+    if (!recorded || reportedKeyRef.current === key) return
     reportedKeyRef.current = key
     recordEmailCapturePrompt(kind, day)
     track('results_email_prompt', { action: 'shown', kind })
-  }, [kind, day])
+  }, [kind, day, recorded])
 
   useEffect(() => {
     if (cooldown <= 0) return

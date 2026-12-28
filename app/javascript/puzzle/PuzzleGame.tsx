@@ -1,9 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { withTimeout } from '../lib/abort'
-import { isStatusFresh, knownStatus, sharedResult } from '../lib/boot'
+import { EMPTY_CARDS, isRankedRun, keepRun, readSave, useDailyGame, writeSave, type RankedRun } from '../hooks/useDailyGame'
 import { useOtherDailyDone, PRACTICE_LINK } from '../hooks/useOtherDailyDone'
-import { useFeedback } from '../hooks/useFeedback'
-import { secondaryButtonSmall } from '../lib/buttons'
 import Board from '../components/Board'
 import GameLayout from '../components/GameLayout'
 import SidePanel from '../components/SidePanel'
@@ -12,19 +9,17 @@ import { Hud, HudChip, HudDivider, HudStat } from '../components/Hud'
 import { useGameMenu } from '../components/GameMenu'
 import ScoreValue from '../components/ScoreValue'
 import { useSound } from '../components/SoundProvider'
-import { useSidePanel } from '../hooks/useSidePanel'
-import { useAutoCompleteReveal } from '../hooks/useAutoCompleteReveal'
 import { SoloTimer } from '../solitaire/SolitaireHud'
 import DailyPanel from '../daily/DailyPanel'
+import SubmissionNote from '../daily/SubmissionNote'
 import DailyCard, { primaryButton } from '../daily/DailyCard'
 import { Challenge, StartCard, StartStage } from '../daily/StartNotes'
 import { missMessage, newToRules } from '../rules/Tour'
 import FoundSets from './FoundSets'
-import { afterNextPaint } from '../lib/after_paint'
 import { seconds, track } from '../lib/analytics'
-import { DAY_CLOSED_ERROR, LATE_RUN_NOTE, LATE_RUN_TOAST, dailyDate, dayClosed, puzzleShareLink, shareLink, type DailyShare } from '../lib/daily'
-import { getPlayerId } from '../lib/player_id'
-import { getSavedName, onNameChange, saveName } from '../lib/player_name'
+import config from '../../../config/daily.json'
+import { puzzleShareLink } from '../lib/daily'
+import { getSavedName } from '../lib/player_name'
 import { isSet } from '../lib/rules'
 import { autoCompletePick, twoCardModeOn, THIRD_CARD_MISSING } from '../lib/two_card_mode'
 import {
@@ -33,167 +28,59 @@ import {
   namePuzzleRun,
   reportPuzzleProgress,
   startPuzzle,
-  type PuzzleClaim,
-  type PuzzleStatus
+  type PuzzleClaim
 } from '../lib/puzzle_api'
 
-const SAVE_KEY = 'setgame_puzzle_v1'
-const QUIT_REPORTED_KEY = 'setgame_puzzle_quit_reported'
-const SET_COUNT = 6
+const SET_COUNT = config.puzzle_set_count
 const MODE = 'puzzle'
 const START_LINES: [string, string] = ['12 cards. 6 sets. Find them all.', 'One try, against the clock.']
-const EMPTY_CARDS: number[] = []
 
-type PuzzleRun = {
-  date: string
-  number: number
-  gameId: string
+type PuzzleRun = RankedRun & {
   cards: number[]
-  status: 'playing' | 'finished'
-  startedAtMs: number
-  elapsedMs: number
   found: PuzzleClaim[]
-  misses: number
   /** Every attempt in order: h(it) or m(iss), for the share grid. */
   attempts?: string
-  // 'late': finished after its day closed at 12:15 AM PT.
-  submission?: 'pending' | 'submitted' | 'rejected' | 'late'
-  /** The friend's time on the shared link this run was started from. */
-  rivalMs?: number
 }
 
 const sameSet = (a: number[], b: number[]) => a.length === b.length && a.every((card, index) => card === b[index])
 
 function isRun(value: unknown): value is PuzzleRun {
-  if (!value || typeof value !== 'object') return false
+  if (!isRankedRun(value)) return false
   const run = value as PuzzleRun
-  return (
-    typeof run.date === 'string' &&
-    Number.isInteger(run.number) &&
-    typeof run.gameId === 'string' &&
-    Array.isArray(run.cards) && run.cards.length === 12 &&
-    (run.status === 'playing' || run.status === 'finished') &&
-    Number.isFinite(run.startedAtMs) &&
-    Number.isFinite(run.elapsedMs) &&
-    Array.isArray(run.found) &&
-    Number.isInteger(run.misses)
-  )
+  return Array.isArray(run.cards) && run.cards.length === config.puzzle_card_count && Array.isArray(run.found)
 }
 
-/** Today's run, or an unfinished one from yesterday so it can still be finished, until that day closes. */
-function loadRun(today: string): PuzzleRun | null {
-  try {
-    const run = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null')
-    return isRun(run) && (run.date === today || (run.status === 'playing' && !dayClosed(run.date))) ? run : null
-  } catch {
-    return null
-  }
-}
-
-function storeRun(run: PuzzleRun | null): void {
-  try {
-    localStorage.setItem(SAVE_KEY, JSON.stringify(run))
-  } catch {
-    // Ignore storage failures
-  }
+function loadRun(): PuzzleRun | null {
+  const run = readSave('puzzle')
+  return isRun(run) && keepRun(run) ? run : null
 }
 
 const PuzzleGame: React.FC = () => {
   const { playSelection, playSet } = useSound()
-  const panel = useSidePanel()
-  const [run, setRun] = useState<PuzzleRun | null>(() => loadRun(dailyDate()))
-  const runRef = useRef(run)
-  const [status, setStatus] = useState<PuzzleStatus | null>(() => knownStatus('puzzle'))
-  const [statusError, setStatusError] = useState(false)
-  const [statusRevision, setStatusRevision] = useState(0)
-  const [starting, setStarting] = useState(false)
-  const [clockPending, setClockPending] = useState(false)
-  const [submitting, setSubmitting] = useState(false)
-  const [selectedCards, setSelectedCards] = useState<number[]>(EMPTY_CARDS)
-  const autoReveal = useAutoCompleteReveal()
-  const { toast, rejectedCards, showToast, dismissToast, flashRejection, clearRejection } = useFeedback()
-  const [claimAnimationKey, setClaimAnimationKey] = useState(0)
-  const [shareNote, setShareNote] = useState<string | null>(null)
-  const shareNoteTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const namedRef = useRef<string | null>(null)
-  const showingTimes = panel.open
-  const showedTimesRef = useRef(showingTimes)
-  const playerId = getPlayerId()
-  const [shared] = useState(() => sharedResult('puzzle'))
   const [newPlayer] = useState(newToRules)
-
-  const putRun = (next: PuzzleRun | null) => {
-    runRef.current = next
-    setRun(next)
-    storeRun(next)
-  }
-
-  const refreshStatus = () => setStatusRevision(value => value + 1)
-
-  useEffect(() => {
-    if (statusRevision === 0 && isStatusFresh('puzzle')) return
-    const request = new AbortController()
-    const { signal, cleanup } = withTimeout(10000, request.signal)
-    fetchPuzzleStatus(signal)
-      .then(data => {
-        if (request.signal.aborted) return
-        setStatus(data)
-        setStatusError(false)
-      })
-      .catch(() => {
-        if (!request.signal.aborted) setStatusError(true)
-      })
-      .finally(cleanup)
-    return () => {
-      request.abort()
-      cleanup()
-    }
-  }, [statusRevision])
-
-  useEffect(() => {
-    if (showingTimes && !showedTimesRef.current) refreshStatus()
-    showedTimesRef.current = showingTimes
-  }, [showingTimes])
-
-  useEffect(() => {
-    if (shared) track('shared_landing', { mode: MODE })
-  }, [shared])
-
-  useEffect(() => () => {
-    if (shareNoteTimeoutRef.current) clearTimeout(shareNoteTimeoutRef.current)
-  }, [])
-
-  // A fresh board's clock starts once its cards are on screen.
-  useEffect(() => {
-    if (!clockPending) return
-    return afterNextPaint(() => {
-      const current = runRef.current
-      if (current?.status === 'playing' && current.found.length === 0) putRun({ ...current, startedAtMs: Date.now() })
-      setClockPending(false)
-    })
-  }, [clockPending])
-
-  const isPlaying = run?.status === 'playing' && !clockPending
-  useEffect(() => {
-    if (!isPlaying) return
-    const onPageHide = () => {
-      const current = runRef.current
-      if (current?.status !== 'playing') return
-      const key = `${current.date}:${current.gameId}`
-      let reported = false
-      try {
-        reported = sessionStorage.getItem(QUIT_REPORTED_KEY) === key
-        sessionStorage.setItem(QUIT_REPORTED_KEY, key)
-      } catch {
-        // Without session storage a reload may report the same quit twice.
-      }
-      if (!reported) {
-        track('game_quit', { mode: MODE, reason: 'page_hide', sets: current.found.length, seconds: seconds(Date.now() - current.startedAtMs) })
-      }
-    }
-    window.addEventListener('pagehide', onPageHide)
-    return () => window.removeEventListener('pagehide', onPageHide)
-  }, [isPlaying])
+  const {
+    panel, run, runRef, putRun, status, statusError, refreshStatus, starting, setStarting, clockPending, setClockPending,
+    submitting, submit, selectedCards, setSelectedCards, autoReveal, claimAnimationKey, bumpClaims, playerId, shared,
+    isPlaying, share, shareNote, goToToday, finishedRun, staleRun, result, streak, number, onNameScore,
+    toast, rejectedCards, showToast, dismissToast, flashRejection, clearRejection
+  } = useDailyGame<PuzzleRun>({
+    kind: MODE,
+    load: loadRun,
+    store: next => writeSave(MODE, next),
+    setsFound: current => current.found.length,
+    fetchStatus: fetchPuzzleStatus,
+    send: finished => finishPuzzle({
+      game_id: finished.gameId,
+      elapsed_ms: finished.elapsedMs,
+      claims: finished.found,
+      misses: finished.misses,
+      attempts: finished.attempts,
+      display_name: getSavedName()
+    }),
+    nameRun: namePuzzleRun,
+    shareLinkFor: puzzleShareLink,
+    fallbackMarks: finished => finished.attempts
+  })
 
   const begin = async () => {
     if (starting) return
@@ -233,27 +120,6 @@ const PuzzleGame: React.FC = () => {
     track('game_start', { mode: MODE, ranked: true, resumed })
   }
 
-  const submit = async (finished: PuzzleRun) => {
-    if (submitting) return
-    setSubmitting(true)
-    const res = await finishPuzzle({
-      game_id: finished.gameId,
-      elapsed_ms: finished.elapsedMs,
-      claims: finished.found,
-      misses: finished.misses,
-      attempts: finished.attempts,
-      display_name: getSavedName()
-    })
-    setSubmitting(false)
-    const latest = runRef.current
-    if (latest?.gameId !== finished.gameId) return
-    const late = !res.ok && res.error === DAY_CLOSED_ERROR
-    putRun({ ...latest, submission: res.ok ? 'submitted' : res.retryable ? 'pending' : late ? 'late' : 'rejected' })
-    // A late run's day is over: the card moves on to today's standings.
-    if (res.ok || late) refreshStatus()
-    if (!res.ok && !res.retryable) showToast(late ? LATE_RUN_TOAST : 'This run couldn’t be verified', 'error')
-  }
-
   const claim = (cards: number[], thirdCardMissing = false, atMs = Date.now()) => {
     const current = runRef.current
     if (!current || current.status !== 'playing') return
@@ -284,7 +150,7 @@ const PuzzleGame: React.FC = () => {
       submission: finished ? 'pending' : current.submission
     }
     putRun(next)
-    setClaimAnimationKey(value => value + 1)
+    bumpClaims()
     playSet()
 
     if (found.length === 1) track('first_set', { mode: MODE, seconds: seconds(tMs) })
@@ -328,70 +194,6 @@ const PuzzleGame: React.FC = () => {
   handleCardClickRef.current = handleCardClick
   const onCardClick = useCallback((cardId: number) => handleCardClickRef.current(cardId), [])
 
-  const share = async (result: DailyShare) => {
-    const outcome = await shareLink(puzzleShareLink(result))
-    track('puzzle_share', { outcome })
-    if (outcome === 'shared' || outcome === 'cancelled') return
-    if (shareNoteTimeoutRef.current) clearTimeout(shareNoteTimeoutRef.current)
-    setShareNote(outcome === 'copied' ? 'Result copied — paste it anywhere' : 'Couldn’t copy your result')
-    shareNoteTimeoutRef.current = setTimeout(() => setShareNote(null), 3000)
-  }
-
-  const goToToday = () => {
-    autoReveal.cancel()
-    putRun(null)
-    setStatus(null)
-    refreshStatus()
-  }
-
-  const serverResult = status?.me.result ?? null
-  const finishedRun = run?.status === 'finished' ? run : null
-  const statusMatchesRun = status !== null && finishedRun !== null && status.date === finishedRun.date
-  const staleRun = finishedRun !== null && (finishedRun.submission === 'late' || (status !== null && status.date !== finishedRun.date))
-  const result: DailyShare | null = finishedRun
-    ? {
-        number: finishedRun.number,
-        elapsedMs: finishedRun.elapsedMs,
-        rank: statusMatchesRun ? serverResult?.rank : undefined,
-        total: statusMatchesRun ? serverResult?.total : undefined,
-        streak: statusMatchesRun ? serverResult?.streak : undefined,
-        token: statusMatchesRun ? serverResult?.share_token : undefined,
-        marks: (statusMatchesRun ? serverResult?.marks : undefined) ?? finishedRun.attempts
-      }
-    : status && serverResult
-      ? {
-          number: status.number,
-          elapsedMs: serverResult.elapsed_ms,
-          rank: serverResult.rank,
-          total: serverResult.total,
-          streak: serverResult.streak,
-          token: serverResult.share_token,
-          marks: serverResult.marks
-        }
-      : null
-  const streak = status && (!run || run.date === status.date) ? status.me.streak : 0
-  const number = run?.number ?? status?.number
-  const namedRun = finishedRun && statusMatchesRun && finishedRun.submission === 'submitted' ? finishedRun : null
-  const myEntry = status?.leaderboard.find(entry => entry.player_id === playerId)
-  const myScoreName = myEntry ? myEntry.display_name : status?.me.result?.display_name
-
-  const nameRun = async (name: string): Promise<boolean> => {
-    if (!namedRun) return false
-    const ok = await namePuzzleRun(namedRun.gameId, name)
-    if (!ok) return false
-    namedRef.current = name
-    saveName(name)
-    track('puzzle_name', { from: 'card' })
-    refreshStatus()
-    return true
-  }
-  const nameRunRef = useRef(nameRun)
-  nameRunRef.current = nameRun
-  useEffect(() => onNameChange(name => {
-    if (namedRef.current === name) return
-    void nameRunRef.current(name)
-  }), [])
-
   const toastNode = toast && <Toast message={toast} onClose={dismissToast} />
   const playing = starting || run?.status === 'playing'
   // An unfinished run (wiped browser, other device) resumes instead of showing a card.
@@ -400,20 +202,6 @@ const PuzzleGame: React.FC = () => {
   const dailyDone = useOtherDailyDone('daily', showCard)
 
   if (showCard && result) {
-    const submissionNote = finishedRun && !submitting && (
-      finishedRun.submission === 'pending' ? (
-        <div className="mt-3 rounded-xl bg-amber-50 p-2.5 text-xs text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
-          <p role="status">Your time is saved. Retry when you’re connected.</p>
-          <button type="button" onClick={() => void submit(finishedRun)} className={`${secondaryButtonSmall} mt-2`}>
-            Retry submission
-          </button>
-        </div>
-      ) : finishedRun.submission === 'late' ? (
-        <p role="status" data-late-run className="mt-2 text-balance text-xs text-neutral-600 dark:text-neutral-300">{LATE_RUN_NOTE}</p>
-      ) : finishedRun.submission === 'rejected' ? (
-        <p role="status" className="mt-2 text-xs text-rose-700 dark:text-rose-300">This run couldn’t be verified, so it isn’t ranked.</p>
-      ) : null
-    )
     return (
       <>
         {toastNode}
@@ -423,7 +211,7 @@ const PuzzleGame: React.FC = () => {
           title={`Puzzle #${result.number}`}
           result={result}
           streak={streak}
-          note={submissionNote}
+          note={finishedRun && !submitting && <SubmissionNote submission={finishedRun.submission} onRetry={() => void submit(finishedRun)} />}
           submitting={submitting}
           status={status}
           statusError={statusError}
@@ -433,7 +221,7 @@ const PuzzleGame: React.FC = () => {
           shareNote={shareNote}
           onNextDeal={goToToday}
           stale={staleRun}
-          onNameScore={namedRun && status?.me.result && !myScoreName ? nameRun : undefined}
+          onNameScore={onNameScore}
           next={dailyDone ? PRACTICE_LINK : { href: '/daily', label: 'Daily Deal' }}
           noun="puzzle"
           marksLabel="Your attempts"

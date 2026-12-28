@@ -3,7 +3,7 @@
 # An email that can sign browsers in. It owns one canonical player id, which
 # every signed-in browser plays as.
 class Account < ApplicationRecord
-  EMAIL_PATTERN = /\A[^@\s]+@[^@\s]+\.[^@\s]+\z/
+  EMAIL_PATTERN = /\A[^@\s,;:<>()"\[\]\\]+@[^@\s,;:<>()"\[\]\\]+\.[^@\s,;:<>()"\[\]\\]+\z/
   MAX_EMAIL_LENGTH = 254
 
   has_many :account_sessions, dependent: :destroy
@@ -24,10 +24,6 @@ class Account < ApplicationRecord
   scope :with_reminder, -> { where(reminder_enabled: true) }
 
   before_save :restart_reminder_clock, if: -> { reminder_enabled? && (will_save_change_to_reminder_enabled? || will_save_change_to_reminder_minutes?) }
-
-  def zone
-    ActiveSupport::TimeZone[time_zone.to_s] || ActiveSupport::TimeZone[DailyPuzzle::TIME_ZONE]
-  end
 
   def self.owns_player?(player_id)
     exists?(player_id: player_id)

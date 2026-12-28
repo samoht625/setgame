@@ -1,10 +1,13 @@
 # frozen_string_literal: true
 
 class GameChannel < ApplicationCable::Channel
-  CLAIM_LIMIT = { to: 20, within: 10.seconds }.freeze
-  UPDATE_NAME_LIMIT = { to: 10, within: 1.minute }.freeze
-  HEARTBEAT_LIMIT = { to: 6, within: 10.seconds }.freeze
-  CANCEL_RESET_LIMIT = { to: 6, within: 1.minute }.freeze
+  # Limits are per IP, so reconnecting doesn't reset them. They leave room
+  # for a household sharing one address.
+  CLAIM_LIMIT = { to: 40, within: 10.seconds }.freeze
+  UPDATE_NAME_LIMIT = { to: 20, within: 1.minute }.freeze
+  HEARTBEAT_LIMIT = { to: 20, within: 10.seconds }.freeze
+  RESET_LIMIT = { to: 6, within: 1.minute }.freeze
+  CANCEL_RESET_LIMIT = { to: 12, within: 1.minute }.freeze
   TWO_CARD_CACHE_TTL = 30.seconds
 
   def subscribed
@@ -64,6 +67,10 @@ class GameChannel < ApplicationCable::Channel
   end
 
   def request_reset(_data)
+    if rate_limited?("cable-reset", **RESET_LIMIT)
+      return transmit({ error: "Too many requests, please wait a moment", action: 'reset' })
+    end
+
     result = GAME_ENGINE.request_reset(connection.player_id)
 
     if result[:success]
@@ -95,12 +102,8 @@ class GameChannel < ApplicationCable::Channel
 
   private
 
-  def rate_limit_key
-    @rate_limit_key ||= "#{connection.player_id}:#{SecureRandom.hex(4)}"
-  end
-
   def rate_limited?(name, to:, within:)
-    RateLimit.exceeded?(name, rate_limit_key, to: to, within: within)
+    RateLimit.exceeded?(name, connection.remote_ip, to: to, within: within)
   end
 
   def two_card_choice(player_id)

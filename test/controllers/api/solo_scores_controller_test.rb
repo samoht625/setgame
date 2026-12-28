@@ -31,8 +31,6 @@ module Api
       result = JSON.parse(response.body)
       assert result.fetch("ok")
       assert_nil result.fetch("previous_best_ms"), "a first run has nothing to beat"
-      assert_equal({ "daily" => true, "weekly" => true, "monthly" => true }, result.fetch("is_personal_best"))
-      assert_equal({ "daily" => elapsed_ms, "weekly" => elapsed_ms, "monthly" => elapsed_ms, "all_time" => elapsed_ms }, result.fetch("personal_bests"))
       assert_equal "completed", game.reload.status
       assert_equal events.length, game.sets_found
 
@@ -155,7 +153,6 @@ module Api
 
       result = finish_run(@headers)
       assert_equal 90_000, result.fetch("previous_best_ms"), "older than this month, but not another player's or a Daily Deal time"
-      assert_equal [result.dig("score", "elapsed_ms"), 90_000].min, result.dig("personal_bests", "all_time")
     end
 
     test "a signed-in browser compares against the account's best from every device" do
@@ -192,6 +189,28 @@ module Api
           as: :json
         assert_response :unprocessable_entity
       end
+    end
+
+    test "malformed scalar parameters are refused without a server error" do
+      post "/api/solo/games", headers: @headers
+      game = SoloGame.find(JSON.parse(response.body).fetch("game_id"))
+      events = play_to_completion(game.seed.to_i)
+      elapsed_ms = events.last.fetch(:t_ms)
+      game.update!(started_at: (elapsed_ms / 1000.0 + 5).seconds.ago)
+
+      post "/api/solo/scores", headers: @headers, params: { game_id: game.id, elapsed_ms: [elapsed_ms], events: events }, as: :json
+      assert_response :unprocessable_entity
+      assert_equal "invalid_elapsed", JSON.parse(response.body).fetch("error")
+
+      post "/api/solo/scores", headers: @headers, params: { game_id: game.id, elapsed_ms: elapsed_ms, events: events, misses: [1] }, as: :json
+      assert_response :success
+      assert_nil game.reload.solo_score.misses
+
+      get "/api/solo/leaderboard", params: { period: "daily", limit: ["5"] }, headers: @headers
+      assert_response :success
+
+      post "/api/solo/games/#{game.id}/progress", headers: @headers, params: { sets_found: [3] }, as: :json
+      assert_response :no_content
     end
 
     test "duplicate score race returns 422 already_completed and rolls back on failure" do

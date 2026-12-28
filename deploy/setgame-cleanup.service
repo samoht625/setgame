@@ -1,0 +1,9 @@
+[Unit]
+Description=Prune expired Set Game tokens, sessions, games and share images
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/www/setgame
+EnvironmentFile=%h/www/setgame/deploy/setgame.env
+ExecStart=%h/www/setgame/scripts/setgame-with-bundle.sh rails cleanup
+TimeoutStartSec=15min

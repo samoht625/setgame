@@ -31,7 +31,8 @@ try {
 
   check('the default-on names are the server\'s', () => {
     const ruby = readFileSync(path.join(root, 'app/services/two_card_mode.rb'), 'utf8')
-    assert.deepEqual(DEFAULT_ON_NAMES, ruby.match(/DEFAULT_ON_NAMES = %w\[(.*?)\]/)[1].split(' '))
+    assert.match(ruby, /DEFAULT_ON_NAMES = DailyPuzzle::CONFIG\.fetch\("two_card_default_on_names"\)/)
+    assert.deepEqual(DEFAULT_ON_NAMES, require(path.join(root, 'config/daily.json')).two_card_default_on_names)
     assert.deepEqual(DEFAULT_ON_NAMES, ['Tido', 'Rose', 'Yaniv'])
   })
 

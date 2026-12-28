@@ -1,12 +1,13 @@
+import config from '../../../config/daily.json'
 import { thirdCard } from './rules'
 import { getPlayerId, knownPlayer } from './player_id'
 import { apiFetch, headers } from './solo_api'
 
 /** Same message the server sends (TwoCardMode::THIRD_CARD_MISSING). */
-export const THIRD_CARD_MISSING = "The third card isn't on the board"
+export const THIRD_CARD_MISSING = config.third_card_missing
 
-/** Players with these names start with two-card mode on. Must match TwoCardMode::DEFAULT_ON_NAMES. */
-export const DEFAULT_ON_NAMES = ['Tido', 'Rose', 'Yaniv']
+/** Players with these names start with two-card mode on. */
+export const DEFAULT_ON_NAMES = config.two_card_default_on_names
 
 const CHANGE_EVENT = 'setgame:two-card'
 

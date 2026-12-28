@@ -6,14 +6,18 @@
 class ClassicPuzzle
   TIME_ZONE = DailyPuzzle::TIME_ZONE
   LAUNCH_DATE = Date.new(2026, 10, 25)
-  CARD_COUNT = 12
-  SET_COUNT = 6
-  LEADERBOARD_SIZE = 20
+  CARD_COUNT = DailyPuzzle::CONFIG.fetch("puzzle_card_count")
+  SET_COUNT = DailyPuzzle::CONFIG.fetch("puzzle_set_count")
+  LEADERBOARD_SIZE = DailyPuzzle::LEADERBOARD_SIZE
   # Clock slack between the browser's timer (started once the cards paint)
   # and the server's start time.
   CLOCK_SLACK_MS = 10_000
   # Faster than anyone can find six sets: a scripted solve, kept off the leaderboard.
   MIN_ELAPSED_MS = 6_000
+  # No one picks the cards of the next set faster than this.
+  MIN_CLAIM_GAP_MS = 100
+  # The run ends on its last find.
+  ELAPSED_TOLERANCE_MS = 250
 
   attr_reader :date
 
@@ -114,10 +118,12 @@ class ClassicPuzzle
   end
 
   def record_progress!(run, raw_claims)
-    return if run.finished?
+    return if run.finished? || DailyPuzzle.closed?(date)
 
     claims = valid_claims(raw_claims)
-    run.update!(claims: claims) if claims.length > run.found.length
+    return unless claims.length > run.found.length
+
+    PuzzleRun.where(id: run.id, completed_at: nil).update_all(claims: claims, updated_at: Time.current)
   end
 
   # Verifies a finished run: all six sets found, a time no shorter than the last
@@ -132,8 +138,7 @@ class ClassicPuzzle
     return :incomplete unless claims.length == SET_COUNT
 
     elapsed = Integer(elapsed_ms, exception: false)
-    max_ms = ((Time.current - run.started_at) * 1000).to_i + CLOCK_SLACK_MS
-    return :invalid_time unless elapsed && elapsed >= MIN_ELAPSED_MS && elapsed >= claims.last["t_ms"] && elapsed <= max_ms
+    return :invalid_time unless plausible_time?(run, elapsed, claims)
 
     misses = Integer(misses, exception: false).to_i.clamp(0, 9_999)
     # Hits and misses in order ("hmhh…"), kept only when it agrees with the run.
@@ -158,22 +163,42 @@ class ClassicPuzzle
   end
 
   def leaderboard(limit: LEADERBOARD_SIZE)
-    finished_runs.order(:elapsed_ms, :completed_at).limit(limit)
+    finished_runs.select(:id, :player_id, :display_name, :elapsed_ms, :completed_at, :misses)
+      .order(:elapsed_ms, :completed_at).limit(limit)
   end
 
   def total
     finished_runs.count
   end
 
+  def attempted?(player_id)
+    PuzzleRun.exists?(player_id: player_id, puzzle_on: date)
+  end
+
   def rank_of(run)
-    finished_runs.where("elapsed_ms < ? OR (elapsed_ms = ? AND completed_at < ?)", run.elapsed_ms, run.elapsed_ms, run.completed_at).count + 1
+    DailyStanding.rank_of("puzzle", date, run)
+  end
+
+  def played_dates(player_id)
+    PuzzleRun.finished.where(player_id: player_id).pluck(:puzzle_on)
   end
 
   def streak_for(player_id)
-    DailyPuzzle.streak(PuzzleRun.finished.where(player_id: player_id).pluck(:puzzle_on), today: date)
+    DailyPuzzle.streak(played_dates(player_id), today: date)
   end
 
   private
+
+  def plausible_time?(run, elapsed, claims)
+    return false unless elapsed && elapsed >= MIN_ELAPSED_MS
+
+    times = claims.map { |claim| claim["t_ms"] }
+    return false unless elapsed.between?(times.last, times.last + ELAPSED_TOLERANCE_MS)
+    return false if times.each_cons(2).any? { |a, b| b - a < MIN_CLAIM_GAP_MS }
+
+    open_ms = ((Time.current - run.started_at) * 1000).to_i
+    elapsed <= open_ms + CLOCK_SLACK_MS && open_ms - elapsed <= SoloReplay::Verifier::MAX_SUBMIT_DELAY_MS
+  end
 
   def finished_runs
     PuzzleRun.finished.where(puzzle_on: date)

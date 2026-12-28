@@ -3,6 +3,43 @@ module ApplicationHelper
   SITE_NAME = "Set Daily"
 
   PRERENDERED = Rails.root.join("app/assets/builds/prerendered.json")
+  CHUNKS = Rails.root.join("app/assets/builds/chunks.json")
+  MODE_MODULES = {
+    "puzzle" => "app/javascript/puzzle/PuzzleGame.tsx",
+    "daily" => "app/javascript/daily/DailyGame.tsx",
+    "solo" => "app/javascript/solitaire/SolitaireGame.tsx",
+    "multiplayer" => "app/javascript/components/MultiplayerGame.tsx"
+  }.freeze
+
+  # The page's script, with an import map from each chunk's built name to its
+  # fingerprinted one and preloads for the chunks this page needs first.
+  def javascript_entry_tags
+    game = controller_name == "home" && MODE_MODULES.key?(action_name)
+    entry = game ? "application" : "site"
+    @@chunks = nil unless Rails.env.production?
+    @@chunks ||= CHUNKS.exist? ? JSON.parse(CHUNKS.read) : { "chunks" => [], "entries" => {}, "imports" => {} }
+    prefix = Rails.application.config.assets.prefix
+    paths = @@chunks["chunks"].index_with { |chunk| asset_path(chunk) }
+    imports = paths.transform_keys { |chunk| "#{prefix}/#{chunk}" }
+
+    wanted = ["app/javascript/#{entry}.ts"]
+    wanted << MODE_MODULES[action_name] if game
+    preloads = wanted.flat_map { |mod| chunk_tree(@@chunks["entries"][mod]) }.uniq & paths.keys
+
+    safe_join([
+      tag.script({ imports: imports }.to_json.html_safe, type: "importmap", nonce: content_security_policy_nonce),
+      *preloads.map { |chunk| tag.link(rel: "modulepreload", href: paths[chunk]) },
+      javascript_include_tag(entry, type: "module", preload_links_header: false)
+    ], "\n")
+  end
+
+  def chunk_tree(file, seen = [])
+    return seen if file.nil? || seen.include?(file)
+
+    seen << file
+    @@chunks["imports"].fetch(file, []).each { |dep| chunk_tree(dep, seen) }
+    seen
+  end
 
   # The game's header as HTML, rendered from the same React component at
   # build time (script/prerender.tsx), so it paints with the page instead of

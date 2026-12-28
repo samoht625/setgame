@@ -19,7 +19,7 @@ module KnownPlayer
     @sign_in_enabled = SignInMailer.enabled?
     account = current_account
     id = account ? account.player_id : cookies.signed[:player_id].to_s
-    unless PlayerResolver.uuid?(id) && (account || !Account.owns_player?(id))
+    unless PlayerResolver.uuid?(id) && (account || PlayerResolver.anonymous?(id))
       id = SecureRandom.uuid
       remember_player!(id)
       @known_player_new = true

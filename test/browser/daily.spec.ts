@@ -226,19 +226,14 @@ test('a started daily survives reloads, and losing it doesn’t buy another try'
   await expect(page.getByText('1 set found', { exact: true })).toBeVisible()
   await expect(page.getByText(/^Daily Deal #\d+$/)).toBeVisible()
 
-  // Losing the saved game doesn't buy another try, or a second deal of the same cards.
+  // Losing the saved game resumes the same try instead of buying another.
+  const { gameId } = (await saved(page)).ranked
   await page.evaluate(key => localStorage.removeItem(key), SAVE_KEY)
   await page.reload()
-  const card = page.getByRole('region', { name: /^Daily Deal #\d+$/ })
-  await expect(card.getByText('You’ve used today’s try.')).toBeVisible()
   await expect(page.locator('[data-card-id]')).toHaveCount(0)
-  await expect(card.getByRole('button', { name: 'Share' })).toHaveCount(0)
-  await expect(card.getByRole('link', { name: 'Puzzle', exact: true })).toHaveAttribute('href', '/')
-  const playerId = await page.evaluate(() => localStorage.getItem('setgame_player_id')!)
-  const again = await page.request.post('/api/daily/games', { headers: { 'X-Player-Id': playerId } })
-  expect(again.status()).toBe(409)
-  expect(await again.json()).toMatchObject({ error: 'already_played' })
-  expect(await again.json()).not.toHaveProperty('seed')
+  await page.getByRole('button', { name: 'Continue', exact: true }).click()
+  await ready(page)
+  expect((await saved(page)).ranked.gameId).toBe(gameId)
 })
 
 test('the daily still plays when browser storage is unavailable', async ({ page }) => {

@@ -2,8 +2,8 @@
 
 # The spoiler-free grid on a Daily Deal share: one square per set found, in
 # order. Each set's find time (the gap since the previous find, or the deal) is
-# compared with the median gap for that same set number across every finished
-# Daily Deal: green under 0.8x the median, red over 1.25x, yellow between.
+# compared with the median gap for that same set number across the most recent
+# finished Daily Deals: green under 0.8x the median, red over 1.25x, yellow between.
 # Where fewer than MIN_SAMPLES runs reached a set number, the square is only
 # ever green (faster than the median of all gaps) or yellow.
 module ShareGrid
@@ -11,6 +11,7 @@ module ShareGrid
   SLOW = 1.25
   MIN_SAMPLES = 5
   CACHE_TTL = 1.hour
+  SAMPLE_RUNS = 2_000
 
   module_function
 
@@ -38,13 +39,13 @@ module ShareGrid
   end
 
   def daily_medians
-    Rails.cache.fetch("share_grid/daily_medians/v1", expires_in: CACHE_TTL, race_condition_ttl: 30.seconds) { compute_daily_medians }
+    StaleCache.fetch("share_grid/daily_medians/v2", fresh_for: CACHE_TTL) { compute_daily_medians }
   end
 
   def compute_daily_medians
     columns = Hash.new { |hash, key| hash[key] = [] }
-    SoloScore.where.not(daily_on: nil).select(:id, :events).find_each do |score|
-      claims = score.claims
+    SoloScore.where.not(daily_on: nil).order(daily_on: :desc).limit(SAMPLE_RUNS).pluck(:events).each do |events|
+      claims = SoloScore.new(events: events).claims
       next unless claims
 
       gaps(claims).each_with_index { |gap, index| columns[index] << gap }

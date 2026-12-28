@@ -4,10 +4,10 @@ require "test_helper"
 
 module Admin
   class SessionsControllerTest < ActionDispatch::IntegrationTest
-    TOKEN = "test-admin-secret-token-42"
+    TOKEN = "test-admin-secret-token-42-0123456789"
 
     test "login and logout fail closed with 404 when SETGAME_ADMIN_TOKEN is unset or blank" do
-      [nil, "", "   "].each do |blank_token|
+      [nil, "", "   ", "too-short"].each do |blank_token|
         with_admin_token(blank_token) do
           get "/admin/login"
           assert_response :not_found
@@ -102,6 +102,30 @@ module Admin
       end
     end
 
+    test "logging out revokes a copied admin cookie" do
+      with_admin_token(TOKEN) do
+        post "/admin/login", params: { username: "admin", password: TOKEN }
+        copied = cookies[:setgame_admin]
+        delete "/admin/logout"
+        cookies[:setgame_admin] = copied
+        get "/admin/email_metrics"
+        assert_redirected_to "/admin/login"
+      end
+    end
+
+    test "failed header attempts share the login rate limit" do
+      with_admin_token(TOKEN) do
+        Admin::BaseController::FAILED_LOGIN_LIMIT.times do
+          get "/admin/email_metrics.json", headers: { "X-Admin-Token" => "wrong" }
+          assert_response :unauthorized
+        end
+        get "/admin/email_metrics.json", headers: { "X-Admin-Token" => TOKEN }
+        assert_response :too_many_requests
+        post "/admin/login", params: { username: "admin", password: TOKEN }
+        assert_response :too_many_requests
+      end
+    end
+
     test "rejects tampered or unsigned admin cookies" do
       with_admin_token(TOKEN) do
         cookies[:setgame_admin] = TOKEN
@@ -120,7 +144,7 @@ module Admin
         assert_response :success
       end
 
-      with_admin_token("rotated-new-admin-token-99") do
+      with_admin_token("rotated-new-admin-token-99-0123456789") do
         get "/admin/email_metrics"
         assert_response :found
         assert_redirected_to "/admin/login"

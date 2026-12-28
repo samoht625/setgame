@@ -1,0 +1,10 @@
+[Unit]
+Description=Back up the Set Game database to the NAS every day
+
+[Timer]
+OnCalendar=*-*-* 04:00:00 America/Los_Angeles
+Persistent=true
+RandomizedDelaySec=5min
+
+[Install]
+WantedBy=timers.target

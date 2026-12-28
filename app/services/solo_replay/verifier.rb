@@ -7,11 +7,15 @@ module SoloReplay
     MIN_CLAIM_GAP_MS = 200
     ELAPSED_TOLERANCE_MS = 250
     WALL_CLOCK_SLACK_MS = 2_000
+    # How long after its reported finish a ranked run may still arrive. It
+    # covers retries after a dropped connection; a run held back longer than
+    # this was not played in the time it claims.
+    MAX_SUBMIT_DELAY_MS = 30 * 60 * 1000
 
     def initialize(solo_game:, player_id:, elapsed_ms:, events:)
       @game = solo_game
       @player_id = player_id
-      @elapsed_ms = elapsed_ms.to_i
+      @elapsed_ms = Integer(elapsed_ms, exception: false) || 0
       @events = Array(events)
     end
 
@@ -26,8 +30,9 @@ module SoloReplay
       return failure("unsupported_rules_version") unless @game.rules_version == SoloGame::RULES_VERSION
       return failure("invalid_elapsed") unless @elapsed_ms.between?(MIN_ELAPSED_MS, MAX_ELAPSED_MS)
 
-      wall_ms = ((Time.current - @game.started_at) * 1000).to_i + WALL_CLOCK_SLACK_MS
-      return failure("wall_clock_exceeded") if @elapsed_ms > wall_ms
+      open_ms = ((Time.current - @game.started_at) * 1000).to_i
+      return failure("wall_clock_exceeded") if @elapsed_ms > open_ms + WALL_CLOCK_SLACK_MS
+      return failure("stale_submission") if @game.daily_on && open_ms - @elapsed_ms > MAX_SUBMIT_DELAY_MS
 
       claims = []
       @events.each_with_index do |event, idx|

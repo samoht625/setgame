@@ -46,6 +46,11 @@ export async function routeBootStatus(page: Page, kind: BootKind, transform: Sta
     const current = (await response.json()) as Record<string, unknown>
     await route.fulfill({ response, json: transform(current) })
   })
+  await page.route(`**/api/${kind}/done`, async route => {
+    const current = transform.length === 0 ? {} : await (await page.request.get(`/api/${kind}`, { headers: route.request().headers() })).json()
+    const me = transform(current).me as { attempted?: boolean; result?: unknown }
+    await route.fulfill({ json: { done: Boolean(me.result || (kind === 'daily' && me.attempted)) } })
+  })
 }
 
 /**

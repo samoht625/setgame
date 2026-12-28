@@ -22,14 +22,14 @@ install_linux_packages() {
     echo "== Installing Ruby and build tools (apt) =="
     sudo DEBIAN_FRONTEND=noninteractive apt-get update -qq
     sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
-      ruby3.2 ruby3.2-dev ruby-bundler build-essential \
+      ruby ruby-dev ruby-bundler build-essential \
       libyaml-dev zlib1g-dev libssl-dev libffi-dev
   fi
 }
 
 install_linux_packages
 
-need_cmd ruby || { echo "Install Ruby 3.2 or newer (see .ruby-version)" >&2; exit 1; }
+need_cmd ruby || { echo "Install Ruby 3.3 or newer (see .ruby-version)" >&2; exit 1; }
 need_cmd bundle || { echo "Install Bundler (gem install bundler or ruby-bundler)" >&2; exit 1; }
 need_cmd node || { echo "Install Node.js 22 (https://nodejs.org)" >&2; exit 1; }
 need_cmd yarn || { echo "Install Yarn (npm install -g yarn)" >&2; exit 1; }

@@ -103,6 +103,10 @@ class StatsControllerTest < ActionDispatch::IntegrationTest
     [SoloScore, SoloGame, PuzzleRun].each(&:delete_all)
     now = Time.current
     finish = lambda do |name, count, daily_on: nil, elapsed_ms: 90_000|
+      SoloGame.insert_all!(Array.new(count) do |i|
+        { id: "#{name}-#{daily_on}-#{i}", player_id: "device-#{name}", seed: "1", status: "open", started_at: now,
+          completed_at: now, daily_on: daily_on, created_at: now, updated_at: now }
+      end)
       SoloScore.insert_all!(Array.new(count) do |i|
         { solo_game_id: "#{name}-#{daily_on}-#{i}", player_id: "device-#{name}", display_name: name, elapsed_ms: elapsed_ms + i,
           completed_at: now, daily_on: daily_on, events: [], created_at: now, updated_at: now }

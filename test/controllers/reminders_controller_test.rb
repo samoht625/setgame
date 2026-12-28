@@ -26,10 +26,17 @@ class RemindersControllerTest < ActionDispatch::IntegrationTest
     post "/reminders/unsubscribe", params: { t: token }
     assert_select "h1", "Your results email is off"
     assert_select "a.btn.primary[href='/']", "Back to Set Daily"
-    assert_select "form[action='/reminders/resubscribe'] input[name='t'][value=?]", token
+    again = css_select("form[action='/reminders/resubscribe'] input[name='t']").first["value"]
     assert_select "form[action='/reminders/resubscribe'] button", "Turn back on"
 
     post "/reminders/resubscribe", params: { t: token }
+    assert_response :not_found, "the unsubscribe link can't turn email back on"
+    travel Reminder::RESUBSCRIBE_LIFETIME + 1.minute do
+      post "/reminders/resubscribe", params: { t: again }
+      assert_response :not_found
+    end
+
+    post "/reminders/resubscribe", params: { t: again }
     assert_response :success
     assert_select "h1", "Your results email is on"
     assert_match(/12:15 AM Pacific/i, response.body)
@@ -72,6 +79,12 @@ class RemindersControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to "/daily"
     get "/play", params: { t: token, to: "puzzle" }
     assert_redirected_to "/", "the Puzzle is the home page"
+
+    reset!
+    get "/play", params: { t: token, to: "daily" }
+    assert_redirected_to "/daily", "a spent Play link just opens the game"
+    post "/play", params: { t: token, to: "daily" }
+    assert_equal 1, @account.account_sessions.count
   end
 
   # Before the Puzzle became the home page, `to` was a path: "/" for the Daily Deal, "/puzzle" for the Puzzle.
@@ -168,7 +181,8 @@ class RemindersControllerTest < ActionDispatch::IntegrationTest
     assert_select "strong", "cross@example.com"
     assert_select "button[type=submit]", "Turn on"
     assert_select "title", "Results email | Set Daily"
-    post "/signin", params: { token: token }
+    assert_select "input[type=checkbox][name=include_requester][checked]"
+    post "/signin", params: { token: token, include_requester: "1" }
     assert_response :see_other
 
     account = Account.find_by!(email: "cross@example.com")
@@ -241,6 +255,7 @@ class RemindersControllerTest < ActionDispatch::IntegrationTest
     refute @account.reload.reminder_enabled
     csrf_token = css_select("form[action='/reminders/resubscribe'] input[name='authenticity_token']").first["value"]
     assert csrf_token.present?
+    token = css_select("form[action='/reminders/resubscribe'] input[name='t']").first["value"]
 
     post "/reminders/resubscribe", params: { t: token }
     assert_response :unprocessable_entity

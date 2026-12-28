@@ -6,7 +6,7 @@ require "minitest/mock"
 class GameChannelTest < ActionCable::Channel::TestCase
   setup do
     @player = SecureRandom.uuid
-    stub_connection player_id: @player
+    stub_connection player_id: @player, remote_ip: "203.0.113.7"
     subscribe
   end
 
