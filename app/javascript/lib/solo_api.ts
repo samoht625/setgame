@@ -2,7 +2,7 @@ import { withTimeout } from './abort'
 import { adoptServerPlayer, getPlayerId, getPlayerKey, isNewPlayer } from './player_id'
 import { getSavedName } from './player_name'
 import { rememberStatus } from './boot'
-import { firstTouch } from './source'
+import { markFirstTouchRecorded, unrecordedFirstTouch } from './source'
 
 export function headers(json = true): HeadersInit {
   const h: Record<string, string> = {
@@ -14,7 +14,7 @@ export function headers(json = true): HeadersInit {
   if (key) h['X-Player-Key'] = key
   // Lets the server keep an existing player over an id this page just made up.
   if (isNewPlayer()) h['X-Player-New'] = '1'
-  const touch = firstTouch()
+  const touch = unrecordedFirstTouch()
   if (touch) {
     h['X-Player-Source'] = touch.source
     h['X-Player-Landing'] = touch.landing
@@ -23,10 +23,13 @@ export function headers(json = true): HeadersInit {
   return h
 }
 
+const GAME_STARTS = new Set(['/api/solo/games', '/api/daily/games', '/api/puzzle/games'])
+
 /** fetch for the game API: adopts the player (and key) the server says it used. */
 export async function apiFetch(input: string, init: RequestInit): Promise<Response> {
   const res = await fetch(input, init)
   adoptServerPlayer(res.headers.get('X-Player-Id'), res.headers.get('X-Player-Key'))
+  if (res.ok && GAME_STARTS.has(input)) markFirstTouchRecorded()
   return res
 }
 

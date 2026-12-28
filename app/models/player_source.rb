@@ -11,6 +11,8 @@ class PlayerSource < ApplicationRecord
     source = source.to_s.strip.downcase
     return unless player_id.present? && SOURCE.match?(source)
 
+    return if exists?(player_id: player_id)
+
     landing = landing.to_s
     insert({ player_id:, source:, landing: LANDING.match?(landing) ? landing : nil, created_at: Time.current }, unique_by: :player_id)
   end

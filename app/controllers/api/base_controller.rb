@@ -8,8 +8,13 @@ module Api
     UUID_PATTERN = PlayerResolver::UUID_PATTERN
     WRITES_PER_MINUTE = 600
     CREATES_PER_MINUTE = 60
+    READS_PER_MINUTE = 600
+
+    # Actions that can add a row for a freshly minted player.
+    class_attribute :row_creating_actions, instance_writer: false, default: %w[create]
 
     before_action :verify_same_origin!, :limit_writes!, unless: -> { request.get? || request.head? }
+    before_action :limit_reads!, if: -> { request.get? || request.head? }
     before_action :ensure_player_id!
 
     private
@@ -30,8 +35,14 @@ module Api
     def limit_writes!
       ip = request.remote_ip
       limited = RateLimit.exceeded?("api-writes", ip, to: WRITES_PER_MINUTE, within: 1.minute) ||
-        (action_name == "create" && RateLimit.exceeded?("api-creates", ip, to: CREATES_PER_MINUTE, within: 1.minute))
+        (row_creating_actions.include?(action_name) && RateLimit.exceeded?("api-creates", ip, to: CREATES_PER_MINUTE, within: 1.minute))
       render json: { error: "rate_limited" }, status: :too_many_requests if limited
+    end
+
+    def limit_reads!
+      return unless RateLimit.exceeded?("api-reads", request.remote_ip, to: READS_PER_MINUTE, within: 1.minute)
+
+      render json: { error: "rate_limited" }, status: :too_many_requests
     end
 
     # A signed-in browser plays as its account's player. Otherwise the
