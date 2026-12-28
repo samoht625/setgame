@@ -23,6 +23,7 @@ cp "$ENC_PATH" "$ENC_PATH.compromised.$TS"
 
 bundle exec ruby <<'RUBY'
 require "active_support/encrypted_configuration"
+require "fileutils"
 require "securerandom"
 require "pathname"
 
