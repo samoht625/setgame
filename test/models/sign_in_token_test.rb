@@ -41,6 +41,7 @@ class SignInTokenTest < ActiveSupport::TestCase
 
     SignInToken::PER_IP_PER_HOUR.times { |i| SignInToken.issue!(email: "u#{i}@example.com", ip: "7.7.7.7") }
     assert SignInToken.rate_limited?(email: "new@example.com", ip: "7.7.7.7")
+    assert_nil SignInToken.issue_within_limits!(email: "new@example.com", ip: "7.7.7.7")
     travel 61.minutes do
       refute SignInToken.rate_limited?(email: "new@example.com", ip: "7.7.7.7")
     end
@@ -50,5 +51,22 @@ class SignInTokenTest < ActiveSupport::TestCase
     assert_equal "America/Los_Angeles", SignInToken.valid_time_zone("America/Los_Angeles")
     assert_nil SignInToken.valid_time_zone("Mars/Olympus")
     assert_nil SignInToken.valid_time_zone("../../etc")
+  end
+
+  test "IPv6 addresses in one /64 share a limit, and the whole site has one" do
+    SignInToken::PER_IP_PER_HOUR.times { |i| SignInToken.issue!(email: "v#{i}@example.com", ip: "2001:db8::#{i + 1}") }
+    assert SignInToken.rate_limited?(email: "new@example.com", ip: "2001:db8::ffff")
+    refute SignInToken.rate_limited?(email: "new@example.com", ip: "2001:db8:0:1::1")
+
+    now = Time.current
+    SignInToken.insert_all!(Array.new(SignInToken::GLOBAL_PER_HOUR) do |i|
+      { email: "g#{i}@example.com", token_digest: "d#{i}", expires_at: now + 30.minutes, created_at: now }
+    end)
+    assert SignInToken.rate_limited?(email: "new@example.com", ip: "8.8.4.4")
+  end
+
+  test "addresses carrying extra recipients or markup are refused" do
+    ["a@example.com,b@example.com", "<a@example.com>", "a@example.com;x"].each { |bad| assert_nil Account.normalize_email(bad), bad }
+    assert_equal "o'neil+set@example.co.uk", Account.normalize_email("O'Neil+set@example.co.uk")
   end
 end

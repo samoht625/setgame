@@ -153,7 +153,12 @@ const Header: React.FC<HeaderProps> = ({ mode, page, onSwitchMode, othersOnline 
                 ]
               },
               email
-                ? { items: [{ label: 'Sign out', sublabel: email, onSelect: () => void signOut() }] }
+                ? {
+                    items: [
+                      { label: 'Sign out', sublabel: email, onSelect: () => void signOut() },
+                      { label: 'Sign out everywhere', onSelect: () => void signOut(true) }
+                    ]
+                  }
                 : { items: signInEnabled() ? [{ label: 'Sign in', onSelect: () => openSignInDialog({ source: 'menu' }) }] : [] }
             ]}
           />

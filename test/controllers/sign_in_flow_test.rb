@@ -244,6 +244,17 @@ class SignInFlowTest < ActionDispatch::IntegrationTest
     assert_select "meta[name='setgame-account']", false
   end
 
+  test "signing out everywhere ends the account's other sessions" do
+    phone = SecureRandom.uuid
+    sign_in_as("rose@example.com", phone)
+    account = Account.find_by!(email: "rose@example.com")
+    _session, other = AccountSession.start!(account)
+    delete "/api/sign_in?everywhere=1", headers: { "X-Player-Id" => phone }
+    assert_response :success
+    assert_nil AccountSession.authenticate(other)
+    assert_empty account.account_sessions
+  end
+
   test "sign-in is hidden when the site can't send email" do
     SignInMailer.stub(:enabled?, false) do
       get "/"

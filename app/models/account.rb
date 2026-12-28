@@ -3,7 +3,7 @@
 # An email that can sign browsers in. It owns one canonical player id, which
 # every signed-in browser plays as.
 class Account < ApplicationRecord
-  EMAIL_PATTERN = /\A[^@\s]+@[^@\s]+\.[^@\s]+\z/
+  EMAIL_PATTERN = /\A[^@\s,;:<>()"\[\]\\]+@[^@\s,;:<>()"\[\]\\]+\.[^@\s,;:<>()"\[\]\\]+\z/
   MAX_EMAIL_LENGTH = 254
 
   has_many :account_sessions, dependent: :destroy
