@@ -28,7 +28,7 @@
     <%= csrf_meta_tags %>
     <%= render "home/identity" %>
     <%= stylesheet_link_tag "application" %>
-    <%= javascript_include_tag "application", type: "module" %>
+    <%= javascript_entry_tags %>
     <%= yield :head %>
     <% if Rails.env.production? %>
       <script async src="https://analytics.tido.site/script.js" data-website-id="b4235c8a-975d-4920-85d3-0a87a4af920c"></script>

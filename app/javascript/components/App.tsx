@@ -1,9 +1,6 @@
-import React, { useEffect, useState } from 'react'
+import React, { Suspense, lazy, startTransition, useEffect, useState } from 'react'
 import Header from './Header'
-import MultiplayerGame from './MultiplayerGame'
-import SolitaireGame from '../solitaire/SolitaireGame'
-import DailyGame from '../daily/DailyGame'
-import PuzzleGame from '../puzzle/PuzzleGame'
+import ErrorBoundary from './ErrorBoundary'
 import { usePresence } from '../hooks/usePresence'
 import { CardSymbols } from './CardFace'
 import { SoundProvider } from './SoundProvider'
@@ -18,6 +15,20 @@ import { signedInEmail } from '../lib/player_id'
 import ReminderDialog from './ReminderDialog'
 import Tour, { useTourOpener } from '../rules/Tour'
 import { PATHS, SITE_NAME, type GameMode } from '../lib/site'
+
+// Each mode is its own chunk, so a page only loads the game it shows.
+const LOADERS: Record<GameMode, () => Promise<{ default: React.ComponentType }>> = {
+  puzzle: () => import('../puzzle/PuzzleGame'),
+  daily: () => import('../daily/DailyGame'),
+  solo: () => import('../solitaire/SolitaireGame'),
+  multiplayer: () => import('./MultiplayerGame')
+}
+const GAMES: Record<GameMode, React.ComponentType> = {
+  puzzle: lazy(LOADERS.puzzle),
+  daily: lazy(LOADERS.daily),
+  solo: lazy(LOADERS.solo),
+  multiplayer: lazy(LOADERS.multiplayer)
+}
 
 // The Puzzle is the front door (/, and /puzzle), the Daily Deal is at /daily,
 // Practice at /practice and multiplayer at /m.
@@ -48,7 +59,7 @@ const App: React.FC = () => {
   const othersOnline = usePresence(mode !== 'multiplayer')
 
   useEffect(() => {
-    const onPopState = () => setMode(modeFromPath(window.location.pathname))
+    const onPopState = () => startTransition(() => setMode(modeFromPath(window.location.pathname)))
     window.addEventListener('popstate', onPopState)
     return () => window.removeEventListener('popstate', onPopState)
   }, [])
@@ -74,11 +85,22 @@ const App: React.FC = () => {
     document.title = TITLES[mode]
   }, [mode])
 
+  // The other daily game is one tap away in the header, so fetch it once this one is up.
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      LOADERS.puzzle().catch(() => {})
+      LOADERS.daily().catch(() => {})
+    }, 3000)
+    return () => clearTimeout(timer)
+  }, [])
+
   const switchMode = (next: GameMode) => {
     if (next === mode && window.location.pathname === PATHS[next]) return
     window.history.pushState({}, '', PATHS[next])
-    setMode(next)
+    startTransition(() => setMode(next))
   }
+
+  const Game = GAMES[mode]
 
   return (
     <SoundProvider>
@@ -86,7 +108,11 @@ const App: React.FC = () => {
       <div className={APP_SHELL}>
         <CardSymbols />
         <Header mode={mode} onSwitchMode={switchMode} othersOnline={othersOnline} />
-        {mode === 'solo' ? <SolitaireGame /> : mode === 'daily' ? <DailyGame /> : mode === 'puzzle' ? <PuzzleGame /> : <MultiplayerGame />}
+        <ErrorBoundary key={mode}>
+          <Suspense fallback={null}>
+            <Game />
+          </Suspense>
+        </ErrorBoundary>
         {touring && <Tour onDone={endTour} />}
         <HowToPlay />
         <NameDialog />

@@ -28,6 +28,17 @@ class HomeControllerTest < ActionDispatch::IntegrationTest
     "Google" => "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)"
   }.freeze
 
+  test "game pages load the game script and map its chunks to fingerprinted files" do
+    get "/"
+    map = JSON.parse(response.body[%r{<script type="importmap" nonce="[^"]+">(.*?)</script>}m, 1])
+    assert map["imports"].any?
+    map["imports"].each { |built, served| assert_not_equal built, served }
+    assert_match %r{<script src="/assets/application-[^"]+\.js" type="module"}, response.body
+
+    get "/stats"
+    assert_match %r{<script src="/assets/site-[^"]+\.js" type="module"}, response.body
+  end
+
   test "pages carry a content security policy and a permissions policy" do
     get "/"
     csp = response.headers["Content-Security-Policy"]
