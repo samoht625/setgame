@@ -42,10 +42,10 @@ end
 group :development do
   # Use console on exceptions pages [https://github.com/rails/web-console]
   gem "web-console"
-  
+
   # Process manager for running multiple processes [https://github.com/ddollar/foreman]
   gem "foreman"
-  
+
   # LiveReload for automatic browser refresh [https://github.com/guard/guard-livereload]
   gem "rack-livereload"
   gem "guard"

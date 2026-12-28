@@ -2,6 +2,6 @@
 require "rubygems"
 require "bundler/setup"
 
-ARGV.unshift("--ensure-latest")
+# The locked version is used as is, so a new Brakeman release can't break CI.
 
 load Gem.bin_path("brakeman", "brakeman")

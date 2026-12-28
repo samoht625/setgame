@@ -17,8 +17,16 @@ class GameStateStoreTest < ActiveSupport::TestCase
     end
   end
 
-  setup { GameSnapshot.delete_all }
-  teardown { GameSnapshot.delete_all }
+  setup do
+    # Snapshots are written on another thread, so this thread's query cache would go stale.
+    @query_cache = ActiveRecord::Base.connection.query_cache_enabled
+    ActiveRecord::Base.connection.disable_query_cache!
+    GameSnapshot.delete_all
+  end
+  teardown do
+    GameSnapshot.delete_all
+    ActiveRecord::Base.connection.enable_query_cache! if @query_cache
+  end
 
   test "boot restores an existing snapshot without altering it" do
     seed(fixture)

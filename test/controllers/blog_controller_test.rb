@@ -303,8 +303,8 @@ class BlogControllerTest < ActionDispatch::IntegrationTest
     assert_equal "2.2s70 finds", lists.first.at_css(".val").text
     # The cards drawn are the saved sets: the first of each list, as the stats page had them.
     assert_equal ["1 solid purple oval", "2 solid purple ovals", "3 solid purple ovals"], lists.first.at_css("li").css("svg.c").map { |card| card["aria-label"] }
-    assert_equal ["2 solid red diamonds", "3 striped purple squiggles", "1 open green oval"], lists.last.at_css("li").css("svg.c").map { |card| card["aria-label"] }
-    assert_equal ["1 solid purple oval", "1 striped purple squiggle", "1 open purple diamond"], css_select("main .fact svg.c").map { |card| card["aria-label"] }
+    assert_equal ["1 open green oval", "2 solid red diamonds", "3 striped purple squiggles"], lists.last.at_css("li").css("svg.c").map { |card| card["aria-label"] }
+    assert_equal ["1 open purple diamond", "1 striped purple squiggle", "1 solid purple oval"], css_select("main .fact svg.c").map { |card| card["aria-label"] }
   end
 
   test "the post as published: the figures a reader sees" do

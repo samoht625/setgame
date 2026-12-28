@@ -97,7 +97,7 @@ class GameEngineTest < ActiveSupport::TestCase
   test "round ends only after the final set is revealed" do
     engine = build_timed_engine(board: [1, 2, 3], deck: [])
     # Prevent the 10s round-over countdown thread from running in the background.
-    engine.define_singleton_method(:start_round_countdown) {}
+    engine.define_singleton_method(:start_round_countdown) { }
 
     result = engine.claim_set("winner", [1, 2, 3])
     assert result[:success]

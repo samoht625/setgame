@@ -13,5 +13,3 @@ guard 'livereload', host: 'localhost', port: '35729', apply_css_live: true do
   watch(%r{app/(controllers|helpers|models|services)/.+\.rb$})
   watch(%r{config/.+\.rb$})
 end
-
-
