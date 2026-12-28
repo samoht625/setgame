@@ -126,7 +126,10 @@ module Reminder
     summaries = {}
     # A finish accepted just before the cutoff may still be on its way into the database.
     DailyPuzzle.settle_finishes!
-    Account.with_reminder.find_each do |account|
+    deal_on = DailyPuzzle.today(now).date
+    todays = ReminderDelivery.where(deal_on: deal_on).or(ReminderDelivery.where(local_on: deal_on))
+    handled = todays.where.not(id: todays.retryable.select(:id)).select(:account_id)
+    Account.with_reminder.where.not(id: handled).find_each do |account|
       plan = due(account, now: now, summaries: summaries)
       next unless plan
 
