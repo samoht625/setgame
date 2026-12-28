@@ -29,7 +29,7 @@ module ApplicationHelper
     safe_join([
       tag.script({ imports: imports }.to_json.html_safe, type: "importmap", nonce: content_security_policy_nonce),
       *preloads.map { |chunk| tag.link(rel: "modulepreload", href: paths[chunk]) },
-      javascript_include_tag(entry, type: "module")
+      javascript_include_tag(entry, type: "module", preload_links_header: false)
     ], "\n")
   end
 

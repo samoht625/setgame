@@ -108,7 +108,7 @@ const App: React.FC = () => {
       <div className={APP_SHELL}>
         <CardSymbols />
         <Header mode={mode} onSwitchMode={switchMode} othersOnline={othersOnline} />
-        <ErrorBoundary key={mode}>
+        <ErrorBoundary resetKey={mode}>
           <Suspense fallback={null}>
             <Game />
           </Suspense>

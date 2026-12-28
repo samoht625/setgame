@@ -1,6 +1,6 @@
 import React from 'react'
 
-type Props = { children: React.ReactNode }
+type Props = { children: React.ReactNode; resetKey?: string }
 
 /** Keeps a crash in one part of the page from leaving it blank. */
 export default class ErrorBoundary extends React.Component<Props, { failed: boolean }> {
@@ -8,6 +8,10 @@ export default class ErrorBoundary extends React.Component<Props, { failed: bool
 
   static getDerivedStateFromError() {
     return { failed: true }
+  }
+
+  componentDidUpdate(previous: Props) {
+    if (this.state.failed && previous.resetKey !== this.props.resetKey) this.setState({ failed: false })
   }
 
   componentDidCatch(error: unknown) {
