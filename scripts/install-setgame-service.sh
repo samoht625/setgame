@@ -22,13 +22,9 @@ if [[ ! -f "$ROOT/deploy/setgame.env" ]] || ! grep -qE '^RAILS_MASTER_KEY=' "$RO
   echo "WARNING: set RAILS_MASTER_KEY in $ROOT/deploy/setgame.env before relying on this service." >&2
 fi
 
-pkill -f "puma.*7778" 2>/dev/null || true
-if command -v fuser >/dev/null 2>&1; then
-  fuser -ks 7778/tcp 2>/dev/null || true
-fi
-
 systemctl --user daemon-reload
-systemctl --user enable --now setgame.service
+systemctl --user enable setgame.service
+systemctl --user restart setgame.service
 
 if ! loginctl show-user "$(id -un)" -p Linger 2>/dev/null | grep -q 'Linger=yes'; then
   echo "Enabling linger so the service starts at boot without a login session…"
