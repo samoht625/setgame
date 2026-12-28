@@ -61,17 +61,28 @@ class DailyPuzzle
   end
   private_class_method :hold_write_lock
 
+  LAUNCH_DATE_KEY = "daily_launch_date"
+
   # The first day anyone played a Daily Deal (day #1); nil before then.
-  # Once a Daily Deal exists, the launch date never changes, so memoize it.
+  # It is pinned in SiteSetting, so numbering survives the loss of that game.
   def self.launch_date
     return @launch_date if @launch_date
 
-    date = SoloGame.where.not(daily_on: nil).minimum(:daily_on)
+    pinned = SiteSetting.get(LAUNCH_DATE_KEY)
+    date = pinned ? Date.iso8601(pinned) : SoloGame.where.not(daily_on: nil).minimum(:daily_on)
     @launch_date = date if date
+  end
+
+  def self.pin_launch_date(date)
+    return if @launch_pinned
+
+    @launch_date = Date.iso8601(SiteSetting.pin(LAUNCH_DATE_KEY, (launch_date || date).iso8601))
+    @launch_pinned = true
   end
 
   def self.reset_launch_date!
     @launch_date = nil
+    @launch_pinned = false
   end
 
   # Consecutive completed days ending today, or ending yesterday while today's
@@ -122,6 +133,7 @@ class DailyPuzzle
   def start_ranked_game(player_id)
     return nil if attempted?(player_id)
 
+    self.class.pin_launch_date(date)
     SoloGame.create!(
       id: SecureRandom.uuid,
       player_id: player_id,

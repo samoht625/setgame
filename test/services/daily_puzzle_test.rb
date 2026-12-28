@@ -140,6 +140,15 @@ class DailyPuzzleTest < ActiveSupport::TestCase
     assert_nil DailyPuzzle.launch_date
   end
 
+  test "the launch date stays pinned after the first game is gone" do
+    day = Date.new(2026, 10, 1)
+    DailyPuzzle.new(day).start_ranked_game(SecureRandom.uuid)
+    SoloGame.delete_all
+    DailyPuzzle.reset_launch_date!
+    assert_equal day, DailyPuzzle.launch_date
+    assert_equal 3, DailyPuzzle.new(day + 2).number
+  end
+
   test "daily_leaderboard omits events JSON blobs while accurately computing replay?" do
     day = Date.new(2026, 10, 3)
     at = Time.utc(2026, 10, 4, 1)
