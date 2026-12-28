@@ -30,6 +30,12 @@ jobs:
         run: |
           bin/rails db:prepare
           bin/rails test
+      - name: Production boot check
+        env:
+          RAILS_ENV: production
+          SECRET_KEY_BASE_DUMMY: "1"
+          DATABASE_PATH: ${{ runner.temp }}/production.sqlite3
+        run: bin/rails db:prepare
       - name: Typecheck
         run: yarn typecheck
       - name: Rules and game checks

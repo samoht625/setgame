@@ -26,7 +26,7 @@ After `git pull` on the host, always run:
 
 In order, it:
 
-1. Creates `deploy/setgame.env` from the example if it is missing, and adds any missing `DATABASE_PATH`, `WEB_CONCURRENCY=1`, `RAILS_MAX_THREADS` and `NODE_BINARY`.
+1. Creates `deploy/setgame.env` from the example if it is missing, and adds any missing `DATABASE_PATH`, `WEB_CONCURRENCY=0`, `RAILS_MAX_THREADS` and `NODE_BINARY`.
 2. Creates the data directory, and copies a legacy `storage/production.sqlite3` there once if one exists.
 3. Saves the current assets and a copy of the database for rollback, and writes a `predeploy` backup to the NAS.
 4. Runs `bundle install` in deployment mode into `vendor/bundle`, without the development and test groups.
@@ -63,7 +63,7 @@ It runs `set-prod.sh` without the restart, enables and starts `setgame.service`,
 | --- | --- |
 | `RAILS_MASTER_KEY` | Required. Decrypts `config/credentials.yml.enc`. |
 | `DATABASE_PATH` | Absolute path to the SQLite file, outside the checkout. |
-| `WEB_CONCURRENCY` | Must stay `1`. One Puma process owns the multiplayer table and the SQLite writes. |
+| `WEB_CONCURRENCY` | `0`. `config/puma.rb` always runs Puma as one process, which owns the multiplayer table, the in-memory caches and the SQLite writes. |
 | `RESEND_API_KEY` | Sends sign-in links and reminders through Resend. Without it, sign-in is switched off in production and the reminder job refuses to run. |
 | `SETGAME_MAIL_FROM` | The From address for that email. Defaults to `Set Daily <deal@setdaily.app>`. See [Email sender](#email-sender). |
 | `SETGAME_SIGN_IN` | Set to `off` to switch sign-in off even with a key. |
