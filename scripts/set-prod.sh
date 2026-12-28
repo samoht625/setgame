@@ -72,6 +72,13 @@ schema_version() {
 # Saves what a rollback needs: the running release's assets and its database.
 save_rollback_point() {
   PREVIOUS_COMMIT="$(cat "$STATE_DIR/current-commit" 2>/dev/null || true)"
+  if [[ -z "$PREVIOUS_COMMIT" ]]; then
+    # The first deploy with rollback support: fall back to where the last pull started.
+    PREVIOUS_COMMIT="$(git -C "$ROOT" rev-parse --verify -q ORIG_HEAD || true)"
+    if [[ -n "$PREVIOUS_COMMIT" ]] && ! git -C "$ROOT" merge-base --is-ancestor "$PREVIOUS_COMMIT" HEAD; then
+      PREVIOUS_COMMIT=""
+    fi
+  fi
   rm -rf "$STATE_DIR/rollback"
   mkdir -p "$STATE_DIR/rollback"
   for dir in public/assets app/assets/builds; do
