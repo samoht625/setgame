@@ -57,7 +57,7 @@ build_assets() {
     echo "set-prod: yarn is required (yarn.lock pins JS dependencies)" >&2
     return 1
   fi
-  yarn install --frozen-lockfile
+  yarn install --frozen-lockfile --production=false
   yarn build
   yarn build:css
 
@@ -161,7 +161,7 @@ rollback() {
       cp -a "$STATE_DIR/rollback/$dir" "$ROOT/$dir"
     fi
   done
-  yarn install --frozen-lockfile >/dev/null 2>&1
+  yarn install --frozen-lockfile --production=false >/dev/null 2>&1
   bundle install --quiet
   if [[ -f "$STATE_DIR/rollback/setgame.service" ]]; then
     install -m 0644 "$STATE_DIR/rollback/setgame.service" "$UNIT_DIR/setgame.service"
