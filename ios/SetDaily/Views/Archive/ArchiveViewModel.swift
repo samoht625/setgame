@@ -121,6 +121,7 @@ public final class ArchiveViewModel {
             return pairs
         }
 
+        let cache = self.cache
         let uncached = targets.filter { target in
             let key = CacheKey.archiveDay(kind: target.kind, number: target.number)
             return !cache.contains(key: key) && !inFlightDayKeys.contains(key)
@@ -129,7 +130,6 @@ public final class ArchiveViewModel {
 
         prefetchTask?.cancel()
         let api = appState.api
-        let cache = self.cache
 
         for target in uncached {
             inFlightDayKeys.insert(CacheKey.archiveDay(kind: target.kind, number: target.number))
