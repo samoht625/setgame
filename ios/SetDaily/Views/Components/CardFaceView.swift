@@ -31,7 +31,8 @@ public struct CardFaceView: View {
             let offsetY = (size.height - Self.viewHeight * scale) / 2.0
 
             let spacing = Self.shapeSpacing[attrs.shape.rawValue]
-            let strokeWidth = Self.outlineWidth[attrs.shading.rawValue] * scale
+            let strokeWidth = max(0.85, Self.outlineWidth[attrs.shading.rawValue] * scale)
+            let stripeStrokeWidth = max(0.7, 3.5 * scale)
             let outlineStyle = StrokeStyle(lineWidth: strokeWidth, lineCap: .round, lineJoin: .round)
 
             for index in 0..<attrs.count {
@@ -61,7 +62,7 @@ public struct CardFaceView: View {
                         layer.stroke(
                             transformedStripes,
                             with: .color(ink),
-                            style: StrokeStyle(lineWidth: 3.5 * scale, lineCap: .butt, lineJoin: .miter)
+                            style: StrokeStyle(lineWidth: stripeStrokeWidth, lineCap: .butt, lineJoin: .miter)
                         )
                     }
                     context.stroke(transformedPath, with: .color(ink), style: outlineStyle)
@@ -158,6 +159,7 @@ public struct SetCardButton: View {
     public let cardId: Int
     public let highlight: CardHighlightState
     public let isDisabled: Bool
+    public let cornerRadius: CGFloat
     public let onTap: () -> Void
 
     @State private var shakeTrigger: CGFloat = 0
@@ -166,20 +168,22 @@ public struct SetCardButton: View {
         cardId: Int,
         highlight: CardHighlightState,
         isDisabled: Bool = false,
+        cornerRadius: CGFloat = 12,
         onTap: @escaping () -> Void
     ) {
         self.cardId = cardId
         self.highlight = highlight
         self.isDisabled = isDisabled
+        self.cornerRadius = cornerRadius
         self.onTap = onTap
     }
 
     public var body: some View {
         Button(action: onTap) {
             CardFaceView(cardId: cardId, decorative: true)
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                         .strokeBorder(borderColor, lineWidth: borderWidth)
                 )
                 .shadow(color: shadowColor, radius: shadowRadius, x: 0, y: highlight == .completed ? 0 : 2)

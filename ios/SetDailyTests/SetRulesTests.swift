@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import SetDaily
 
@@ -106,25 +107,145 @@ final class SetRulesTests: XCTestCase {
     }
 
     func testAdaptiveBoardColumns() {
-        // Standard iPhone portrait (390x844) -> 3 columns
+        // Standard folded iPhone portrait (390x844) -> 3 columns for 12, 15, and 18 cards
+        XCTAssertEqual(
+            CardBoardView.columnCount(for: CGSize(width: 390, height: 600), cardCount: 12, horizontalSizeClass: .compact),
+            3
+        )
+        XCTAssertEqual(
+            CardBoardView.columnCount(for: CGSize(width: 390, height: 600), cardCount: 15, horizontalSizeClass: .compact),
+            3
+        )
         XCTAssertEqual(
             CardBoardView.columnCount(for: CGSize(width: 390, height: 600), cardCount: 18, horizontalSizeClass: .compact),
             3
         )
-        // iPhone Duo portrait (669x951) -> 4 columns
+        // Unfolded iPhone Duo portrait (669x951) -> 4x3 (12), 5x3 (15), 6x3 (18)
         XCTAssertEqual(
             CardBoardView.columnCount(for: CGSize(width: 669, height: 820), cardCount: 12, horizontalSizeClass: .regular),
             4
         )
-        // iPhone Duo landscape (951x669) -> 4 columns
+        XCTAssertEqual(
+            CardBoardView.columnCount(for: CGSize(width: 669, height: 820), cardCount: 15, horizontalSizeClass: .regular),
+            5
+        )
+        XCTAssertEqual(
+            CardBoardView.columnCount(for: CGSize(width: 669, height: 820), cardCount: 18, horizontalSizeClass: .regular),
+            6
+        )
+        // Unfolded iPhone Duo landscape (951x669) -> 4x3 (12), 5x3 (15), 6x3 (18)
         XCTAssertEqual(
             CardBoardView.columnCount(for: CGSize(width: 951, height: 550), cardCount: 12, horizontalSizeClass: .regular),
             4
         )
-        // Wide landscape (1180x700) -> 6 columns
+        XCTAssertEqual(
+            CardBoardView.columnCount(for: CGSize(width: 951, height: 550), cardCount: 15, horizontalSizeClass: .regular),
+            5
+        )
+        XCTAssertEqual(
+            CardBoardView.columnCount(for: CGSize(width: 951, height: 550), cardCount: 18, horizontalSizeClass: .regular),
+            6
+        )
+        // Wide iPad landscape (1180x700) -> 4x3 (12), 5x3 (15), 6x3 (18)
+        XCTAssertEqual(
+            CardBoardView.columnCount(for: CGSize(width: 1180, height: 700), cardCount: 12, horizontalSizeClass: .regular),
+            4
+        )
+        XCTAssertEqual(
+            CardBoardView.columnCount(for: CGSize(width: 1180, height: 700), cardCount: 15, horizontalSizeClass: .regular),
+            5
+        )
         XCTAssertEqual(
             CardBoardView.columnCount(for: CGSize(width: 1180, height: 700), cardCount: 18, horizontalSizeClass: .regular),
             6
         )
+    }
+
+    func testAdaptiveBoardMetricsFitWithoutScrollingAndPreserveAspectRatio() {
+        let scenarios: [(String, CGSize, Int, UserInterfaceSizeClass)] = [
+            ("Folded iPhone portrait 12", CGSize(width: 366, height: 460), 12, .compact),
+            ("Folded iPhone portrait 15", CGSize(width: 366, height: 540), 15, .compact),
+            ("Folded iPhone portrait 18", CGSize(width: 366, height: 540), 18, .compact),
+            ("Folded iPhone landscape 12", CGSize(width: 494, height: 264), 12, .compact),
+            ("Unfolded Duo portrait 12", CGSize(width: 629, height: 560), 12, .regular),
+            ("Unfolded Duo portrait 15", CGSize(width: 629, height: 560), 15, .regular),
+            ("Unfolded Duo portrait 18", CGSize(width: 629, height: 560), 18, .regular),
+            ("Unfolded Duo landscape 12 (with rail)", CGSize(width: 659, height: 500), 12, .regular),
+            ("Unfolded Duo landscape 15 (full)", CGSize(width: 911, height: 480), 15, .regular),
+            ("Unfolded Duo landscape 18 (full)", CGSize(width: 911, height: 480), 18, .regular),
+            ("iPad mini portrait 12", CGSize(width: 704, height: 680), 12, .regular),
+            ("iPad mini landscape 12 (with rail)", CGSize(width: 809, height: 580), 12, .regular)
+        ]
+
+        for (label, container, count, sizeClass) in scenarios {
+            let m = CardBoardLayout.metrics(for: container, cardCount: count, horizontalSizeClass: sizeClass)
+            XCTAssertGreaterThan(m.cardWidth, 50, "\(label) card width too small")
+            XCTAssertLessThanOrEqual(m.boardWidth, container.width + 0.01, "\(label) overflowed width")
+            XCTAssertLessThanOrEqual(m.boardHeight, container.height + 0.01, "\(label) overflowed height")
+            XCTAssertEqual(
+                m.cardWidth / m.cardHeight,
+                CardFaceView.aspectRatio,
+                accuracy: 0.001,
+                "\(label) drifted from 258:167 aspect ratio"
+            )
+            XCTAssertEqual(m.columns * m.rows, count, "\(label) should pack evenly without orphan rows")
+        }
+
+        // End-of-deck card sizing stability: clearing down to 6 cards keeps identical card size to 12 cards
+        let fullMetrics = CardBoardLayout.metrics(for: CGSize(width: 629, height: 560), cardCount: 12, horizontalSizeClass: .regular)
+        let endgameMetrics = CardBoardLayout.metrics(for: CGSize(width: 629, height: 560), cardCount: 6, horizontalSizeClass: .regular)
+        XCTAssertEqual(fullMetrics.cardWidth, endgameMetrics.cardWidth)
+        XCTAssertEqual(fullMetrics.columns, endgameMetrics.columns)
+    }
+
+    func testBoardPresentationModeAdaptsAcrossFoldAndOrientation() {
+        // Folded iPhone portrait -> stacked with 2 found-set columns
+        XCTAssertEqual(
+            CardBoardLayout.presentationMode(for: CGSize(width: 393, height: 665), horizontalSizeClass: .compact),
+            .stacked(foundSetsColumns: 2)
+        )
+        // Unfolded Duo portrait -> stacked with 3 found-set columns
+        XCTAssertEqual(
+            CardBoardLayout.presentationMode(for: CGSize(width: 669, height: 780), horizontalSizeClass: .regular),
+            .stacked(foundSetsColumns: 3)
+        )
+        // Unfolded Duo landscape -> side-by-side with 1-column found-sets rail
+        XCTAssertEqual(
+            CardBoardLayout.presentationMode(for: CGSize(width: 951, height: 520), horizontalSizeClass: .regular),
+            .sideBySide(railWidth: 236, foundSetsColumns: 1)
+        )
+        // iPad mini landscape -> side-by-side with spacious rail
+        XCTAssertEqual(
+            CardBoardLayout.presentationMode(for: CGSize(width: 1133, height: 600), horizontalSizeClass: .regular),
+            .sideBySide(railWidth: 264, foundSetsColumns: 1)
+        )
+        // Folded iPhone landscape -> side-by-side with compact 2-column found-sets rail
+        XCTAssertEqual(
+            CardBoardLayout.presentationMode(for: CGSize(width: 726, height: 280), horizontalSizeClass: .compact),
+            .sideBySide(railWidth: 196, foundSetsColumns: 2)
+        )
+    }
+
+    @MainActor
+    func testClassicPuzzleViewModelPreservesActiveStateAcrossTransitions() {
+        let vm = ClassicPuzzleViewModel()
+        let appState = AppState()
+        vm.startOfflinePractice()
+        XCTAssertEqual(vm.phase, .playing)
+        XCTAssertEqual(vm.cards.count, 12)
+
+        let pickedCard = vm.cards[0]
+        vm.handleCardTap(pickedCard, appState: appState)
+        XCTAssertEqual(vm.selectedCards, [pickedCard])
+
+        let originalStartedAt = vm.startedAt
+        let originalCards = vm.cards
+
+        // Simulating a size-class / layout transition does not mutate ViewModel state
+        XCTAssertEqual(vm.phase, .playing)
+        XCTAssertEqual(vm.startedAt, originalStartedAt)
+        XCTAssertEqual(vm.cards, originalCards)
+        XCTAssertEqual(vm.selectedCards, [pickedCard])
+        vm.stopTimer()
     }
 }

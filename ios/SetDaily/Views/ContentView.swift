@@ -4,6 +4,9 @@ import SwiftUI
 /// with Archive and Settings presented as native sheets from the top navigation bar.
 public struct ContentView: View {
     @Environment(AppState.self) private var appState
+    @State private var puzzleViewModel = ClassicPuzzleViewModel()
+    @State private var dailyViewModel = DailyDealViewModel()
+    @State private var practiceViewModel = PracticeViewModel()
 
     public init() {}
 
@@ -12,19 +15,19 @@ public struct ContentView: View {
 
         ZStack(alignment: .bottom) {
             TabView(selection: $state.selectedTab) {
-                ClassicPuzzleView()
+                ClassicPuzzleView(viewModel: puzzleViewModel)
                     .tabItem {
                         tabLabel(for: .puzzle, selected: state.selectedTab == .puzzle)
                     }
                     .tag(AppTab.puzzle)
 
-                DailyDealView()
+                DailyDealView(viewModel: dailyViewModel)
                     .tabItem {
                         tabLabel(for: .daily, selected: state.selectedTab == .daily)
                     }
                     .tag(AppTab.daily)
 
-                PracticeView()
+                PracticeView(viewModel: practiceViewModel)
                     .tabItem {
                         tabLabel(for: .practice, selected: state.selectedTab == .practice)
                     }

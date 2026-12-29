@@ -51,6 +51,8 @@ public struct HowToPlaySheet: View {
                             .strokeBorder(SetDailyTheme.subtleBorder, lineWidth: 1)
                     )
                 }
+                .frame(maxWidth: 640)
+                .frame(maxWidth: .infinity)
                 .padding(20)
             }
             .background(SetDailyTheme.pageBackground)
@@ -84,6 +86,7 @@ public struct HowToPlaySheet: View {
                         )
                 }
             }
+            .frame(maxWidth: 380)
 
             Text(subtitle)
                 .font(.caption)
