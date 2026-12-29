@@ -1,7 +1,123 @@
 import SwiftUI
 
+/// Sizes the two Compare boards to the space between the scoreboard and the
+/// controls, side by side or stacked, whichever gives the larger cards.
+public struct CompareBoardLayout: Equatable {
+    public static let cardSpacing: CGFloat = 4
+    public static let boardSpacing: CGFloat = 16
+    /// Room for the player name shown above each board when they are stacked.
+    public static let captionHeight: CGFloat = 24
+    /// Below this the sheet scrolls instead of shrinking the boards further.
+    public static let minimumContentHeight: CGFloat = 520
+
+    public let isStacked: Bool
+    public let columns: Int
+    public let cardWidth: CGFloat
+
+    public var boardWidth: CGFloat {
+        cardWidth * CGFloat(columns) + Self.cardSpacing * CGFloat(columns - 1)
+    }
+
+    public var cardHeight: CGFloat {
+        cardWidth / CardFaceView.aspectRatio
+    }
+
+    public func gridHeight(cardCount: Int) -> CGFloat {
+        let rows = Self.rows(cardCount: cardCount, columns: columns)
+        return cardHeight * CGFloat(rows) + Self.cardSpacing * CGFloat(rows - 1)
+    }
+
+    public func boardHeight(cardCount: Int) -> CGFloat {
+        gridHeight(cardCount: cardCount) + (isStacked ? Self.captionHeight : 0)
+    }
+
+    /// Height both boards take together, including the gap between stacked boards.
+    public func totalHeight(cardCount: Int) -> CGFloat {
+        let board = boardHeight(cardCount: cardCount)
+        return isStacked ? board * 2 + Self.boardSpacing : board
+    }
+
+    /// The same arrangement with smaller cards for a board that holds more cards
+    /// than the layout reserved room for, so only that board changes size.
+    public func shrunk(toFit cardCount: Int, reservedFor reservedCount: Int) -> CompareBoardLayout {
+        let rows = Self.rows(cardCount: cardCount, columns: columns)
+        guard rows > Self.rows(cardCount: reservedCount, columns: columns) else { return self }
+        let height = gridHeight(cardCount: reservedCount)
+        let byHeight = (height - Self.cardSpacing * CGFloat(rows - 1)) / CGFloat(rows) * CardFaceView.aspectRatio
+        return CompareBoardLayout(isStacked: isStacked, columns: columns, cardWidth: max(0, min(cardWidth, byHeight)))
+    }
+
+    public static func fitting(_ size: CGSize, cardCount: Int) -> CompareBoardLayout {
+        let count = max(cardCount, 1)
+        var best = CompareBoardLayout(isStacked: false, columns: 3, cardWidth: 0)
+        for isStacked in [false, true] {
+            for columns in [3, 4] {
+                let rows = Self.rows(cardCount: count, columns: columns)
+                let maxWidth = isStacked ? size.width : (size.width - boardSpacing) / 2
+                let maxHeight = isStacked ? (size.height - boardSpacing) / 2 - captionHeight : size.height
+                let byWidth = (maxWidth - cardSpacing * CGFloat(columns - 1)) / CGFloat(columns)
+                let byHeight = (maxHeight - cardSpacing * CGFloat(rows - 1)) / CGFloat(rows) * CardFaceView.aspectRatio
+                let cardWidth = max(0, min(byWidth, byHeight))
+                if cardWidth > best.cardWidth {
+                    best = CompareBoardLayout(isStacked: isStacked, columns: columns, cardWidth: cardWidth)
+                }
+            }
+        }
+        return best
+    }
+
+    private static func rows(cardCount: Int, columns: Int) -> Int {
+        max(1, (cardCount + columns - 1) / columns)
+    }
+}
+
+/// Shared frame of the Compare sheet and its skeleton: scoreboard on top,
+/// controls at the bottom, and the two boards sized to what is left between.
+struct CompareFrame<Header: View, Board: View, Controls: View>: View {
+    let cardCount: Int
+    @ViewBuilder let header: () -> Header
+    @ViewBuilder let board: (_ index: Int, _ layout: CompareBoardLayout) -> Board
+    @ViewBuilder let controls: () -> Controls
+
+    var body: some View {
+        GeometryReader { proxy in
+            ScrollView {
+                VStack(spacing: 20) {
+                    header()
+
+                    GeometryReader { area in
+                        let layout = CompareBoardLayout.fitting(area.size, cardCount: cardCount)
+                        let stack = layout.isStacked
+                            ? AnyLayout(VStackLayout(spacing: CompareBoardLayout.boardSpacing))
+                            : AnyLayout(HStackLayout(alignment: .top, spacing: CompareBoardLayout.boardSpacing))
+                        let boardHeight = layout.boardHeight(cardCount: cardCount)
+
+                        stack {
+                            board(0, layout).frame(width: layout.boardWidth, height: boardHeight, alignment: .top)
+                            board(1, layout).frame(width: layout.boardWidth, height: boardHeight, alignment: .top)
+                        }
+                        .frame(width: area.size.width, height: area.size.height)
+                    }
+
+                    controls()
+                }
+                .readableColumn(maxWidth: DailyCompareSheet.contentWidth)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 16)
+                .frame(height: max(proxy.size.height, CompareBoardLayout.minimumContentHeight))
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
+    }
+}
+
 /// Claim-by-claim Daily Deal Replay Compare sheet (`GET /api/daily/compare`).
 public struct DailyCompareSheet: View {
+    static let contentWidth: CGFloat = 860
+    /// Boards are always sized for a full board, so neither the deck running out
+    /// nor three extra cards on one board moves or resizes the other board.
+    static let fullBoardCount = 12
+
     public let date: String
     public let number: Int
     public let opponent: DailyEntry
@@ -108,87 +224,77 @@ public struct DailyCompareSheet: View {
         let theirFrame = DailyReplayEngine.frameAt(boards: theirBoards, claims: comparison.them.claims, at: t, flashMs: flashMs)
         let segments = DailyReplayEngine.leadSegments(me: myTiming, them: theirTiming)
 
-        return ScrollView {
-            VStack(spacing: 16) {
-                // Scoreboard header
-                HStack {
-                    teamBadge(name: "You", run: comparison.me, color: SetDailyTheme.replayMe, alignment: .trailing)
-                    Spacer()
-                    VStack(spacing: 2) {
-                        Text("\(myFrame.sets) – \(theirFrame.sets)")
-                            .font(.title.weight(.bold).monospacedDigit())
-                            .foregroundStyle(SetDailyTheme.primaryText)
-                        Text(TimeFormatting.formatTime(t))
-                            .font(.caption.weight(.medium).monospacedDigit())
-                            .foregroundStyle(SetDailyTheme.secondaryText)
-                    }
-                    Spacer()
-                    teamBadge(name: opponentName, run: comparison.them, color: SetDailyTheme.replayThem, alignment: .leading)
+        return CompareFrame(cardCount: Self.fullBoardCount) {
+            HStack {
+                teamBadge(name: "You", run: comparison.me, color: SetDailyTheme.replayMe, alignment: .leading)
+                Spacer()
+                VStack(spacing: 2) {
+                    Text("\(myFrame.sets) – \(theirFrame.sets)")
+                        .font(.title.weight(.bold).monospacedDigit())
+                        .foregroundStyle(SetDailyTheme.primaryText)
+                    Text(TimeFormatting.formatTime(t))
+                        .font(.footnote.monospacedDigit())
+                        .foregroundStyle(SetDailyTheme.secondaryText)
                 }
-                .padding(.horizontal, 8)
-
-                // Dual mini boards
-                HStack(alignment: .top, spacing: 12) {
-                    miniBoard(
-                        title: "Your board",
-                        frame: myFrame,
-                        accent: SetDailyTheme.replayMe,
-                        finishedAt: t >= myTiming.finishMs ? comparison.me.elapsedMs : nil
-                    )
-                    miniBoard(
-                        title: "\(opponentName)’s board",
-                        frame: theirFrame,
-                        accent: SetDailyTheme.replayThem,
-                        finishedAt: t >= theirTiming.finishMs ? comparison.them.elapsedMs : nil
-                    )
-                }
-
-                // Timeline & Lead Band
-                VStack(spacing: 8) {
-                    GeometryReader { geo in
-                        let width = max(1, geo.size.width)
-                        ZStack(alignment: .leading) {
-                            // Lead band
-                            ForEach(segments) { seg in
-                                let startX = CGFloat(Double(seg.from) / endMs) * width
-                                let segW = CGFloat(Double(seg.to - seg.from) / endMs) * width
-                                let color: Color = {
-                                    switch seg.leader {
-                                    case .me: return SetDailyTheme.replayMe
-                                    case .them: return SetDailyTheme.replayThem
-                                    case .none: return SetDailyTheme.subtleBorder
-                                    }
-                                }()
-                                Rectangle()
-                                    .fill(color)
-                                    .frame(width: max(1, segW), height: 6)
-                                    .offset(x: startX)
-                            }
+                Spacer()
+                teamBadge(name: opponentName, run: comparison.them, color: SetDailyTheme.replayThem, alignment: .trailing)
+            }
+        } board: { index, layout in
+            if index == 0 {
+                miniBoard(
+                    name: "You",
+                    label: "Your board",
+                    frame: myFrame,
+                    accent: SetDailyTheme.replayMe,
+                    finishedAt: t >= myTiming.finishMs ? comparison.me.elapsedMs : nil,
+                    layout: layout
+                )
+            } else {
+                miniBoard(
+                    name: opponentName,
+                    label: "\(opponentName)’s board",
+                    frame: theirFrame,
+                    accent: SetDailyTheme.replayThem,
+                    finishedAt: t >= theirTiming.finishMs ? comparison.them.elapsedMs : nil,
+                    layout: layout
+                )
+            }
+        } controls: {
+            VStack(spacing: 12) {
+                GeometryReader { geo in
+                    let width = max(1, geo.size.width)
+                    ZStack(alignment: .leading) {
+                        ForEach(segments) { seg in
+                            let startX = CGFloat(Double(seg.from) / endMs) * width
+                            let segW = CGFloat(Double(seg.to - seg.from) / endMs) * width
+                            let color: Color = {
+                                switch seg.leader {
+                                case .me: return SetDailyTheme.replayMe
+                                case .them: return SetDailyTheme.replayThem
+                                case .none: return SetDailyTheme.subtleBorder
+                                }
+                            }()
+                            Rectangle()
+                                .fill(color)
+                                .frame(width: max(1, segW), height: 6)
+                                .offset(x: startX)
                         }
-                        .clipShape(Capsule())
                     }
-                    .frame(height: 6)
-
-                    Slider(value: $currentMs, in: 0...endMs, onEditingChanged: { editing in
-                        if editing {
-                            isPlaying = false
-                            playbackTask?.cancel()
-                        }
-                    })
-                    .tint(SetDailyTheme.setPurple)
-
-                    HStack {
-                        Text("0:00")
-                        Spacer()
-                        Text(TimeFormatting.formatTime(Int(endMs)))
-                    }
-                    .font(.caption2.monospacedDigit())
-                    .foregroundStyle(SetDailyTheme.secondaryText)
+                    .frame(width: width, alignment: .leading)
+                    .clipShape(Capsule())
                 }
-                .padding(14)
-                .background(SetDailyTheme.surfaceBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .frame(height: 6)
+                .accessibilityHidden(true)
 
-                // Playback controls
+                Slider(value: $currentMs, in: 0...endMs, onEditingChanged: { editing in
+                    if editing {
+                        isPlaying = false
+                        playbackTask?.cancel()
+                    }
+                })
+                .tint(SetDailyTheme.setPurple)
+                .accessibilityLabel("Replay position")
+
                 HStack {
                     Button {
                         togglePlayback()
@@ -200,10 +306,7 @@ public struct DailyCompareSheet: View {
                     .buttonStyle(.borderedProminent)
                     .tint(SetDailyTheme.setPurple)
                     .clipShape(Circle())
-
-                    Text("Same deal, replayed")
-                        .font(.caption)
-                        .foregroundStyle(SetDailyTheme.secondaryText)
+                    .accessibilityLabel(isPlaying ? "Pause" : "Play")
 
                     Spacer()
 
@@ -216,48 +319,54 @@ public struct DailyCompareSheet: View {
                     .frame(width: 150)
                 }
             }
-            .frame(maxWidth: 760)
-            .frame(maxWidth: .infinity)
-            .padding(16)
+            .surface()
         }
     }
 
     private func teamBadge(name: String, run: DailyReplayRun, color: Color, alignment: HorizontalAlignment) -> some View {
         VStack(alignment: alignment, spacing: 2) {
-            HStack(spacing: 5) {
+            HStack(spacing: 6) {
                 if alignment == .leading {
                     Circle().fill(color).frame(width: 8, height: 8)
                 }
                 Text(name)
-                    .font(.subheadline.weight(.semibold))
+                    .font(.headline)
                     .foregroundStyle(SetDailyTheme.primaryText)
                     .lineLimit(1)
                 if alignment == .trailing {
                     Circle().fill(color).frame(width: 8, height: 8)
                 }
             }
-            Text("\(TimeFormatting.formatTime(run.elapsedMs)) · \(TimeFormatting.ordinal(run.rank))")
-                .font(.caption2.monospacedDigit())
+            Text(TimeFormatting.formatTime(run.elapsedMs))
+                .font(.footnote.monospacedDigit())
                 .foregroundStyle(SetDailyTheme.secondaryText)
         }
     }
 
-    private func miniBoard(title: String, frame: DailyReplayEngine.ReplayFrame, accent: Color, finishedAt: Int?) -> some View {
-        let cols = Array(repeating: GridItem(.flexible(), spacing: 4), count: 3)
-        return VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 5) {
-                Circle().fill(accent).frame(width: 6, height: 6)
-                Text(title)
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(SetDailyTheme.secondaryText)
-                    .lineLimit(1)
+    private func miniBoard(
+        name: String,
+        label: String,
+        frame: DailyReplayEngine.ReplayFrame,
+        accent: Color,
+        finishedAt: Int?,
+        layout: CompareBoardLayout
+    ) -> some View {
+        let grid = layout.shrunk(toFit: frame.board.count, reservedFor: Self.fullBoardCount)
+        let cols = Array(
+            repeating: GridItem(.fixed(grid.cardWidth), spacing: CompareBoardLayout.cardSpacing),
+            count: grid.columns
+        )
+        return VStack(alignment: .leading, spacing: 0) {
+            if layout.isStacked {
+                CompareBoardCaption(name: name, color: accent)
             }
 
             ZStack {
-                LazyVGrid(columns: cols, spacing: 4) {
+                LazyVGrid(columns: cols, spacing: CompareBoardLayout.cardSpacing) {
                     ForEach(frame.board, id: \.self) { cardId in
                         let isHighlighted = frame.found?.contains(cardId) == true
                         CardFaceView(cardId: cardId, decorative: true)
+                            .frame(width: grid.cardWidth, height: grid.cardHeight)
                             .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
                             .overlay(
                                 RoundedRectangle(cornerRadius: 5, style: .continuous)
@@ -266,19 +375,18 @@ public struct DailyCompareSheet: View {
                             .opacity(frame.found != nil && !isHighlighted ? 0.45 : 1.0)
                     }
                 }
+                .frame(width: layout.boardWidth, height: layout.gridHeight(cardCount: Self.fullBoardCount), alignment: .top)
                 .opacity(finishedAt != nil ? 0.3 : 1.0)
 
                 if let finishedAt {
                     Text("Done · \(TimeFormatting.formatTime(finishedAt))")
-                        .font(.caption.weight(.semibold).monospacedDigit())
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(SetDailyTheme.surfaceBackground, in: Capsule())
-                        .shadow(radius: 3)
+                        .font(.subheadline.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(SetDailyTheme.primaryText)
                 }
             }
         }
-        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
     }
 
     private func loadReplay() async {
@@ -330,5 +438,23 @@ public struct DailyCompareSheet: View {
                 }
             }
         }
+    }
+}
+
+/// Names a board when the two are stacked and no longer sit under their scoreboard columns.
+struct CompareBoardCaption: View {
+    let name: String
+    let color: Color
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Circle().fill(color).frame(width: 8, height: 8)
+            Text(name)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(SetDailyTheme.secondaryText)
+                .lineLimit(1)
+        }
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
+        .frame(height: CompareBoardLayout.captionHeight, alignment: .top)
     }
 }

@@ -39,20 +39,15 @@ public struct HowToPlaySheet: View {
                         Text("Game Modes")
                             .font(.headline)
                             .foregroundStyle(SetDailyTheme.primaryText)
-                        modeRow(icon: AppTab.puzzle.systemImage, name: "Classic Puzzle", detail: "12 cards holding exactly 6 sets. One daily ranked try.")
+                        modeRow(icon: AppTab.puzzle.systemImage, name: "Puzzle", detail: "12 cards holding exactly 6 sets. One daily ranked try.")
                         modeRow(icon: AppTab.daily.systemImage, name: "Daily Deal", detail: "Full 81-card deck with the same seeded deal for everyone each day, plus claim-by-claim Replay Compare.")
                         modeRow(icon: AppTab.practice.systemImage, name: "Practice", detail: "Unlimited timed 81-card solo games with personal bests and period leaderboards.")
                         modeRow(icon: AppTab.archiveSystemImage, name: "Archive", detail: "Play past closed days anytime as unranked practice.")
                     }
-                    .padding(16)
-                    .background(SetDailyTheme.surfaceBackground, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .strokeBorder(SetDailyTheme.subtleBorder, lineWidth: 1)
-                    )
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .surface()
                 }
-                .frame(maxWidth: 640)
-                .frame(maxWidth: .infinity)
+                .readableColumn()
                 .padding(20)
             }
             .background(SetDailyTheme.pageBackground)
@@ -92,12 +87,8 @@ public struct HowToPlaySheet: View {
                 .font(.caption)
                 .foregroundStyle(SetDailyTheme.secondaryText)
         }
-        .padding(14)
-        .background(SetDailyTheme.surfaceBackground, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(SetDailyTheme.subtleBorder, lineWidth: 1)
-        )
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .surface()
     }
 
     private func modeRow(icon: String, name: String, detail: String) -> some View {

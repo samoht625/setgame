@@ -86,112 +86,101 @@ public struct ArchiveDayView: View {
     }
 
     private var overviewView: some View {
-        ScrollView {
-            VStack(spacing: 16) {
-                VStack(spacing: 12) {
-                    HStack(spacing: 8) {
-                        Text(TimeFormatting.shortDateLabel(detail?.date ?? date).uppercased())
-                            .font(.caption.weight(.semibold))
-                            .tracking(0.8)
-                            .foregroundStyle(SetDailyTheme.secondaryText)
-                        if let stats = detail?.stats {
-                            DifficultyPillView(stats: stats, kind: kind, title: "\(kind.displayName) #\(number)")
-                        }
+        AdaptiveScreen(clearsTabBar: false) {
+            VStack(spacing: 24) {
+                HStack(spacing: 10) {
+                    Text(TimeFormatting.shortDateLabel(detail?.date ?? date))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(SetDailyTheme.secondaryText)
+                    if let stats = detail?.stats {
+                        DifficultyPillView(stats: stats, kind: kind, title: "\(kind.displayName) #\(number)")
                     }
+                }
 
-                    if let ranked = detail?.result {
-                        Text("Your Ranked Result")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(SetDailyTheme.setPurple)
-                        Text(TimeFormatting.formatTime(ranked.elapsedMs))
-                            .font(.system(size: 44, weight: .bold, design: .rounded).monospacedDigit())
-                        if let rank = ranked.rank, let total = ranked.total {
-                            Text("#\(rank) of \(total)")
-                                .font(.subheadline.weight(.medium))
-                                .foregroundStyle(SetDailyTheme.secondaryText)
-                        }
-                        if let marks = ranked.marks, !marks.isEmpty {
-                            MarkGridView(marks: marks, large: kind == .puzzle)
-                        }
-                    } else if let practiceMs = practiceFinishedMs {
-                        Text("Practice · Not Ranked")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(SetDailyTheme.setGreen)
-                        Text(TimeFormatting.formatTime(practiceMs))
-                            .font(.system(size: 44, weight: .bold, design: .rounded).monospacedDigit())
-                        Text("\(misses) \(misses == 1 ? "miss" : "misses")")
-                            .font(.subheadline)
-                            .foregroundStyle(SetDailyTheme.secondaryText)
-                    } else {
-                        Text(kind == .puzzle ? "12 cards. 6 sets. Unranked practice." : "81-card deal. Unranked practice.")
-                            .font(.headline)
+                if let ranked = detail?.result {
+                    ResultHeader(
+                        title: "Your time",
+                        elapsedMs: ranked.elapsedMs,
+                        marks: ranked.marks,
+                        largeMarks: kind == .puzzle
+                    )
+                    if let rank = ranked.rank, let total = ranked.total {
+                        Text("#\(rank) of \(total)")
+                            .font(.title3.weight(.semibold).monospacedDigit())
                             .foregroundStyle(SetDailyTheme.primaryText)
-                            .multilineTextAlignment(.center)
                     }
+                } else if let practiceMs = practiceFinishedMs {
+                    ResultHeader(title: "Practice, not ranked", elapsedMs: practiceMs)
+                    Text("\(misses) \(misses == 1 ? "miss" : "misses")")
+                        .font(.footnote)
+                        .foregroundStyle(SetDailyTheme.secondaryText)
+                } else {
+                    Text(kind == .puzzle ? "12 cards. 6 sets. Not ranked." : "The full 81-card deck. Not ranked.")
+                        .font(.body)
+                        .foregroundStyle(SetDailyTheme.secondaryText)
+                        .multilineTextAlignment(.center)
+                }
 
+                VStack(spacing: 14) {
                     if canPlay {
                         Button {
                             startPractice()
                         } label: {
-                            Text(practiceFinishedMs != nil ? "Play Again (Unranked)" : "Start Practice")
-                                .font(.headline)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 12)
+                            PrimaryActionLabel(title: practiceFinishedMs != nil ? "Play Again" : "Play")
                         }
-                        .buttonStyle(.borderedProminent)
-                        .tint(SetDailyTheme.setPurple)
-                        .clipShape(Capsule())
+                        .primaryActionStyle()
                     }
 
                     if let sets = resolvedSets, !sets.isEmpty {
-                        Button(showingSolution ? "Hide Solution" : "Show Board & Solution") {
+                        Button(showingSolution ? "Hide Solution" : "Show Solution") {
                             withAnimation { showingSolution.toggle() }
                         }
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(SetDailyTheme.setPurple)
+                        .secondaryActionStyle()
                     }
-                }
-                .padding(20)
-                .background(SetDailyTheme.surfaceBackground, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .strokeBorder(SetDailyTheme.subtleBorder, lineWidth: 1)
-                )
-
-                if showingSolution, let sets = resolvedSets {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text(kind == .puzzle ? "All 6 Sets" : "Opening Board Sets")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(SetDailyTheme.primaryText)
-
-                        FoundSetsGridView(
-                            found: sets.map { PuzzleClaim(cards: $0, tMs: 0) },
-                            total: sets.count
-                        )
-                    }
-                    .padding(16)
-                    .background(SetDailyTheme.surfaceBackground, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                }
-
-                if let lb = detail?.leaderboard, !lb.isEmpty {
-                    LeaderboardSectionView(
-                        title: "Final Leaderboard",
-                        kind: kind,
-                        entries: lb.enumerated().map { idx, row in
-                            DailyEntry(
-                                playerId: "archive-\(idx)",
-                                displayName: row.displayName,
-                                elapsedMs: row.elapsedMs
-                            )
-                        },
-                        stats: detail?.stats,
-                        currentPlayerId: ""
-                    )
                 }
             }
-            .frame(maxWidth: 640)
-            .frame(maxWidth: .infinity)
-            .padding(16)
+            .padding(.vertical, 12)
+        } secondary: {
+            if hasOverviewDetails {
+                VStack(spacing: 16) {
+                    overviewDetails
+                }
+            }
+        }
+    }
+
+    private var hasOverviewDetails: Bool {
+        (showingSolution && resolvedSets != nil) || !(detail?.leaderboard ?? []).isEmpty
+    }
+
+    @ViewBuilder
+    private var overviewDetails: some View {
+        if showingSolution, let sets = resolvedSets {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(kind == .puzzle ? "All 6 Sets" : "Opening Board Sets")
+                    .font(.headline)
+                    .foregroundStyle(SetDailyTheme.primaryText)
+
+                FoundSetsGridView(
+                    found: sets.map { PuzzleClaim(cards: $0, tMs: 0) },
+                    total: sets.count
+                )
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .surface(padding: 20)
+        }
+
+        if let lb = detail?.leaderboard, !lb.isEmpty {
+            LeaderboardSectionView(
+                entries: lb.enumerated().map { idx, row in
+                    DailyEntry(
+                        playerId: "archive-\(idx)",
+                        displayName: row.displayName,
+                        elapsedMs: row.elapsedMs
+                    )
+                },
+                currentPlayerId: ""
+            )
         }
     }
 

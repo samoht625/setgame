@@ -48,6 +48,7 @@ public struct ContentView: View {
         }
         .sheet(isPresented: $state.showingArchiveSheet) {
             ArchiveView(viewModel: archiveViewModel)
+                .pageSizedSheet()
         }
         .sheet(isPresented: $state.showingSettingsSheet) {
             SettingsView()

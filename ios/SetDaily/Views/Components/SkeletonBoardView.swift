@@ -237,30 +237,28 @@ public struct ArchiveSkeletonListView: View {
 
     public var body: some View {
         ScrollView {
-            LazyVStack(spacing: 12) {
+            LazyVStack(spacing: 20) {
                 ForEach(0..<6, id: \.self) { _ in
-                    VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 8) {
                         Capsule()
                             .fill(SetDailyTheme.elevatedSurface)
                             .frame(width: 96, height: 12)
+                            .padding(.horizontal, 16)
 
-                        HStack(spacing: 10) {
-                            tileSkeleton
-                            tileSkeleton
+                        VStack(spacing: 0) {
+                            rowSkeleton
+                            Divider()
+                                .padding(.leading, 16)
+                            rowSkeleton
                         }
+                        .surface(padding: 0, cornerRadius: 14)
                     }
-                    .padding(14)
-                    .background(SetDailyTheme.surfaceBackground, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .strokeBorder(SetDailyTheme.subtleBorder, lineWidth: 1)
-                    )
                 }
             }
             .opacity(pulse ? 0.58 : 0.95)
-            .frame(maxWidth: 680)
-            .frame(maxWidth: .infinity)
-            .padding(16)
+            .readableColumn()
+            .padding(.horizontal, 20)
+            .padding(.vertical, 16)
         }
         .onAppear {
             withAnimation(.easeInOut(duration: 1.0).repeatForever(autoreverses: true)) {
@@ -269,18 +267,18 @@ public struct ArchiveSkeletonListView: View {
         }
     }
 
-    private var tileSkeleton: some View {
-        VStack(alignment: .leading, spacing: 8) {
+    private var rowSkeleton: some View {
+        HStack {
             Capsule()
-                .fill(SetDailyTheme.surfaceBackground)
-                .frame(width: 90, height: 14)
+                .fill(SetDailyTheme.elevatedSurface)
+                .frame(width: 120, height: 14)
+            Spacer()
             Capsule()
-                .fill(SetDailyTheme.surfaceBackground.opacity(0.75))
-                .frame(width: 72, height: 11)
+                .fill(SetDailyTheme.elevatedSurface)
+                .frame(width: 44, height: 14)
         }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(SetDailyTheme.elevatedSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .padding(.horizontal, 16)
+        .padding(.vertical, 16)
     }
 }
 
@@ -307,11 +305,6 @@ public struct ArchiveDaySkeletonView: View {
                 }
                 .padding(20)
                 .frame(maxWidth: .infinity)
-                .background(SetDailyTheme.surfaceBackground, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .strokeBorder(SetDailyTheme.subtleBorder, lineWidth: 1)
-                )
 
                 VStack(alignment: .leading, spacing: 12) {
                     Capsule()
@@ -326,17 +319,12 @@ public struct ArchiveDaySkeletonView: View {
                         .padding(.vertical, 4)
                     }
                 }
-                .padding(16)
-                .background(SetDailyTheme.surfaceBackground, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .strokeBorder(SetDailyTheme.subtleBorder, lineWidth: 1)
-                )
+                .surface()
             }
             .opacity(pulse ? 0.56 : 0.94)
-            .frame(maxWidth: 640)
-            .frame(maxWidth: .infinity)
-            .padding(16)
+            .readableColumn()
+            .padding(.horizontal, 20)
+            .padding(.vertical, 16)
         }
         .onAppear {
             withAnimation(.easeInOut(duration: 1.0).repeatForever(autoreverses: true)) {
@@ -353,52 +341,46 @@ public struct CompareSkeletonView: View {
     public init() {}
 
     public var body: some View {
-        let cols = Array(repeating: GridItem(.flexible(), spacing: 4), count: 3)
-
-        ScrollView {
-            VStack(spacing: 16) {
-                HStack {
-                    Capsule().fill(SetDailyTheme.elevatedSurface).frame(width: 78, height: 22)
-                    Spacer()
-                    Capsule().fill(SetDailyTheme.elevatedSurface).frame(width: 74, height: 30)
-                    Spacer()
-                    Capsule().fill(SetDailyTheme.elevatedSurface).frame(width: 78, height: 22)
+        CompareFrame(cardCount: DailyCompareSheet.fullBoardCount) {
+            HStack {
+                Capsule().fill(SetDailyTheme.elevatedSurface).frame(width: 78, height: 22)
+                Spacer()
+                Capsule().fill(SetDailyTheme.elevatedSurface).frame(width: 74, height: 30)
+                Spacer()
+                Capsule().fill(SetDailyTheme.elevatedSurface).frame(width: 78, height: 22)
+            }
+            .frame(height: 54)
+        } board: { _, layout in
+            let cols = Array(
+                repeating: GridItem(.fixed(layout.cardWidth), spacing: CompareBoardLayout.cardSpacing),
+                count: layout.columns
+            )
+            VStack(alignment: .leading, spacing: 0) {
+                if layout.isStacked {
+                    Capsule()
+                        .fill(SetDailyTheme.elevatedSurface)
+                        .frame(width: 80, height: 12)
+                        .frame(height: CompareBoardLayout.captionHeight, alignment: .top)
                 }
-                .padding(.horizontal, 8)
-
-                HStack(alignment: .top, spacing: 12) {
-                    ForEach(0..<2, id: \.self) { _ in
-                        VStack(alignment: .leading, spacing: 6) {
-                            Capsule().fill(SetDailyTheme.elevatedSurface).frame(width: 80, height: 12)
-                            LazyVGrid(columns: cols, spacing: 4) {
-                                ForEach(0..<12, id: \.self) { _ in
-                                    RoundedRectangle(cornerRadius: 5, style: .continuous)
-                                        .fill(SetDailyTheme.surfaceBackground)
-                                        .overlay(
-                                            RoundedRectangle(cornerRadius: 5, style: .continuous)
-                                                .strokeBorder(SetDailyTheme.subtleBorder, lineWidth: 0.75)
-                                        )
-                                        .aspectRatio(CardFaceView.aspectRatio, contentMode: .fit)
-                                }
-                            }
-                        }
-                        .frame(maxWidth: .infinity)
+                LazyVGrid(columns: cols, spacing: CompareBoardLayout.cardSpacing) {
+                    ForEach(0..<DailyCompareSheet.fullBoardCount, id: \.self) { _ in
+                        RoundedRectangle(cornerRadius: 5, style: .continuous)
+                            .fill(SetDailyTheme.surfaceBackground)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                    .strokeBorder(SetDailyTheme.subtleBorder, lineWidth: 0.75)
+                            )
+                            .frame(width: layout.cardWidth, height: layout.cardHeight)
                     }
                 }
-
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(SetDailyTheme.surfaceBackground)
-                    .frame(height: 78)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .strokeBorder(SetDailyTheme.subtleBorder, lineWidth: 1)
-                    )
+                .frame(width: layout.boardWidth, height: layout.gridHeight(cardCount: DailyCompareSheet.fullBoardCount), alignment: .top)
             }
-            .opacity(pulse ? 0.56 : 0.94)
-            .frame(maxWidth: 760)
-            .frame(maxWidth: .infinity)
-            .padding(16)
+        } controls: {
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .fill(SetDailyTheme.surfaceBackground)
+                .frame(height: 153)
         }
+        .opacity(pulse ? 0.56 : 0.94)
         .onAppear {
             withAnimation(.easeInOut(duration: 1.0).repeatForever(autoreverses: true)) {
                 pulse = true

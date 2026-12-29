@@ -30,10 +30,14 @@ env:
   IOS_BUNDLE_ID: "app.setdaily.ios"
   IOS_PROJECT: "ios/SetDaily.xcodeproj"
   IOS_SCHEME: "SetDaily"
+  # iPhone Duo first appears in the iOS 27.1 SDK. Archives built with Xcode 26.6
+  # (iOS 26.5 SDK) ran letterboxed in iPhone compatibility mode on the unfolded
+  # Duo even though the target has been Universal since the first build.
+  DEVELOPER_DIR: "/Applications/Xcode_27.2.app/Contents/Developer"
 
 jobs:
   testflight:
-    runs-on: macos-26
+    runs-on: xcode-27
     steps:
       - uses: actions/checkout@v4
 

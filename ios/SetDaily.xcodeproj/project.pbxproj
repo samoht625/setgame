@@ -29,6 +29,8 @@
 		7E3F5A10C2B94D6E8A1F0C32 /* FocusedGameplayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E3F5A10C2B94D6E8A1F0C31 /* FocusedGameplayView.swift */; };
 		09740E139224DFA3774E2A35 /* HowToPlaySheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F1181FF5182A40E4AFBDBD3 /* HowToPlaySheet.swift */; };
 		EBD2961662704FD48693994A /* LeaderboardSectionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F69090F9C9E54517FD9FCFBA /* LeaderboardSectionView.swift */; };
+		5C1E7A20D4B84F1A9E3C6D04 /* HeroViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C1E7A20D4B84F1A9E3C6D03 /* HeroViews.swift */; };
+		5C1E7A20D4B84F1A9E3C6D02 /* ScreenLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C1E7A20D4B84F1A9E3C6D01 /* ScreenLayout.swift */; };
 		CD840650F445688447A922CB /* MarkGridView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8490AE877ECC8963A86506E /* MarkGridView.swift */; };
 		E6BE4E29DF422D6232DA53F5 /* WordmarkHeaderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A16F2F2F0A924D429D739EC /* WordmarkHeaderView.swift */; };
 		A1B2C3D4E5F60718293A4B12 /* SkeletonBoardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B02 /* SkeletonBoardView.swift */; };
@@ -87,6 +89,8 @@
 		7E3F5A10C2B94D6E8A1F0C31 /* FocusedGameplayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusedGameplayView.swift; sourceTree = "<group>"; };
 		5F1181FF5182A40E4AFBDBD3 /* HowToPlaySheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HowToPlaySheet.swift; sourceTree = "<group>"; };
 		F69090F9C9E54517FD9FCFBA /* LeaderboardSectionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LeaderboardSectionView.swift; sourceTree = "<group>"; };
+		5C1E7A20D4B84F1A9E3C6D03 /* HeroViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeroViews.swift; sourceTree = "<group>"; };
+		5C1E7A20D4B84F1A9E3C6D01 /* ScreenLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenLayout.swift; sourceTree = "<group>"; };
 		B8490AE877ECC8963A86506E /* MarkGridView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkGridView.swift; sourceTree = "<group>"; };
 		1A16F2F2F0A924D429D739EC /* WordmarkHeaderView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WordmarkHeaderView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60718293A4B02 /* SkeletonBoardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SkeletonBoardView.swift; sourceTree = "<group>"; };
@@ -230,6 +234,8 @@
 				7E3F5A10C2B94D6E8A1F0C31 /* FocusedGameplayView.swift */,
 				5F1181FF5182A40E4AFBDBD3 /* HowToPlaySheet.swift */,
 				F69090F9C9E54517FD9FCFBA /* LeaderboardSectionView.swift */,
+				5C1E7A20D4B84F1A9E3C6D03 /* HeroViews.swift */,
+				5C1E7A20D4B84F1A9E3C6D01 /* ScreenLayout.swift */,
 				B8490AE877ECC8963A86506E /* MarkGridView.swift */,
 				A1B2C3D4E5F60718293A4B02 /* SkeletonBoardView.swift */,
 				1A16F2F2F0A924D429D739EC /* WordmarkHeaderView.swift */,
@@ -408,6 +414,8 @@
 				7E3F5A10C2B94D6E8A1F0C32 /* FocusedGameplayView.swift in Sources */,
 				09740E139224DFA3774E2A35 /* HowToPlaySheet.swift in Sources */,
 				EBD2961662704FD48693994A /* LeaderboardSectionView.swift in Sources */,
+				5C1E7A20D4B84F1A9E3C6D04 /* HeroViews.swift in Sources */,
+				5C1E7A20D4B84F1A9E3C6D02 /* ScreenLayout.swift in Sources */,
 				CD840650F445688447A922CB /* MarkGridView.swift in Sources */,
 				E6BE4E29DF422D6232DA53F5 /* WordmarkHeaderView.swift in Sources */,
 				A1B2C3D4E5F60718293A4B12 /* SkeletonBoardView.swift in Sources */,

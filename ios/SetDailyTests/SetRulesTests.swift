@@ -226,6 +226,59 @@ final class SetRulesTests: XCTestCase {
         )
     }
 
+    func testScreenLayoutFillsWideCanvasesWithReadableColumns() {
+        let foldedPortrait = CGSize(width: 393, height: 660)
+        let duoPortrait = CGSize(width: 669, height: 780)
+        let duoLandscape = CGSize(width: 951, height: 520)
+        let padLandscape = CGSize(width: 1366, height: 900)
+
+        XCTAssertFalse(ScreenLayout.usesTwoColumns(for: foldedPortrait))
+        XCTAssertFalse(ScreenLayout.usesTwoColumns(for: duoPortrait))
+        XCTAssertTrue(ScreenLayout.usesTwoColumns(for: duoLandscape))
+        XCTAssertTrue(ScreenLayout.usesTwoColumns(for: padLandscape))
+
+        XCTAssertFalse(ScreenLayout.centersVertically(for: foldedPortrait))
+        XCTAssertTrue(ScreenLayout.centersVertically(for: duoPortrait))
+
+        XCTAssertEqual(ScreenLayout.contentWidth(for: foldedPortrait), 353)
+        XCTAssertEqual(ScreenLayout.contentWidth(for: duoPortrait), ScreenLayout.readableWidth)
+        XCTAssertEqual(ScreenLayout.contentWidth(for: duoLandscape), 895)
+        XCTAssertEqual(ScreenLayout.contentWidth(for: padLandscape), ScreenLayout.twoColumnWidth)
+    }
+
+    func testCompareBoardsFitTheSpaceBetweenScoreboardAndControls() {
+        let phoneArea = CGSize(width: 362, height: 460)
+        let phone = CompareBoardLayout.fitting(phoneArea, cardCount: 12)
+        XCTAssertTrue(phone.isStacked)
+        XCTAssertEqual(phone.columns, 4)
+        XCTAssertEqual(phone.boardWidth, phoneArea.width, accuracy: 0.01)
+        XCTAssertLessThanOrEqual(phone.totalHeight(cardCount: 12), phoneArea.height + 0.01)
+        let sideBySideCardWidth = ((phoneArea.width - CompareBoardLayout.boardSpacing) / 2 - CompareBoardLayout.cardSpacing * 2) / 3
+        XCTAssertGreaterThan(phone.cardWidth, sideBySideCardWidth * 1.5)
+
+        let padLandscapeArea = CGSize(width: 798, height: 290)
+        let pad = CompareBoardLayout.fitting(padLandscapeArea, cardCount: 12)
+        XCTAssertFalse(pad.isStacked)
+        XCTAssertEqual(pad.columns, 3)
+        XCTAssertLessThanOrEqual(pad.totalHeight(cardCount: 12), padLandscapeArea.height + 0.01)
+        XCTAssertLessThanOrEqual(pad.boardWidth * 2 + CompareBoardLayout.boardSpacing, padLandscapeArea.width + 0.01)
+
+        for layout in [phone, pad] {
+            XCTAssertEqual(layout.shrunk(toFit: 12, reservedFor: 12), layout)
+            XCTAssertEqual(layout.shrunk(toFit: 6, reservedFor: 12), layout)
+
+            let extraCards = layout.shrunk(toFit: 15, reservedFor: 12)
+            XCTAssertEqual(extraCards.isStacked, layout.isStacked)
+            XCTAssertEqual(extraCards.columns, layout.columns)
+            XCTAssertLessThan(extraCards.cardWidth, layout.cardWidth)
+            XCTAssertLessThanOrEqual(extraCards.gridHeight(cardCount: 15), layout.gridHeight(cardCount: 12) + 0.01)
+        }
+
+        let cramped = CompareBoardLayout.fitting(CGSize(width: 300, height: 20), cardCount: 12)
+        XCTAssertGreaterThanOrEqual(cramped.cardWidth, 0)
+        XCTAssertLessThanOrEqual(cramped.totalHeight(cardCount: 12), 20.01)
+    }
+
     @MainActor
     func testFocusedGameplayLayoutGivesBoardMoreRoom() {
         let phone = CGSize(width: 393, height: 760)

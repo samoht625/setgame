@@ -28,31 +28,7 @@ public struct PracticeView: View {
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                WordmarkToolbarItem()
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    Button {
-                        showingLeaderboard = true
-                    } label: {
-                        Image(systemName: "trophy")
-                    }
-                    .accessibilityLabel("Practice Leaderboard")
-
-                    Button {
-                        appState.showingArchiveSheet = true
-                    } label: {
-                        Image(systemName: AppTab.archiveSystemImage)
-                            .environment(\.symbolVariants, .none)
-                    }
-                    .accessibilityLabel("Archive")
-
-                    Button {
-                        appState.showingSettingsSheet = true
-                    } label: {
-                        Image(systemName: AppTab.settingsSystemImage)
-                            .environment(\.symbolVariants, .none)
-                    }
-                    .accessibilityLabel("Settings")
-                }
+                HomeToolbar(appState: appState)
             }
             .focusedGameplayChrome(isActive: viewModel.phase == .playing)
             .sheet(isPresented: $showingLeaderboard) {
@@ -65,52 +41,20 @@ public struct PracticeView: View {
     }
 
     private var idleView: some View {
-        ScrollView {
+        AdaptiveScreen {
+            StartHero(
+                title: "Practice",
+                sampleCards: [52, 56, 15],
+                message: "Clear the full 81-card deck against the clock.",
+                actionTitle: "Start Practice"
+            ) {
+                viewModel.startNewGame(appState: appState)
+            }
+        } secondary: {
             VStack(spacing: 16) {
-                VStack(spacing: 12) {
-                    Text("TIMED SOLO PRACTICE")
-                        .font(.caption.weight(.semibold))
-                        .tracking(0.8)
-                        .foregroundStyle(SetDailyTheme.secondaryText)
-
-                    Text("Clear a full 81-card deck against the clock.")
-                        .font(.headline)
-                        .foregroundStyle(SetDailyTheme.primaryText)
-                        .multilineTextAlignment(.center)
-
-                    Text("Unpaused games qualify for Today, Weekly, and Monthly practice leaderboards.")
-                        .font(.subheadline)
-                        .foregroundStyle(SetDailyTheme.secondaryText)
-                        .multilineTextAlignment(.center)
-
-                    Button {
-                        viewModel.startNewGame(appState: appState)
-                    } label: {
-                        Text("Start Practice Game")
-                            .font(.headline)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 13)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(SetDailyTheme.setPurple)
-                    .clipShape(Capsule())
-                    .frame(maxWidth: 360)
-                    .padding(.top, 4)
-                }
-                .padding(20)
-                .background(SetDailyTheme.surfaceBackground, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .strokeBorder(SetDailyTheme.subtleBorder, lineWidth: 1)
-                )
-
                 personalBestsCard
-
                 leaderboardPreviewCard
             }
-            .frame(maxWidth: 640)
-            .frame(maxWidth: .infinity)
-            .padding(16)
         }
         .refreshable {
             await viewModel.loadStats(appState: appState)
@@ -150,217 +94,151 @@ public struct PracticeView: View {
     }
 
     private var pausedOverlayView: some View {
-        VStack(spacing: 16) {
-            Image(systemName: "pause.circle.fill")
-                .font(.system(size: 44))
-                .foregroundStyle(SetDailyTheme.setPurple)
+        VStack(spacing: 20) {
             Text("Paused")
                 .font(.title2.weight(.bold))
                 .foregroundStyle(SetDailyTheme.primaryText)
-            Text("Paused runs aren’t submitted to the timed leaderboard.")
-                .font(.subheadline)
+            Text("Paused runs don’t count for the leaderboard.")
+                .font(.body)
                 .foregroundStyle(SetDailyTheme.secondaryText)
                 .multilineTextAlignment(.center)
-            HStack(spacing: 12) {
-                Button("Resume") {
+
+            VStack(spacing: 14) {
+                Button {
                     viewModel.resume()
+                } label: {
+                    PrimaryActionLabel(title: "Resume")
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(SetDailyTheme.setPurple)
-                .clipShape(Capsule())
+                .primaryActionStyle()
 
                 Button("New Deal") {
                     viewModel.startNewGame(appState: appState)
                 }
-                .buttonStyle(.bordered)
-                .clipShape(Capsule())
+                .secondaryActionStyle()
             }
         }
         .padding(28)
-        .background(SetDailyTheme.surfaceBackground, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .strokeBorder(SetDailyTheme.subtleBorder, lineWidth: 1)
-        )
-        .padding(24)
+        .readableColumn()
     }
 
     private var finishedView: some View {
-        ScrollView {
-            VStack(spacing: 16) {
-                VStack(spacing: 12) {
-                    Text("ROUND COMPLETE")
-                        .font(.caption.weight(.semibold))
-                        .tracking(0.8)
-                        .foregroundStyle(SetDailyTheme.secondaryText)
+        AdaptiveScreen {
+            VStack(spacing: 24) {
+                ResultHeader(title: "Practice", elapsedMs: viewModel.elapsedMs)
 
-                    Text(TimeFormatting.formatTime(viewModel.elapsedMs))
-                        .font(.system(size: 52, weight: .bold, design: .rounded).monospacedDigit())
-                        .foregroundStyle(SetDailyTheme.primaryText)
-
-                    if let prev = viewModel.previousBestMs, viewModel.elapsedMs < prev {
-                        Label("New Personal Best! (prev \(TimeFormatting.formatTime(prev)))", systemImage: "star.fill")
-                            .font(.caption.weight(.semibold))
+                VStack(spacing: 6) {
+                    if let previous = viewModel.previousBestMs, viewModel.elapsedMs < previous {
+                        Text("New personal best")
+                            .font(.subheadline.weight(.semibold))
                             .foregroundStyle(.orange)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 5)
-                            .background(Color.orange.opacity(0.14), in: Capsule())
                     }
-
                     Text("\(viewModel.events.count) sets · \(viewModel.misses) \(viewModel.misses == 1 ? "miss" : "misses")")
-                        .font(.subheadline)
+                        .font(.footnote)
                         .foregroundStyle(SetDailyTheme.secondaryText)
-
-                    Button {
-                        viewModel.startNewGame(appState: appState)
-                    } label: {
-                        Text("Play Again")
-                            .font(.headline)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 13)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(SetDailyTheme.setPurple)
-                    .clipShape(Capsule())
-                    .padding(.top, 4)
                 }
-                .padding(20)
-                .background(SetDailyTheme.surfaceBackground, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .strokeBorder(SetDailyTheme.subtleBorder, lineWidth: 1)
-                )
 
-                personalBestsCard
+                Button {
+                    viewModel.startNewGame(appState: appState)
+                } label: {
+                    PrimaryActionLabel(title: "Play Again")
+                }
+                .primaryActionStyle()
             }
-            .frame(maxWidth: 640)
-            .frame(maxWidth: .infinity)
-            .padding(16)
+            .padding(.vertical, 12)
+        } secondary: {
+            personalBestsCard
         }
     }
 
     private var personalBestsCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Personal Bests")
-                .font(.subheadline.weight(.semibold))
+        let bests = viewModel.personalBests
+
+        return VStack(alignment: .leading, spacing: 14) {
+            Text("Your Bests")
+                .font(.headline)
                 .foregroundStyle(SetDailyTheme.primaryText)
 
-            let bests = viewModel.personalBests
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
-                bestTile("Today", entry: bests?.daily)
-                bestTile("This Week", entry: bests?.weekly)
-                bestTile("This Month", entry: bests?.monthly)
-                bestTile("All-Time", entry: bests?.allTime)
+            HStack(alignment: .top, spacing: 8) {
+                bestColumn("Today", entry: bests?.daily)
+                bestColumn("Week", entry: bests?.weekly)
+                bestColumn("Month", entry: bests?.monthly)
+                bestColumn("All time", entry: bests?.allTime)
             }
         }
-        .padding(16)
-        .background(SetDailyTheme.surfaceBackground, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(SetDailyTheme.subtleBorder, lineWidth: 1)
-        )
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .surface(padding: 20)
     }
 
-    private func bestTile(_ label: String, entry: DailyEntry?) -> some View {
+    private func bestColumn(_ label: String, entry: DailyEntry?) -> some View {
         VStack(alignment: .leading, spacing: 4) {
+            Text(entry.map { TimeFormatting.formatTime($0.elapsedMs) } ?? "–")
+                .font(.title3.weight(.semibold).monospacedDigit())
+                .foregroundStyle(SetDailyTheme.primaryText)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
             Text(label)
                 .font(.caption)
                 .foregroundStyle(SetDailyTheme.secondaryText)
-            Text(entry.map { TimeFormatting.formatTime($0.elapsedMs) } ?? "–")
-                .font(.title3.weight(.bold).monospacedDigit())
-                .foregroundStyle(SetDailyTheme.primaryText)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
-        .background(SetDailyTheme.elevatedSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .accessibilityElement(children: .combine)
+    }
+
+    private var periodPicker: some View {
+        @Bindable var vm = viewModel
+
+        return Picker("Period", selection: $vm.selectedPeriod) {
+            ForEach(SoloLeaderboardPeriod.allCases, id: \.self) { period in
+                Text(period.label).tag(period)
+            }
+        }
+        .pickerStyle(.segmented)
+        .onChange(of: viewModel.selectedPeriod) { _, next in
+            Task { await viewModel.loadLeaderboard(period: next, appState: appState) }
+        }
     }
 
     private var leaderboardPreviewCard: some View {
-        @Bindable var vm = viewModel
-
-        return VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("Practice Leaderboard")
-                    .font(.subheadline.weight(.semibold))
+                Text("Leaderboard")
+                    .font(.headline)
                     .foregroundStyle(SetDailyTheme.primaryText)
                 Spacer()
                 Button("See all") {
                     showingLeaderboard = true
                 }
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(SetDailyTheme.setPurple)
+                .secondaryActionStyle()
             }
+            .padding(.horizontal, 10)
+            .padding(.top, 8)
 
-            Picker("Period", selection: $vm.selectedPeriod) {
-                ForEach(SoloLeaderboardPeriod.allCases, id: \.self) { period in
-                    Text(period.label).tag(period)
-                }
-            }
-            .pickerStyle(.segmented)
-            .onChange(of: viewModel.selectedPeriod) { _, next in
-                Task { await viewModel.loadLeaderboard(period: next, appState: appState) }
-            }
+            periodPicker
+                .padding(.horizontal, 10)
 
-            if viewModel.leaderboardEntries.isEmpty {
-                Text("No verified times yet for \(viewModel.selectedPeriod.label.lowercased()).")
-                    .font(.subheadline)
-                    .foregroundStyle(SetDailyTheme.secondaryText)
-                    .padding(.vertical, 6)
-            } else {
-                ForEach(Array(viewModel.leaderboardEntries.prefix(5).enumerated()), id: \.element.id) { idx, entry in
-                    HStack {
-                        Text("\(idx + 1)")
-                            .font(.caption.weight(.semibold).monospacedDigit())
-                            .foregroundStyle(SetDailyTheme.secondaryText)
-                            .frame(width: 20, alignment: .trailing)
-                        Text(entry.displayName?.isEmpty == false ? entry.displayName! : "Anonymous")
-                            .font(.subheadline)
-                            .foregroundStyle(SetDailyTheme.primaryText)
-                            .lineLimit(1)
-                        Spacer()
-                        Text(TimeFormatting.formatTime(entry.elapsedMs))
-                            .font(.subheadline.weight(.semibold).monospacedDigit())
-                            .foregroundStyle(SetDailyTheme.primaryText)
-                    }
-                    .padding(.vertical, 3)
-                }
-            }
+            LeaderboardRows(
+                entries: Array(viewModel.leaderboardEntries.prefix(5)),
+                currentPlayerId: appState.playerId
+            )
         }
-        .padding(16)
-        .background(SetDailyTheme.surfaceBackground, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(SetDailyTheme.subtleBorder, lineWidth: 1)
-        )
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .surface(padding: 10)
     }
 
     private var leaderboardSheet: some View {
-        @Bindable var vm = viewModel
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 16) {
+                    periodPicker
 
-        return NavigationStack {
-            VStack(spacing: 12) {
-                Picker("Period", selection: $vm.selectedPeriod) {
-                    ForEach(SoloLeaderboardPeriod.allCases, id: \.self) { period in
-                        Text(period.label).tag(period)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .padding(.horizontal, 16)
-                .onChange(of: viewModel.selectedPeriod) { _, next in
-                    Task { await viewModel.loadLeaderboard(period: next, appState: appState) }
-                }
-
-                ScrollView {
                     LeaderboardSectionView(
-                        title: "\(viewModel.selectedPeriod.label) Top 20",
-                        kind: .daily,
+                        title: "Top 20",
                         entries: viewModel.leaderboardEntries,
-                        stats: nil,
-                        currentPlayerId: appState.playerId,
-                        emptyText: "No verified times yet."
+                        currentPlayerId: appState.playerId
                     )
-                    .padding(16)
                 }
+                .readableColumn()
+                .padding(16)
             }
             .background(SetDailyTheme.pageBackground)
             .navigationTitle("Practice Leaderboard")
