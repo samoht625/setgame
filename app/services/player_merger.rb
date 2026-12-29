@@ -49,6 +49,7 @@ module PlayerMerger
       SoloScore.where(player_id: from).update_all(player_id: to, updated_at: now)
       PuzzleRun.where(player_id: from).update_all(player_id: to, updated_at: now)
       Feedback.where(player_id: from).update_all(player_id: to, updated_at: now)
+      DeviceToken.where(player_id: from).update_all(player_id: to, account_id: account.id, updated_at: now)
       if PlayerSetting.exists?(player_id: to)
         PlayerSetting.where(player_id: from).delete_all
       else

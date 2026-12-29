@@ -6,6 +6,7 @@
 Rails.application.config.filter_parameters += [
   :passw, :email, :secret, :token, :_key, :crypt, :salt, :certificate, :otp, :ssn, :cvv, :cvc,
   # Exact names, since these would partially match nearly everything: the
-  # reminder links' signed token (?t=) and the player key on /cable (?key=).
-  /\At\z/, /\Akey\z/
+  # reminder links' signed token (?t=), the player key on /cable (?key=), and
+  # the 6-digit sign-in code (code).
+  /\At\z/, /\Akey\z/, /\Acode\z/
 ]

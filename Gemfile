@@ -16,6 +16,8 @@ gem "jsbundling-rails"
 gem "cssbundling-rails"
 # SQLite holds accounts, sessions, scores, player settings and the multiplayer snapshot
 gem "sqlite3", "~> 2.9"
+# Direct HTTP/2 client for Apple Push Notification service (APNs)
+gem "httpx", "~> 1.3"
 
 # Use Active Model has_secure_password [https://guides.rubyonrails.org/active_model_basics.html#securepassword]
 # gem "bcrypt", "~> 3.1.7"

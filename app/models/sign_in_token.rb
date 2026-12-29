@@ -12,9 +12,19 @@ class SignInToken < ApplicationRecord
   GLOBAL_PER_HOUR = 200
   RETURN_PATHS = %w[/ /daily /puzzle /practice /m].freeze
   CAPTURE_SOURCES = %w[finish menu expired].freeze
+  CODE_PATTERN = /\A\d{6}\z/
+  MAX_CODE_ATTEMPTS = 5
 
   def self.digest(token)
     OpenSSL::Digest::SHA256.hexdigest(token.to_s)
+  end
+
+  def self.code_digest(email, code)
+    OpenSSL::HMAC.hexdigest("SHA256", code_secret, "#{email}:#{code}")
+  end
+
+  def self.code_secret
+    @code_secret ||= Rails.application.key_generator.generate_key("setgame sign in code", 32)
   end
 
   def self.rate_limited?(email:, ip:)
@@ -31,14 +41,16 @@ class SignInToken < ApplicationRecord
     end
   end
 
-  # Returns [record, raw_token].
+  # Returns [record, raw_token, raw_code].
   def self.issue!(email:, ip: nil, return_to: nil, time_zone: nil, reminder_minutes: nil, capture_source: nil, capture_kind: nil, player_id: nil)
     token = SecureRandom.urlsafe_base64(32)
+    code = format("%06d", SecureRandom.random_number(1_000_000))
     source = capture_source.to_s
     kind = capture_kind.to_s
     record = create!(
       email: email,
       token_digest: digest(token),
+      code_digest: code_digest(email, code),
       ip: ip.present? ? RateLimit.client(ip) : nil,
       return_to: RETURN_PATHS.include?(return_to) ? return_to : "/",
       time_zone: valid_time_zone(time_zone),
@@ -49,7 +61,7 @@ class SignInToken < ApplicationRecord
       expires_at: LIFETIME.from_now,
       created_at: Time.current
     )
-    [record, token]
+    [record, token, code]
   end
 
   # Uses up the token and returns its record, or nil when it's unknown,
@@ -65,6 +77,30 @@ class SignInToken < ApplicationRecord
     return nil unless where(id: record.id, used_at: nil).update_all(used_at: Time.current) == 1
 
     record.reload
+  end
+
+  # Uses up a 6-digit numeric code for an email and returns its record, or nil
+  # when unknown, expired, already used, or locked after too many failed tries.
+  def self.redeem_code(email:, code:)
+    normalized_email = Account.normalize_email(email)
+    normalized_code = code.to_s.strip
+    return nil unless normalized_email && normalized_code.match?(CODE_PATTERN)
+
+    now = Time.current
+    digest = code_digest(normalized_email, normalized_code)
+    active = where(email: normalized_email, used_at: nil)
+      .where("expires_at > ?", now)
+      .where("code_attempts < ?", MAX_CODE_ATTEMPTS)
+
+    record = active.find_by(code_digest: digest)
+    if record && ActiveSupport::SecurityUtils.secure_compare(record.code_digest, digest)
+      return record.reload if where(id: record.id, used_at: nil).update_all(used_at: now) == 1
+
+      return nil
+    end
+
+    active.update_all("code_attempts = code_attempts + 1")
+    nil
   end
 
   def usable?

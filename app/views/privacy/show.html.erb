@@ -1,0 +1,39 @@
+<% content_for :title, "Privacy Policy" %>
+<% content_for :description, "How Set Daily handles your data across setdaily.app and the Set Daily iOS app." %>
+<% content_for :site_page, "privacy" %>
+<% content_for :head, render("blog/styles") %>
+<main class="blog">
+  <header class="top">
+    <h1>Privacy Policy</h1>
+    <p class="deck">Set Daily collects only what it needs to save your streaks, rank daily games, and send reminders you ask for.</p>
+    <p class="dateline">Effective December 29, 2026 · Applies to setdaily.app, set.tido.site, and the Set Daily iOS app</p>
+  </header>
+
+  <article class="prose">
+    <p>Set Daily is an independent daily card puzzle game. We do not sell your personal information, run third-party ad networks, or track you across other apps or websites.</p>
+
+    <h2>Playing without an account</h2>
+    <p>You can play Set Daily without giving us an email address. When you play, the server assigns a random player identifier (UUID) stored on your device (in a browser cookie / local storage, or in iOS Keychain) so your streaks, preferences (such as two-card mode), and daily runs stay attached to you.</p>
+    <p>If you choose a display name for leaderboards, that name and your finished times are shown publicly on daily and practice leaderboards. Completed set timings also contribute anonymously to aggregate game statistics on <a href="/stats">/stats</a>.</p>
+
+    <h2>Optional email sign-in</h2>
+    <p>If you choose to sign in with email to sync streaks across devices or receive daily results emails, we store your email address, your preferred time zone, your reminder settings, and hashed session and sign-in tokens. Raw sign-in links, 6-digit sign-in codes, and session tokens are never stored in plain text on the server.</p>
+    <p>Sign-in emails and optional daily results emails are delivered through <a href="https://resend.com" rel="noopener noreferrer">Resend</a>. Every results email includes a one-click unsubscribe link, and you can also toggle email reminders off at any time in settings.</p>
+
+    <h2>Optional iOS push notifications</h2>
+    <p>If you turn on push notifications in the Set Daily iOS app, we store your Apple Push Notification service (APNs) device token, your chosen reminder time, and your time zone so we can notify you when today’s puzzle is ready. Push notifications are delivered directly through Apple’s APNs service.</p>
+    <p>You can change your reminder time, disable push reminders, or remove your device token at any time in the app or in iOS Settings. Push reminders and email reminders are controlled independently.</p>
+
+    <h2>Feedback and analytics</h2>
+    <p>If you submit feedback through the in-app feedback form, we store your message and any contact details you choose to include so we can respond or fix bugs.</p>
+    <p>The website uses lightweight, privacy-focused analytics without advertising cookies or cross-site tracking to understand basic page visits. The iOS app includes no third-party advertising or cross-app tracking SDKs.</p>
+
+    <h2>Data retention and deletion</h2>
+    <p>Expired sign-in tokens and inactive sessions are pruned automatically. If you want to delete your account, email address, device tokens, or play history, send a request to <a href="mailto:deal@setdaily.app">deal@setdaily.app</a> from the email address on your account (or include your player details) and we will remove it promptly.</p>
+
+    <h2>Contact</h2>
+    <p>Questions about this privacy policy? Email <a href="mailto:deal@setdaily.app">deal@setdaily.app</a>.</p>
+
+    <p class="back"><a href="/">← Back to today’s Puzzle</a></p>
+  </article>
+</main>

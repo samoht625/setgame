@@ -9,6 +9,7 @@ class Account < ApplicationRecord
   has_many :account_sessions, dependent: :destroy
   has_many :player_merges, dependent: :delete_all
   has_many :reminder_deliveries, dependent: :delete_all
+  has_many :device_tokens, dependent: :nullify
 
   validates :reminder_minutes, inclusion: { in: Reminder::TIMES }
 

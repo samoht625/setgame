@@ -1,5 +1,7 @@
 <%= @confirm ? "Tap to confirm your email and get your final rank at 12:15 AM Pacific on days you play. Confirm:" : "Sign in to Set Daily on this device:" %>
 
 <%= @url %>
-
-The link works for <%= SignInToken::LIFETIME.inspect %>. If you didn't ask for it, ignore this email.
+<% if @code.present? %>
+Or enter this 6-digit code in the app: <%= @code %>
+<% end %>
+The link<%= @code.present? ? " and code work" : " works" %> for <%= SignInToken::LIFETIME.inspect %>. If you didn't ask for it, ignore this email.

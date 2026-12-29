@@ -1,15 +1,25 @@
 # frozen_string_literal: true
 
-# The account a signed-in browser belongs to, from its session cookie.
+# The account a signed-in browser or mobile client belongs to, from its
+# Bearer token or session cookie.
 module CurrentAccount
   SESSION_COOKIE = :setgame_session
 
   private
 
+  def bearer_token
+    header = request.headers["Authorization"].to_s
+    scheme, token = header.split(" ", 2)
+    return nil unless scheme&.casecmp?("Bearer") && token.present?
+
+    token.strip
+  end
+
   def current_account_session
     return @current_account_session if defined?(@current_account_session)
 
-    @current_account_session = AccountSession.authenticate(cookies.signed[SESSION_COOKIE])
+    token = bearer_token.nil? ? cookies.signed[SESSION_COOKIE] : bearer_token
+    @current_account_session = AccountSession.authenticate(token)
   end
 
   def current_account
@@ -25,7 +35,7 @@ module CurrentAccount
   def end_account_session!
     current_account_session&.destroy
     @current_account_session = nil
-    cookies.delete(SESSION_COOKIE)
+    cookies.delete(SESSION_COOKIE) unless bearer_token.present?
   end
 
   def remember_player!(player_id)

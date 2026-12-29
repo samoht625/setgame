@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_28_000100) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_29_000200) do
   create_table "account_sessions", force: :cascade do |t|
     t.integer "account_id", null: false
     t.string "token_digest", null: false
@@ -35,6 +35,26 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_000100) do
     t.index ["email"], name: "index_accounts_on_email", unique: true
     t.index ["player_id"], name: "index_accounts_on_player_id", unique: true
     t.index ["reminder_enabled"], name: "index_accounts_on_reminder_enabled"
+  end
+
+  create_table "device_tokens", force: :cascade do |t|
+    t.string "player_id", null: false
+    t.integer "account_id"
+    t.string "token", null: false
+    t.string "platform", default: "ios", null: false
+    t.string "environment", default: "production", null: false
+    t.boolean "push_enabled", default: true, null: false
+    t.integer "reminder_minutes", default: 480, null: false
+    t.string "time_zone", default: "America/Los_Angeles", null: false
+    t.datetime "last_seen_at"
+    t.date "last_notified_on"
+    t.datetime "disabled_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["account_id"], name: "index_device_tokens_on_account_id"
+    t.index ["player_id"], name: "index_device_tokens_on_player_id"
+    t.index ["push_enabled", "disabled_at"], name: "index_device_tokens_on_push_enabled_and_disabled_at"
+    t.index ["token"], name: "index_device_tokens_on_token", unique: true
   end
 
   create_table "email_capture_events", force: :cascade do |t|
@@ -145,7 +165,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_000100) do
     t.string "capture_source"
     t.string "capture_kind"
     t.string "player_id"
+    t.string "code_digest"
+    t.integer "code_attempts", default: 0, null: false
     t.index ["created_at"], name: "index_sign_in_tokens_on_created_at"
+    t.index ["email", "code_digest"], name: "index_sign_in_tokens_on_email_and_code_digest"
     t.index ["email", "created_at"], name: "index_sign_in_tokens_on_email_and_created_at"
     t.index ["ip", "created_at"], name: "index_sign_in_tokens_on_ip_and_created_at"
     t.index ["token_digest"], name: "index_sign_in_tokens_on_token_digest", unique: true
@@ -200,6 +223,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_000100) do
   end
 
   add_foreign_key "account_sessions", "accounts"
+  add_foreign_key "device_tokens", "accounts", on_delete: :nullify
   add_foreign_key "email_capture_events", "accounts", on_delete: :nullify
   add_foreign_key "player_merges", "accounts"
   add_foreign_key "reminder_deliveries", "accounts"

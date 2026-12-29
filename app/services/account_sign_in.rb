@@ -27,6 +27,7 @@ module AccountSignIn
           PlayerMerger.merge!(from: browser_player_id, account: account) if mergeable && browser_player_id != account.player_id
           account.update!(time_zone: time_zone) if account.time_zone.blank? && time_zone.present?
         end
+        DeviceToken.where(player_id: account.player_id, account_id: nil).update_all(account_id: account.id, updated_at: Time.current)
         account
       end
     rescue ActiveRecord::RecordNotUnique
