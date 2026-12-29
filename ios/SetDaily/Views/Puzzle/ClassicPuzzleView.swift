@@ -38,29 +38,7 @@ public struct ClassicPuzzleView: View {
             .animation(.easeOut(duration: 0.2), value: viewModel.phase)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                WordmarkToolbarItem()
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    Button {
-                        appState.showingArchiveSheet = true
-                    } label: {
-                        Image(systemName: AppTab.archiveSystemImage)
-                            .environment(\.symbolVariants, .none)
-                    }
-                    .accessibilityLabel("Archive")
-                    Button {
-                        appState.showingHowToPlay = true
-                    } label: {
-                        Image(systemName: "questionmark.circle")
-                    }
-                    .accessibilityLabel("How to play")
-                    Button {
-                        appState.showingSettingsSheet = true
-                    } label: {
-                        Image(systemName: AppTab.settingsSystemImage)
-                            .environment(\.symbolVariants, .none)
-                    }
-                    .accessibilityLabel("Settings")
-                }
+                HomeToolbar(appState: appState)
             }
             .focusedGameplayChrome(isActive: viewModel.phase == .playing)
             .sheet(isPresented: $showingLeaderboardSheet) {
@@ -68,12 +46,10 @@ public struct ClassicPuzzleView: View {
                     ScrollView {
                         LeaderboardSectionView(
                             title: "Puzzle #\(viewModel.puzzleNumber)",
-                            kind: .puzzle,
                             entries: viewModel.status?.leaderboard ?? [],
-                            stats: viewModel.status?.stats,
-                            currentPlayerId: appState.playerId,
-                            emptyText: "No times yet — find all 6 sets to take the top spot."
+                            currentPlayerId: appState.playerId
                         )
+                        .readableColumn()
                         .padding(16)
                     }
                     .background(SetDailyTheme.pageBackground)
@@ -145,95 +121,29 @@ public struct ClassicPuzzleView: View {
     }
 
     private var startStageView: some View {
-        ScrollView {
-            VStack(spacing: 16) {
-                VStack(spacing: 12) {
-                    HStack(spacing: 8) {
-                        Text("PUZZLE #\(viewModel.puzzleNumber)")
-                            .font(.caption.weight(.semibold))
-                            .tracking(0.8)
-                            .foregroundStyle(SetDailyTheme.secondaryText)
-                        if let stats = viewModel.status?.stats {
-                            DifficultyPillView(stats: stats, kind: .puzzle, title: "Puzzle #\(viewModel.puzzleNumber)")
-                        }
-                    }
+        let resuming = viewModel.status?.me.attempted == true
 
-                    // Preview trio of vector Set cards
-                    HStack(spacing: 10) {
-                        ForEach([1, 41, 81], id: \.self) { cardId in
-                            CardFaceView(cardId: cardId, decorative: true)
-                                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                        .strokeBorder(SetDailyTheme.cardBorder, lineWidth: 1)
-                                )
-                        }
-                    }
-                    .frame(maxWidth: 320)
-                    .padding(.vertical, 4)
-
-                    let resuming = viewModel.status?.me.attempted == true
-                    Text(resuming ? "Pick up where you left off." : "12 cards. 6 sets. Find them all.")
-                        .font(.headline)
-                        .foregroundStyle(SetDailyTheme.primaryText)
-                    Text(resuming ? "Your clock kept running." : "One try a day, against the clock.")
-                        .font(.subheadline)
-                        .foregroundStyle(SetDailyTheme.secondaryText)
-
-                    if let streak = viewModel.status?.me.streak, streak > 0 {
-                        Label("\(streak) day streak", systemImage: "flame.fill")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.orange)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 4)
-                            .background(Color.orange.opacity(0.12), in: Capsule())
-                    }
-
-                    Button {
-                        Task { await viewModel.startGame(appState: appState) }
-                    } label: {
-                        HStack {
-                            if viewModel.isStarting {
-                                ProgressView().tint(.white)
-                            }
-                            Text(resuming ? "Continue Puzzle" : "Start Puzzle")
-                                .font(.headline)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 13)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(SetDailyTheme.setPurple)
-                    .clipShape(Capsule())
-                    .frame(maxWidth: 360)
-                    .disabled(viewModel.isStarting)
-                    .padding(.top, 4)
-                }
-                .padding(20)
-                .background(SetDailyTheme.surfaceBackground, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .strokeBorder(SetDailyTheme.subtleBorder, lineWidth: 1)
-                )
-
-                if let yesterday = viewModel.status?.me.yesterday {
-                    yesterdayBanner(yesterday)
-                }
-
-                if let status = viewModel.status {
-                    LeaderboardSectionView(
-                        title: "Today’s Leaderboard",
-                        kind: .puzzle,
-                        entries: Array(status.leaderboard.prefix(10)),
-                        stats: status.stats,
-                        currentPlayerId: appState.playerId,
-                        emptyText: "No times yet — find all 6 sets to take the top spot."
-                    )
-                }
+        return AdaptiveScreen {
+            StartHero(
+                title: "Puzzle #\(viewModel.puzzleNumber)",
+                stats: viewModel.status?.stats,
+                kind: .puzzle,
+                sampleCards: [1, 41, 81],
+                message: resuming ? "Your clock is still running." : "12 cards. 6 sets. Find them all.",
+                actionTitle: resuming ? "Continue Puzzle" : "Start Puzzle",
+                isBusy: viewModel.isStarting,
+                streak: viewModel.status?.me.streak ?? 0,
+                detail: yesterdayText
+            ) {
+                Task { await viewModel.startGame(appState: appState) }
             }
-            .frame(maxWidth: 640)
-            .frame(maxWidth: .infinity)
-            .padding(16)
+        } secondary: {
+            if let status = viewModel.status {
+                LeaderboardSectionView(
+                    entries: Array(status.leaderboard.prefix(10)),
+                    currentPlayerId: appState.playerId
+                )
+            }
         }
         .refreshable {
             await viewModel.loadStatus(appState: appState)
@@ -272,70 +182,42 @@ public struct ClassicPuzzleView: View {
         let result = viewModel.finishedResult ?? viewModel.status?.me.result
         let streak = max(viewModel.finishedStreak, viewModel.status?.me.streak ?? 0)
 
-        return ScrollView {
-            VStack(spacing: 16) {
-                VStack(spacing: 12) {
-                    Text(viewModel.isOfflinePractice ? "OFFLINE PRACTICE" : "PUZZLE #\(viewModel.puzzleNumber)")
-                        .font(.caption.weight(.semibold))
-                        .tracking(0.8)
-                        .foregroundStyle(SetDailyTheme.secondaryText)
+        return AdaptiveScreen {
+            VStack(spacing: 24) {
+                if let result {
+                    ResultHeader(
+                        title: viewModel.isOfflinePractice ? "Offline Practice" : "Puzzle #\(viewModel.puzzleNumber)",
+                        elapsedMs: result.elapsedMs,
+                        marks: result.marks,
+                        largeMarks: true
+                    )
 
-                    if let result {
-                        Text(TimeFormatting.formatTime(result.elapsedMs))
-                            .font(.system(size: 52, weight: .bold, design: .rounded).monospacedDigit())
+                    if let rank = result.rank, let total = result.total {
+                        Text("#\(rank) of \(total)")
+                            .font(.title3.weight(.semibold).monospacedDigit())
                             .foregroundStyle(SetDailyTheme.primaryText)
+                            .transition(.opacity)
+                    } else if viewModel.isSubmitting {
+                        InlineRankPlaceholder(label: "Syncing rank")
+                            .transition(.opacity)
+                    }
 
-                        if let marks = result.marks, !marks.isEmpty {
-                            MarkGridView(marks: marks, large: true)
-                                .padding(.vertical, 4)
-                        }
-
-                        HStack(spacing: 32) {
-                            if let rank = result.rank, let total = result.total {
-                                VStack(spacing: 2) {
-                                    Text("#\(rank)")
-                                        .font(.title3.weight(.bold).monospacedDigit())
-                                        .foregroundStyle(SetDailyTheme.primaryText)
-                                    Text("of \(total) today")
-                                        .font(.caption)
-                                        .foregroundStyle(SetDailyTheme.secondaryText)
-                                }
-                                .transition(.opacity)
-                            } else if viewModel.isSubmitting {
-                                InlineRankPlaceholder(label: "Syncing rank")
-                                    .transition(.opacity)
+                    if let submitError = viewModel.submitError {
+                        VStack(spacing: 6) {
+                            Text(submitError)
+                                .font(.footnote)
+                                .foregroundStyle(SetDailyTheme.setRed)
+                                .multilineTextAlignment(.center)
+                            Button("Retry Submit") {
+                                Task { await viewModel.submitFinish(appState: appState) }
                             }
-
-                            if streak > 0 {
-                                VStack(spacing: 2) {
-                                    HStack(spacing: 4) {
-                                        Image(systemName: "flame.fill")
-                                            .foregroundStyle(.orange)
-                                        Text("\(streak)")
-                                            .font(.title3.weight(.bold).monospacedDigit())
-                                            .foregroundStyle(SetDailyTheme.primaryText)
-                                    }
-                                    Text("day streak")
-                                        .font(.caption)
-                                        .foregroundStyle(SetDailyTheme.secondaryText)
-                                }
-                            }
+                            .secondaryActionStyle()
                         }
+                    }
 
-                        if let submitError = viewModel.submitError {
-                            VStack(spacing: 6) {
-                                Text(submitError)
-                                    .font(.caption)
-                                    .foregroundStyle(SetDailyTheme.setRed)
-                                Button("Retry Submit") {
-                                    Task { await viewModel.submitFinish(appState: appState) }
-                                }
-                                .font(.caption.weight(.semibold))
-                            }
-                        }
-
-                        HStack(spacing: 10) {
-                            let shareBody = TimeFormatting.shareText(
+                    VStack(spacing: 14) {
+                        ShareLink(
+                            item: TimeFormatting.shareText(
                                 kind: .puzzle,
                                 number: viewModel.puzzleNumber,
                                 elapsedMs: result.elapsedMs,
@@ -345,93 +227,47 @@ public struct ClassicPuzzleView: View {
                                 streak: streak,
                                 shareToken: result.shareToken
                             )
-                            ShareLink(item: shareBody) {
-                                Label("Share", systemImage: "square.and.arrow.up")
-                                    .font(.subheadline.weight(.semibold))
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 11)
-                            }
-                            .buttonStyle(.borderedProminent)
-                            .tint(SetDailyTheme.setPurple)
-                            .clipShape(Capsule())
-
-                            Button {
-                                appState.selectedTab = .daily
-                            } label: {
-                                Text("Daily Deal")
-                                    .font(.subheadline.weight(.semibold))
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 11)
-                            }
-                            .buttonStyle(.bordered)
-                            .clipShape(Capsule())
+                        ) {
+                            PrimaryActionLabel(title: "Share", systemImage: "square.and.arrow.up")
                         }
-                        .padding(.top, 4)
+                        .primaryActionStyle()
 
                         if viewModel.isOfflinePractice {
-                            Button("Play Another Offline Board") {
+                            Button("Play Another Board") {
                                 viewModel.startOfflinePractice()
                             }
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(SetDailyTheme.setPurple)
+                            .secondaryActionStyle()
+                        } else {
+                            Button("Play Daily Deal") {
+                                appState.selectedTab = .daily
+                            }
+                            .secondaryActionStyle()
                         }
+
+                        StreakFootnote(streak: streak, detail: yesterdayText)
                     }
                 }
-                .padding(20)
-                .background(SetDailyTheme.surfaceBackground, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .strokeBorder(SetDailyTheme.subtleBorder, lineWidth: 1)
-                )
-
-                if let yesterday = viewModel.status?.me.yesterday {
-                    yesterdayBanner(yesterday)
-                }
-
-                if let status = viewModel.status {
-                    LeaderboardSectionView(
-                        title: "Puzzle #\(status.number) Leaderboard",
-                        kind: .puzzle,
-                        entries: Array(status.leaderboard.prefix(10)),
-                        stats: status.stats,
-                        currentPlayerId: appState.playerId,
-                        emptyText: "No times yet.",
-                        onEditName: {
-                            nameDraft = appState.displayName
-                            showingNameAlert = true
-                        }
-                    )
-                }
             }
-            .frame(maxWidth: 640)
-            .frame(maxWidth: .infinity)
-            .padding(16)
+            .padding(.vertical, 12)
+        } secondary: {
+            if let status = viewModel.status {
+                LeaderboardSectionView(
+                    entries: Array(status.leaderboard.prefix(10)),
+                    currentPlayerId: appState.playerId,
+                    onEditName: {
+                        nameDraft = appState.displayName
+                        showingNameAlert = true
+                    }
+                )
+            }
         }
         .refreshable {
             await viewModel.loadStatus(appState: appState)
         }
     }
 
-    private func yesterdayBanner(_ yesterday: YesterdayStanding) -> some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text("Yesterday · Puzzle #\(yesterday.number)")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(SetDailyTheme.secondaryText)
-                Text("#\(yesterday.rank) of \(yesterday.total) · Top \(yesterday.percentile)%")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(SetDailyTheme.primaryText)
-            }
-            Spacer()
-            Text(TimeFormatting.formatTime(yesterday.elapsedMs))
-                .font(.headline.monospacedDigit())
-                .foregroundStyle(SetDailyTheme.setPurple)
-        }
-        .padding(14)
-        .background(SetDailyTheme.surfaceBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(SetDailyTheme.subtleBorder, lineWidth: 1)
-        )
+    private var yesterdayText: String? {
+        guard let yesterday = viewModel.status?.me.yesterday else { return nil }
+        return "Yesterday \(TimeFormatting.formatTime(yesterday.elapsedMs)) · #\(yesterday.rank) of \(yesterday.total)"
     }
 }

@@ -32,10 +32,6 @@ public struct DifficultyPillView: View {
                     Capsule()
                         .fill(SetDailyTheme.difficultyColor(difficulty).opacity(0.12))
                 )
-                .overlay(
-                    Capsule()
-                        .strokeBorder(SetDailyTheme.difficultyColor(difficulty).opacity(0.28), lineWidth: 0.75)
-                )
             }
             .buttonStyle(.plain)
             .accessibilityLabel("\(difficulty.label) difficulty, median \(TimeFormatting.formatTime(stats.medianMs))")

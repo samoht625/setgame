@@ -226,6 +226,23 @@ final class SetRulesTests: XCTestCase {
         )
     }
 
+    func testScreenLayoutFillsWideCanvasesWithReadableColumns() {
+        let foldedPortrait = CGSize(width: 393, height: 660)
+        let duoPortrait = CGSize(width: 669, height: 780)
+        let duoLandscape = CGSize(width: 951, height: 520)
+        let padLandscape = CGSize(width: 1366, height: 900)
+
+        XCTAssertFalse(ScreenLayout.usesTwoColumns(for: foldedPortrait))
+        XCTAssertFalse(ScreenLayout.usesTwoColumns(for: duoPortrait))
+        XCTAssertTrue(ScreenLayout.usesTwoColumns(for: duoLandscape))
+        XCTAssertTrue(ScreenLayout.usesTwoColumns(for: padLandscape))
+
+        XCTAssertEqual(ScreenLayout.contentWidth(for: foldedPortrait), 353)
+        XCTAssertEqual(ScreenLayout.contentWidth(for: duoPortrait), ScreenLayout.readableWidth)
+        XCTAssertEqual(ScreenLayout.contentWidth(for: duoLandscape), 895)
+        XCTAssertEqual(ScreenLayout.contentWidth(for: padLandscape), ScreenLayout.twoColumnWidth)
+    }
+
     @MainActor
     func testFocusedGameplayLayoutGivesBoardMoreRoom() {
         let phone = CGSize(width: 393, height: 760)

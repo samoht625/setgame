@@ -51,8 +51,9 @@ The app defaults to `https://setdaily.app`. To test against a local Rails server
 
 ### Automated CI Pipeline (GitHub Actions)
 
-`.github/workflows/ios-testflight.yml` builds, tests, and uploads `SetDaily` to TestFlight on `macos-26` using **Apple Cloud Signing** (no `.p12` certificates stored in CI and no Apple Development certificates minted per run):
+`.github/workflows/ios-testflight.yml` builds, tests, and uploads `SetDaily` to TestFlight on the `xcode-27` runner with Xcode 27.2 using **Apple Cloud Signing** (no `.p12` certificates stored in CI and no Apple Development certificates minted per run):
 
+- **Why Xcode 27**: iPhone Duo first appears in the iOS 27.1 SDK. Archives built with Xcode 26.6 (iOS 26.5 SDK) ran letterboxed in iPhone compatibility mode on the unfolded Duo, even though the target has been Universal since the first build (`TARGETED_DEVICE_FAMILY = "1,2"`, iPad orientations, `UILaunchScreen`, `UIRequiresFullScreen = false`). Building against the SDK that knows the device is the remaining fix; confirm it on a Duo with the next TestFlight build. `.github/workflows/ios.yml` keeps building and testing on `macos-26` with Xcode 26.6, so the code stays compatible with both.
 - **Triggers**:
   - `pull_request` (when `ios/**` or `.github/workflows/ios-testflight.yml` changes): runs iOS Simulator unit tests, builds the Release archive, and verifies embedded entitlements — **never** uploads to TestFlight.
   - `push` to `main` (same paths): runs tests, builds the Release archive with an auto-incremented build number, and uploads directly to TestFlight.

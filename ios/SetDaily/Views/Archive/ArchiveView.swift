@@ -37,9 +37,9 @@ public struct ArchiveView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     ScrollView {
-                        LazyVStack(spacing: 12) {
+                        LazyVStack(spacing: 20) {
                             ForEach(viewModel.rows) { row in
-                                archiveRowCard(row)
+                                archiveDaySection(row)
                             }
 
                             if viewModel.hasMorePages {
@@ -50,16 +50,15 @@ public struct ArchiveView: View {
                                         ProgressView()
                                     } else {
                                         Text("Load Older Days")
-                                            .font(.subheadline.weight(.semibold))
                                     }
                                 }
-                                .buttonStyle(.bordered)
+                                .secondaryActionStyle()
                                 .padding(.vertical, 8)
                             }
                         }
-                        .frame(maxWidth: 680)
-                        .frame(maxWidth: .infinity)
-                        .padding(16)
+                        .readableColumn()
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 16)
                     }
                     .refreshable {
                         await viewModel.loadFirstPage(appState: appState)
@@ -89,76 +88,61 @@ public struct ArchiveView: View {
         }
     }
 
-    private func archiveRowCard(_ row: ArchiveRowItem) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+    private func archiveDaySection(_ row: ArchiveRowItem) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
             Text(TimeFormatting.shortDateLabel(row.date))
-                .font(.caption.weight(.semibold))
+                .font(.footnote.weight(.semibold))
                 .foregroundStyle(SetDailyTheme.secondaryText)
+                .padding(.horizontal, 16)
 
-            HStack(spacing: 10) {
+            VStack(spacing: 0) {
                 if let puzzle = row.puzzle {
-                    dayTile(puzzle)
+                    dayRow(puzzle)
+                }
+                if row.puzzle != nil && row.daily != nil {
+                    Divider()
+                        .padding(.leading, 16)
                 }
                 if let daily = row.daily {
-                    dayTile(daily)
+                    dayRow(daily)
                 }
             }
+            .surface(padding: 0, cornerRadius: 14)
         }
-        .padding(14)
-        .background(SetDailyTheme.surfaceBackground, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(SetDailyTheme.subtleBorder, lineWidth: 1)
-        )
     }
 
-    private func dayTile(_ summary: ArchiveDaySummary) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Button {
-                selectedDay = ArchiveDaySelection(kind: summary.kind, number: summary.number, date: summary.date)
-            } label: {
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack {
-                        Text("\(summary.kind.displayName) #\(summary.number)")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(SetDailyTheme.primaryText)
-                            .lineLimit(1)
-                        Spacer(minLength: 4)
-                        Image(systemName: "chevron.right")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(SetDailyTheme.secondaryText)
-                    }
+    /// One archived game: its name, then the player's time or the day's difficulty.
+    private func dayRow(_ summary: ArchiveDaySummary) -> some View {
+        Button {
+            selectedDay = ArchiveDaySelection(kind: summary.kind, number: summary.number, date: summary.date)
+        } label: {
+            HStack(spacing: 10) {
+                Text("\(summary.kind.displayName) #\(summary.number)")
+                    .font(.body)
+                    .foregroundStyle(SetDailyTheme.primaryText)
+                    .lineLimit(1)
 
-                    if let elapsed = summary.playedElapsedMs {
-                        Label(TimeFormatting.formatTime(elapsed), systemImage: "checkmark.circle.fill")
-                            .font(.caption.weight(.semibold).monospacedDigit())
-                            .foregroundStyle(SetDailyTheme.setGreen)
-                    } else if let stats = summary.stats {
-                        Text("Median \(TimeFormatting.formatTime(stats.medianMs)) · \(stats.count)")
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(SetDailyTheme.secondaryText)
-                            .lineLimit(1)
-                    } else {
-                        Text("Play unranked")
-                            .font(.caption)
-                            .foregroundStyle(SetDailyTheme.secondaryText)
-                    }
+                Spacer(minLength: 8)
+
+                if let elapsed = summary.playedElapsedMs {
+                    Text(TimeFormatting.formatTime(elapsed))
+                        .font(.body.weight(.medium).monospacedDigit())
+                        .foregroundStyle(SetDailyTheme.primaryText)
+                } else if let difficulty = summary.stats?.difficulty {
+                    Text(difficulty.label)
+                        .font(.subheadline)
+                        .foregroundStyle(SetDailyTheme.difficultyColor(difficulty))
                 }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
 
-            if let stats = summary.stats, stats.difficulty != nil {
-                DifficultyPillView(
-                    stats: stats,
-                    kind: summary.kind,
-                    title: "\(summary.kind.displayName) #\(summary.number)"
-                )
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(SetDailyTheme.secondaryText.opacity(0.6))
             }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 14)
+            .contentShape(Rectangle())
         }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(SetDailyTheme.elevatedSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .buttonStyle(.plain)
     }
 }
 
