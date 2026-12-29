@@ -44,6 +44,7 @@ public enum AppTab: String, CaseIterable, Identifiable, Sendable {
 public final class AppState {
     public let api: APIClient
     public let pushManager: PushNotificationManager
+    public let cache: LocalCacheStore
 
     public var selectedTab: AppTab = .puzzle
     public var showingArchiveSheet = false
@@ -52,6 +53,7 @@ public final class AppState {
     public var showingFeedbackSheet = false
     public var showingSignInSheet = false
     public var toastMessage: ToastBanner?
+    public var accountRevision: Int = 0
 
     // Player & Account state
     public var playerId: String = ""
@@ -106,17 +108,26 @@ public final class AppState {
 
     private var toastTask: Task<Void, Never>?
 
-    public init(api: APIClient = APIClient(), pushManager: PushNotificationManager? = nil) {
+    public init(
+        api: APIClient = APIClient(),
+        pushManager: PushNotificationManager? = nil,
+        cache: LocalCacheStore = .shared,
+        bootstrapAccount: Bool = true
+    ) {
         self.api = api
         let resolvedPushManager = pushManager ?? .shared
         self.pushManager = resolvedPushManager
+        self.cache = cache
 
         let defaults = UserDefaults.standard
-        let storedName = defaults.string(forKey: DefaultsKey.displayName) ?? ""
+        let cachedProfile = cache.load(CachedAccountProfile.self, forKey: CacheKey.accountProfile)
+        let storedName = defaults.string(forKey: DefaultsKey.displayName) ?? cachedProfile?.displayName ?? ""
         self.displayName = storedName
 
         if defaults.object(forKey: DefaultsKey.twoCardMode) != nil {
             self.twoCardMode = defaults.bool(forKey: DefaultsKey.twoCardMode)
+        } else if let cachedTwoCard = cachedProfile?.twoCardMode {
+            self.twoCardMode = cachedTwoCard
         } else {
             self.twoCardMode = SetRules.defaultTwoCardMode(for: storedName)
         }
@@ -126,6 +137,14 @@ public final class AppState {
         self.pushEnabled = defaults.bool(forKey: DefaultsKey.pushEnabled)
         let savedPushMin = defaults.object(forKey: DefaultsKey.pushReminderMinutes) as? Int
         self.pushReminderMinutes = savedPushMin ?? 480
+
+        // Synchronous frame-0 hydration of player identity & cached account summary
+        self.playerId = APIClient.resolvePlayerIdSynchronously()
+        if let cachedProfile {
+            self.signedInEmail = cachedProfile.signedInEmail
+            self.emailReminderEnabled = cachedProfile.emailReminderEnabled
+            self.emailReminderMinutes = cachedProfile.emailReminderMinutes
+        }
 
         // Support launch arguments for automated screenshot/UI testing navigation
         let args = ProcessInfo.processInfo.arguments
@@ -153,10 +172,23 @@ public final class AppState {
             self?.handleIncomingURL(url)
         }
 
-        Task {
-            self.playerId = await api.currentPlayerId()
-            await self.refreshAccount()
+        if bootstrapAccount {
+            Task {
+                await self.refreshAccount()
+            }
         }
+    }
+
+    private func persistAccountProfile() {
+        let profile = CachedAccountProfile(
+            playerId: playerId,
+            signedInEmail: signedInEmail,
+            displayName: displayName,
+            twoCardMode: twoCardMode,
+            emailReminderEnabled: emailReminderEnabled,
+            emailReminderMinutes: emailReminderMinutes
+        )
+        cache.save(profile, forKey: CacheKey.accountProfile)
     }
 
     public func showToast(_ text: String, style: ToastBanner.Style = .info) {
@@ -174,43 +206,63 @@ public final class AppState {
     }
 
     public func refreshAccount() async {
-        self.playerId = await api.currentPlayerId()
+        let resolvedId = await api.currentPlayerId()
+        if self.playerId != resolvedId {
+            self.playerId = resolvedId
+        }
+        let hasAuthToken = await api.currentAuthToken() != nil
+
         do {
-            let me = try await api.fetchMe()
-            self.signedInEmail = me.signedIn ? me.email : nil
+            // Avoid /api/me -> /api/reminder waterfall when already signed in.
+            async let meTask = api.fetchMe()
+            async let reminderTask: ReminderPreference? = hasAuthToken ? (try? api.fetchEmailReminder()) : nil
+
+            let me = try await meTask
+            let fetchedReminder = await reminderTask
+
+            let nextEmail = me.signedIn ? me.email : nil
+            if self.signedInEmail != nextEmail {
+                self.signedInEmail = nextEmail
+            }
             if let name = me.displayName, !name.isEmpty, displayName.isEmpty {
                 self.displayName = name
             }
-            if let twoCard = me.twoCardMode {
+            if let twoCard = me.twoCardMode, self.twoCardMode != twoCard {
                 self.twoCardMode = twoCard
             }
-            if let reminder = me.reminder {
-                self.emailReminderEnabled = reminder.enabled
-                self.emailReminderMinutes = reminder.minutes
-            }
-            if let id = me.playerId, !id.isEmpty {
-                self.playerId = id
-                await api.adoptPlayer(id: id, key: me.playerKey)
-            }
-            if me.signedIn && me.reminder == nil {
-                if let rem = try? await api.fetchEmailReminder() {
+            if let rem = fetchedReminder ?? me.reminder {
+                if self.emailReminderEnabled != rem.enabled {
                     self.emailReminderEnabled = rem.enabled
+                }
+                if self.emailReminderMinutes != rem.minutes {
                     self.emailReminderMinutes = rem.minutes
                 }
             }
+            if let id = me.playerId, !id.isEmpty {
+                if self.playerId != id {
+                    self.playerId = id
+                }
+                await api.adoptPlayer(id: id, key: me.playerKey)
+            }
+            persistAccountProfile()
         } catch {
-            // /api/me may return 401 when anonymous or 404 before backend ships; keep local state smoothly.
-            if await api.currentAuthToken() == nil {
+            // /api/me may return 401 when anonymous or fail when offline; keep cached state smoothly.
+            if !hasAuthToken, self.signedInEmail != nil {
                 self.signedInEmail = nil
+                persistAccountProfile()
             }
         }
     }
 
     public func setTwoCardMode(_ enabled: Bool) async {
         twoCardMode = enabled
+        persistAccountProfile()
         do {
             let res = try await api.saveTwoCardMode(enabled)
-            twoCardMode = res.twoCardMode
+            if twoCardMode != res.twoCardMode {
+                twoCardMode = res.twoCardMode
+                persistAccountProfile()
+            }
         } catch {
             showToast("Saved locally; will sync when online.", style: .info)
         }
@@ -241,13 +293,16 @@ public final class AppState {
         let prevMinutes = emailReminderMinutes
         emailReminderEnabled = enabled
         emailReminderMinutes = minutes
+        persistAccountProfile()
         do {
             let updated = try await api.updateEmailReminder(enabled: enabled, minutes: minutes)
             emailReminderEnabled = updated.enabled
             emailReminderMinutes = updated.minutes
+            persistAccountProfile()
         } catch {
             emailReminderEnabled = prevEnabled
             emailReminderMinutes = prevMinutes
+            persistAccountProfile()
             showToast(error.localizedDescription, style: .error)
         }
     }
@@ -267,6 +322,7 @@ public final class AppState {
     }
 
     private func applyRedeem(_ response: SignInRedeemResponse) {
+        let previousPlayerId = playerId
         if let email = response.email {
             signedInEmail = email
         }
@@ -283,6 +339,11 @@ public final class AppState {
         if let id = response.playerId, !id.isEmpty {
             playerId = id
         }
+        if playerId != previousPlayerId {
+            cache.clearUserScopedCaches()
+            accountRevision += 1
+        }
+        persistAccountProfile()
         showToast("Signed in and synced!", style: .success)
         Task {
             await refreshAccount()
@@ -298,6 +359,9 @@ public final class AppState {
         signedInEmail = nil
         emailReminderEnabled = false
         playerId = await api.currentPlayerId()
+        cache.clearUserScopedCaches()
+        persistAccountProfile()
+        accountRevision += 1
         showToast("Signed out", style: .info)
     }
 
