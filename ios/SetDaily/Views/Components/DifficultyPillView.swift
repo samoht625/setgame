@@ -64,7 +64,7 @@ public struct DifficultyMeterIcon: View {
             ForEach(1...3, id: \.self) { level in
                 RoundedRectangle(cornerRadius: 1)
                     .fill(level <= activeBars ? SetDailyTheme.difficultyColor(difficulty) : SetDailyTheme.difficultyColor(difficulty).opacity(0.25))
-                    .frame(width: 2.5, height: CGFloat(4 + level * 2.5))
+                    .frame(width: 2.5, height: CGFloat(4.0 + Double(level) * 2.5))
             }
         }
         .accessibilityHidden(true)

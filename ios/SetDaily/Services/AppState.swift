@@ -128,7 +128,7 @@ public final class AppState {
         }
 
         resolvedPushManager.configure()
-        pushManager.onOpenURL = { [weak self] url in
+        resolvedPushManager.onOpenURL = { [weak self] url in
             self?.handleIncomingURL(url)
         }
 
