@@ -39,10 +39,10 @@ public struct HowToPlaySheet: View {
                         Text("Game Modes")
                             .font(.headline)
                             .foregroundStyle(SetDailyTheme.primaryText)
-                        modeRow(icon: "square.grid.3x3.fill", name: "Classic Puzzle", detail: "12 cards holding exactly 6 sets. One daily ranked try.")
-                        modeRow(icon: "calendar.badge.clock", name: "Daily Deal", detail: "Full 81-card deck with the same seeded deal for everyone each day, plus claim-by-claim Replay Compare.")
-                        modeRow(icon: "timer", name: "Practice", detail: "Unlimited timed 81-card solo games with personal bests and period leaderboards.")
-                        modeRow(icon: "clock.arrow.circlepath", name: "Archive", detail: "Play past closed days anytime as unranked practice.")
+                        modeRow(icon: AppTab.puzzle.systemImage, name: "Classic Puzzle", detail: "12 cards holding exactly 6 sets. One daily ranked try.")
+                        modeRow(icon: AppTab.daily.systemImage, name: "Daily Deal", detail: "Full 81-card deck with the same seeded deal for everyone each day, plus claim-by-claim Replay Compare.")
+                        modeRow(icon: AppTab.practice.systemImage, name: "Practice", detail: "Unlimited timed 81-card solo games with personal bests and period leaderboards.")
+                        modeRow(icon: AppTab.archiveSystemImage, name: "Archive", detail: "Play past closed days anytime as unranked practice.")
                     }
                     .padding(16)
                     .background(SetDailyTheme.surfaceBackground, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -100,6 +100,7 @@ public struct HowToPlaySheet: View {
     private func modeRow(icon: String, name: String, detail: String) -> some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: icon)
+                .environment(\.symbolVariants, .none)
                 .foregroundStyle(SetDailyTheme.setPurple)
                 .frame(width: 22)
                 .padding(.top, 2)

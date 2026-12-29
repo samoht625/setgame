@@ -3,6 +3,7 @@ import SwiftUI
 /// Archive browser listing past closed days with Easy/Medium/Hard difficulty ratings and playable views.
 public struct ArchiveView: View {
     @Environment(AppState.self) private var appState
+    @Environment(\.dismiss) private var dismiss
     @State private var viewModel = ArchiveViewModel()
     @State private var selectedDay: ArchiveDaySelection?
 
@@ -16,7 +17,7 @@ public struct ArchiveView: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if let error = viewModel.errorMessage, viewModel.rows.isEmpty {
                     VStack(spacing: 14) {
-                        Image(systemName: "clock.arrow.circlepath")
+                        Image(systemName: AppTab.archiveSystemImage)
                             .font(.largeTitle)
                             .foregroundStyle(SetDailyTheme.secondaryText)
                         Text("Couldn’t load archive")
@@ -64,7 +65,12 @@ public struct ArchiveView: View {
             }
             .background(SetDailyTheme.pageBackground)
             .navigationTitle("Archive")
-            .navigationBarTitleDisplayMode(.large)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Done") { dismiss() }
+                }
+            }
             .navigationDestination(item: $selectedDay) { selection in
                 ArchiveDayView(kind: selection.kind, number: selection.number, date: selection.date)
             }

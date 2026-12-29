@@ -43,6 +43,14 @@ public struct PracticeView: View {
                         }
                         .accessibilityLabel("Pause")
                     }
+
+                    Button {
+                        appState.showingSettingsSheet = true
+                    } label: {
+                        Image(systemName: AppTab.settingsSystemImage)
+                            .environment(\.symbolVariants, .none)
+                    }
+                    .accessibilityLabel("Settings")
                 }
             }
             .sheet(isPresented: $showingLeaderboard) {

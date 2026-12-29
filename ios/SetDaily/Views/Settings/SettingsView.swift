@@ -3,7 +3,11 @@ import SwiftUI
 /// Settings, Notifications, Email Reminders, Account Sign-In, and Feedback screen.
 public struct SettingsView: View {
     @Environment(AppState.self) private var appState
+    @Environment(\.dismiss) private var dismiss
     @State private var showingSignOutConfirm = false
+    @State private var showingSignIn = false
+    @State private var showingHowToPlay = false
+    @State private var showingFeedback = false
 
     private static let halfHourOptions: [Int] = Array(stride(from: 0, to: 1440, by: 30))
 
@@ -112,7 +116,7 @@ public struct SettingsView: View {
                                 .foregroundStyle(SetDailyTheme.secondaryText)
                             Spacer()
                             Button("Sign In") {
-                                appState.showingSignInSheet = true
+                                showingSignIn = true
                             }
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(SetDailyTheme.setPurple)
@@ -144,7 +148,7 @@ public struct SettingsView: View {
                         }
                     } else {
                         Button {
-                            appState.showingSignInSheet = true
+                            showingSignIn = true
                         } label: {
                             HStack {
                                 Label("Sign In & Sync Account", systemImage: "person.crop.circle.badge.checkmark")
@@ -165,14 +169,14 @@ public struct SettingsView: View {
                 // Help, Share & Feedback
                 Section {
                     Button {
-                        appState.showingHowToPlay = true
+                        showingHowToPlay = true
                     } label: {
                         Label("How to Play", systemImage: "questionmark.circle")
                             .foregroundStyle(SetDailyTheme.primaryText)
                     }
 
                     Button {
-                        appState.showingFeedbackSheet = true
+                        showingFeedback = true
                     } label: {
                         Label("Send Feedback", systemImage: "bubble.left.and.text.bubble.right")
                             .foregroundStyle(SetDailyTheme.primaryText)
@@ -196,7 +200,21 @@ public struct SettingsView: View {
                 }
             }
             .navigationTitle("Settings")
-            .navigationBarTitleDisplayMode(.large)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Done") { dismiss() }
+                }
+            }
+            .sheet(isPresented: $showingSignIn) {
+                SignInSheet()
+            }
+            .sheet(isPresented: $showingHowToPlay) {
+                HowToPlaySheet()
+            }
+            .sheet(isPresented: $showingFeedback) {
+                FeedbackSheet()
+            }
             .confirmationDialog("Sign Out", isPresented: $showingSignOutConfirm, titleVisibility: .visible) {
                 Button("Sign Out This Device", role: .destructive) {
                     Task { await appState.signOut(everywhere: false) }

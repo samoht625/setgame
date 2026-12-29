@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Root tab container uniting Classic Puzzle (default), Daily Deal, Practice, Archive, and Settings.
+/// Root tab container uniting Classic Puzzle (default), Daily Deal, and Practice,
+/// with Archive and Settings presented as native sheets from the top navigation bar.
 public struct ContentView: View {
     @Environment(AppState.self) private var appState
 
@@ -13,33 +14,21 @@ public struct ContentView: View {
             TabView(selection: $state.selectedTab) {
                 ClassicPuzzleView()
                     .tabItem {
-                        Label(AppTab.puzzle.title, systemImage: AppTab.puzzle.systemImage)
+                        tabLabel(for: .puzzle, selected: state.selectedTab == .puzzle)
                     }
                     .tag(AppTab.puzzle)
 
                 DailyDealView()
                     .tabItem {
-                        Label(AppTab.daily.title, systemImage: AppTab.daily.systemImage)
+                        tabLabel(for: .daily, selected: state.selectedTab == .daily)
                     }
                     .tag(AppTab.daily)
 
                 PracticeView()
                     .tabItem {
-                        Label(AppTab.practice.title, systemImage: AppTab.practice.systemImage)
+                        tabLabel(for: .practice, selected: state.selectedTab == .practice)
                     }
                     .tag(AppTab.practice)
-
-                ArchiveView()
-                    .tabItem {
-                        Label(AppTab.archive.title, systemImage: AppTab.archive.systemImage)
-                    }
-                    .tag(AppTab.archive)
-
-                SettingsView()
-                    .tabItem {
-                        Label(AppTab.settings.title, systemImage: AppTab.settings.systemImage)
-                    }
-                    .tag(AppTab.settings)
             }
             .tint(SetDailyTheme.setPurple)
 
@@ -50,6 +39,12 @@ public struct ContentView: View {
                     .zIndex(10)
             }
         }
+        .sheet(isPresented: $state.showingArchiveSheet) {
+            ArchiveView()
+        }
+        .sheet(isPresented: $state.showingSettingsSheet) {
+            SettingsView()
+        }
         .sheet(isPresented: $state.showingHowToPlay) {
             HowToPlaySheet()
         }
@@ -59,6 +54,11 @@ public struct ContentView: View {
         .sheet(isPresented: $state.showingFeedbackSheet) {
             FeedbackSheet()
         }
+    }
+
+    private func tabLabel(for tab: AppTab, selected: Bool) -> some View {
+        Label(tab.title, systemImage: tab.systemImage(selected: selected))
+            .environment(\.symbolVariants, selected ? .fill : .none)
     }
 
     private func toastPill(_ toast: ToastBanner) -> some View {

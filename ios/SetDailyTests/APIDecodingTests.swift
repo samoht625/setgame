@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 @testable import SetDaily
 
@@ -202,5 +203,48 @@ final class APIDecodingTests: XCTestCase {
 
         XCTAssertEqual(AppState.extractToken(from: "https://setdaily.app/signin/tok_paste789"), "tok_paste789")
         XCTAssertEqual(AppState.extractToken(from: "  raw_token_001  "), "raw_token_001")
+    }
+
+    func testThreeTabQuietSymbolsExistInSystemLibrary() {
+        XCTAssertEqual(AppTab.allCases, [.puzzle, .daily, .practice])
+
+        for tab in AppTab.allCases {
+            let idleName = tab.systemImage(selected: false)
+            let selectedName = tab.systemImage(selected: true)
+            XCTAssertFalse(idleName.hasSuffix(".fill"), "\(tab) idle icon should be outlined")
+            XCTAssertTrue(selectedName.hasSuffix(".fill"), "\(tab) selected icon should be filled")
+            XCTAssertNotNil(UIImage(systemName: idleName), "Missing SF Symbol: \(idleName)")
+            XCTAssertNotNil(UIImage(systemName: selectedName), "Missing SF Symbol: \(selectedName)")
+        }
+
+        XCTAssertNotNil(UIImage(systemName: AppTab.archiveSystemImage), "Missing SF Symbol: \(AppTab.archiveSystemImage)")
+        XCTAssertNotNil(UIImage(systemName: AppTab.settingsSystemImage), "Missing SF Symbol: \(AppTab.settingsSystemImage)")
+    }
+
+    @MainActor
+    func testIncomingURLRoutesTabsAndSheets() {
+        let state = AppState()
+
+        state.handleIncomingURL(URL(string: "setdaily://archive")!)
+        XCTAssertTrue(state.showingArchiveSheet)
+        XCTAssertFalse(state.showingSettingsSheet)
+
+        state.handleIncomingURL(URL(string: "setdaily://settings")!)
+        XCTAssertTrue(state.showingSettingsSheet)
+        XCTAssertFalse(state.showingArchiveSheet)
+
+        state.handleIncomingURL(URL(string: "https://setdaily.app/daily")!)
+        XCTAssertEqual(state.selectedTab, .daily)
+        XCTAssertFalse(state.showingArchiveSheet)
+        XCTAssertFalse(state.showingSettingsSheet)
+
+        state.handleIncomingURL(URL(string: "https://setdaily.app/archive")!)
+        XCTAssertTrue(state.showingArchiveSheet)
+        XCTAssertFalse(state.showingSettingsSheet)
+
+        state.handleIncomingURL(URL(string: "https://setdaily.app/practice")!)
+        XCTAssertEqual(state.selectedTab, .practice)
+        XCTAssertFalse(state.showingArchiveSheet)
+        XCTAssertFalse(state.showingSettingsSheet)
     }
 }
