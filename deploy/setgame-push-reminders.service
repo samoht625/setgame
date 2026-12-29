@@ -1,0 +1,10 @@
+[Unit]
+Description=Set Daily iOS push reminders (sends what's due, then exits)
+After=network-online.target setgame.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/www/setgame
+EnvironmentFile=%h/www/setgame/deploy/setgame.env
+ExecStart=%h/www/setgame/scripts/setgame-with-bundle.sh rails reminders:send_push
+TimeoutStartSec=10min

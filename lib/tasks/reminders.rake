@@ -15,4 +15,11 @@ namespace :reminders do
     result = Reminder.send_test!(account, logger: ActiveSupport::Logger.new($stdout), email_type: email_type)
     puts(result.ok? ? "accepted by Resend: id=#{result.id}" : "refused: status=#{result.status} #{result.error}")
   end
+
+  desc "Send due daily iOS APNs push reminders (run every 15 minutes by setgame-push-reminders.timer)"
+  task send_push: :environment do
+    logger = ActiveSupport::Logger.new($stdout)
+    counts = PushReminder.run!(logger: logger)
+    logger.info("[PushReminder] run #{counts.empty? ? 'nothing due' : counts.map { |k, v| "#{k}=#{v}" }.join(' ')}")
+  end
 end

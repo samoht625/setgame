@@ -60,7 +60,7 @@ module Api
         freshly_minted: request.headers["X-Player-New"] == "1",
         account: current_account
       )
-      remember_player!(@player_id)
+      remember_player!(@player_id) unless bearer_token.present?
       expose_player!(@player_id)
     end
 
@@ -71,6 +71,25 @@ module Api
 
     def current_player_id
       @player_id
+    end
+
+    def account_payload(account)
+      return nil unless account
+
+      {
+        id: account.id,
+        email: account.email,
+        reminder_enabled: account.reminder_enabled
+      }
+    end
+
+    def player_payload(player_id)
+      display_name = PlayerIdentity.last_name(player_id)
+      {
+        id: player_id,
+        display_name: display_name,
+        two_card_mode: TwoCardMode.enabled?(choice: PlayerSetting.two_card_choice(player_id), name: display_name)
+      }
     end
 
     # Called when a game starts; only a browser that saw the player's first visit sends a source.

@@ -186,18 +186,18 @@ rollback() {
   exit 1
 }
 
-# Reminder emails, daily cleanup and the NAS backup.
+# Reminder emails, iOS push reminders, daily cleanup and the NAS backup.
 install_timers() {
   echo "==> Timers"
   mkdir -p "$UNIT_DIR"
   local name
-  for name in setgame-reminders setgame-cleanup setgame-backup; do
+  for name in setgame-reminders setgame-push-reminders setgame-cleanup setgame-backup; do
     install -m 0644 "$ROOT/deploy/$name.service" "$UNIT_DIR/$name.service"
     install -m 0644 "$ROOT/deploy/$name.timer" "$UNIT_DIR/$name.timer"
   done
   systemctl --user daemon-reload
-  systemctl --user enable --now setgame-reminders.timer setgame-cleanup.timer setgame-backup.timer
-  systemctl --user restart setgame-reminders.timer setgame-cleanup.timer setgame-backup.timer
+  systemctl --user enable --now setgame-reminders.timer setgame-push-reminders.timer setgame-cleanup.timer setgame-backup.timer
+  systemctl --user restart setgame-reminders.timer setgame-push-reminders.timer setgame-cleanup.timer setgame-backup.timer
 }
 
 record_release() {

@@ -28,7 +28,11 @@ Rails.application.routes.draw do
     get "archive", to: "archive#index", format: false
     get "archive/:kind/:number", to: "archive#show", format: false
     post "sign_in", to: "sign_in#create"
+    post "sign_in/redeem", to: "sign_in#redeem"
     delete "sign_in", to: "sign_in#destroy"
+    delete "session", to: "sessions#destroy"
+    get "me", to: "me#show"
+    resources :devices, only: [ :create, :update, :destroy ]
     get "reminder", to: "reminders#show"
     patch "reminder", to: "reminders#update"
     post "email_capture/prompt", to: "email_capture#prompt"
@@ -36,9 +40,16 @@ Rails.application.routes.draw do
     post "feedback", to: "feedback#create"
   end
 
+  # Apple App Site Association for iOS Universal Links
+  get "/.well-known/apple-app-site-association" => "well_known#apple_app_site_association", format: false
+
   # The emailed sign-in link lands here; the page posts the token back (or asks first, in another browser).
   get '/signin' => 'sign_in#show', as: :sign_in
+  get '/signin/:token' => 'sign_in#show'
   post '/signin' => 'sign_in#create'
+
+  # Privacy policy (web and App Store Connect)
+  get '/privacy' => 'privacy#show', as: :privacy
 
   # Reminder email links: Play opens the game (offering to sign in); one-click unsubscribe.
   get '/play' => 'reminders#play', as: :reminder_play
