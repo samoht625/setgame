@@ -5,13 +5,14 @@ public struct DailyCompareSheet: View {
     public let date: String
     public let number: Int
     public let opponent: DailyEntry
+    private let cache: LocalCacheStore
 
     @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss
 
     @State private var comparison: DailyComparisonResponse?
-    @State private var myBoards: [[Int]] = []
-    @State private var theirBoards: [[Int]] = []
+    @State private var myBoards: [[Int]]
+    @State private var theirBoards: [[Int]]
     @State private var myTiming: DailyReplayEngine.RunTiming?
     @State private var theirTiming: DailyReplayEngine.RunTiming?
     @State private var loadError: String?
@@ -29,10 +30,26 @@ public struct DailyCompareSheet: View {
         Double(max(myTiming?.finishMs ?? 1, theirTiming?.finishMs ?? 1, 1))
     }
 
-    public init(date: String, number: Int, opponent: DailyEntry) {
+    public init(date: String, number: Int, opponent: DailyEntry, cache: LocalCacheStore = .shared) {
         self.date = date
         self.number = number
         self.opponent = opponent
+        self.cache = cache
+
+        let key = CacheKey.dailyCompare(date: date, playerId: opponent.playerId)
+        if let cached = cache.load(DailyComparisonResponse.self, forKey: key) {
+            _comparison = State(initialValue: cached)
+            _myBoards = State(initialValue: DailyReplayEngine.replayBoards(seed: cached.seed, claims: cached.me.claims))
+            _theirBoards = State(initialValue: DailyReplayEngine.replayBoards(seed: cached.seed, claims: cached.them.claims))
+            _myTiming = State(initialValue: DailyReplayEngine.RunTiming(claims: cached.me.claims, elapsedMs: cached.me.elapsedMs))
+            _theirTiming = State(initialValue: DailyReplayEngine.RunTiming(claims: cached.them.claims, elapsedMs: cached.them.elapsedMs))
+        } else {
+            _comparison = State(initialValue: nil)
+            _myBoards = State(initialValue: [])
+            _theirBoards = State(initialValue: [])
+            _myTiming = State(initialValue: nil)
+            _theirTiming = State(initialValue: nil)
+        }
     }
 
     public var body: some View {
@@ -55,7 +72,7 @@ public struct DailyCompareSheet: View {
                 } else if let comparison, let myTiming, let theirTiming {
                     replayContent(comparison: comparison, myTiming: myTiming, theirTiming: theirTiming)
                 } else {
-                    ProgressView("Loading replay…")
+                    CompareSkeletonView()
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -68,7 +85,11 @@ public struct DailyCompareSheet: View {
                 }
             }
             .task {
-                await loadReplay()
+                if comparison != nil {
+                    startPlaybackLoop()
+                } else {
+                    await loadReplay()
+                }
             }
             .onDisappear {
                 playbackTask?.cancel()
@@ -264,6 +285,8 @@ public struct DailyCompareSheet: View {
         loadError = nil
         do {
             let data = try await appState.api.fetchDailyComparison(date: date, playerId: opponent.playerId)
+            let key = CacheKey.dailyCompare(date: date, playerId: opponent.playerId)
+            cache.save(data, forKey: key)
             self.comparison = data
             self.myBoards = DailyReplayEngine.replayBoards(seed: data.seed, claims: data.me.claims)
             self.theirBoards = DailyReplayEngine.replayBoards(seed: data.seed, claims: data.them.claims)

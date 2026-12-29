@@ -59,16 +59,43 @@ public actor APIClient {
     private let decoder: JSONDecoder
     private let encoder: JSONEncoder
 
+    // In-memory credential cache to avoid hitting Keychain IPC on every HTTP request.
+    private var cachedPlayerId: String?
+    private var cachedPlayerKey: String?
+    private var cachedPlayerKeyLoaded = false
+    private var cachedAuthToken: String?
+    private var cachedAuthTokenLoaded = false
+
+    public static func makeOptimizedSession() -> URLSession {
+        let config = URLSessionConfiguration.default
+        config.httpMaximumConnectionsPerHost = 6
+        config.timeoutIntervalForRequest = 12
+        config.timeoutIntervalForResource = 25
+        config.waitsForConnectivity = false
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
+        config.httpShouldUsePipelining = true
+        return URLSession(configuration: config)
+    }
+
     public init(
         baseURL: URL = APIClient.resolveBaseURL(),
-        session: URLSession = .shared,
+        session: URLSession? = nil,
         keychain: KeychainStore = .shared
     ) {
         self.baseURL = baseURL
-        self.session = session
+        self.session = session ?? Self.makeOptimizedSession()
         self.keychain = keychain
         self.decoder = JSONDecoder()
         self.encoder = JSONEncoder()
+    }
+
+    public nonisolated static func resolvePlayerIdSynchronously(keychain: KeychainStore = .shared) -> String {
+        if let existing = keychain.string(for: .playerId), !existing.isEmpty {
+            return existing
+        }
+        let fresh = UUID().uuidString.lowercased()
+        keychain.set(fresh, for: .playerId)
+        return fresh
     }
 
     public static func resolveBaseURL() -> URL {
@@ -86,40 +113,63 @@ public actor APIClient {
     // MARK: - Credentials
 
     public func currentPlayerId() -> String {
+        if let cached = cachedPlayerId, !cached.isEmpty {
+            return cached
+        }
         if let existing = keychain.string(for: .playerId), !existing.isEmpty {
+            cachedPlayerId = existing
             return existing
         }
         let fresh = UUID().uuidString.lowercased()
         keychain.set(fresh, for: .playerId)
+        cachedPlayerId = fresh
         return fresh
     }
 
     public func currentPlayerKey() -> String? {
-        keychain.string(for: .playerKey)
+        if !cachedPlayerKeyLoaded {
+            cachedPlayerKey = keychain.string(for: .playerKey)
+            cachedPlayerKeyLoaded = true
+        }
+        return cachedPlayerKey
     }
 
     public func currentAuthToken() -> String? {
-        keychain.string(for: .authToken)
+        if !cachedAuthTokenLoaded {
+            cachedAuthToken = keychain.string(for: .authToken)
+            cachedAuthTokenLoaded = true
+        }
+        return cachedAuthToken
     }
 
     public func setAuthToken(_ token: String?) {
         keychain.set(token, for: .authToken)
+        cachedAuthToken = token
+        cachedAuthTokenLoaded = true
     }
 
     public func adoptPlayer(id: String?, key: String?) {
-        if let id, !id.isEmpty {
+        if let id, !id.isEmpty, id != cachedPlayerId {
             keychain.set(id, for: .playerId)
+            cachedPlayerId = id
         }
-        if let key, !key.isEmpty {
+        if let key, !key.isEmpty, key != cachedPlayerKey {
             keychain.set(key, for: .playerKey)
+            cachedPlayerKey = key
+            cachedPlayerKeyLoaded = true
         }
     }
 
     public func resetAnonymousPlayer(id: String? = nil, key: String? = nil) {
         keychain.delete(.authToken)
+        cachedAuthToken = nil
+        cachedAuthTokenLoaded = true
         let newId = (id?.isEmpty == false ? id! : UUID().uuidString.lowercased())
         keychain.set(newId, for: .playerId)
+        cachedPlayerId = newId
         keychain.set(key, for: .playerKey)
+        cachedPlayerKey = key
+        cachedPlayerKeyLoaded = true
     }
 
     // MARK: - Classic Puzzle
@@ -350,7 +400,7 @@ public actor APIClient {
 
         var req = URLRequest(url: url)
         req.httpMethod = method
-        req.timeoutInterval = 15
+        req.timeoutInterval = 12
         req.setValue("application/json", forHTTPHeaderField: "Accept")
         req.setValue(currentPlayerId(), forHTTPHeaderField: "X-Player-Id")
 
