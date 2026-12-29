@@ -313,6 +313,20 @@ final class SetRulesTests: XCTestCase {
         XCTAssertEqual(TypeScale.canvasClass(for: CGSize(width: 1366, height: 1024)), .roomy)
     }
 
+    func testTypeScaleEnlargesTabLabelsOnlyWhereTheTopBarHasRoom() {
+        XCTAssertEqual(TypeScale.tabBarDynamicTypeSteps(for: CGSize(width: 393, height: 852)), 0)
+        // A regular iPhone on its side is wide enough, but it is not a roomy canvas.
+        XCTAssertEqual(TypeScale.tabBarDynamicTypeSteps(for: CGSize(width: 956, height: 440)), 0)
+        // Unfolded Duo portrait: the top bar is already full.
+        XCTAssertEqual(TypeScale.tabBarDynamicTypeSteps(for: CGSize(width: 669, height: 951)), 0)
+        XCTAssertEqual(TypeScale.tabBarDynamicTypeSteps(for: CGSize(width: 951, height: 669)), 1)
+        XCTAssertEqual(TypeScale.tabBarDynamicTypeSteps(for: CGSize(width: 744, height: 1133)), 1)
+
+        XCTAssertEqual(TypeScale.dynamicTypeSize(.large, steppedUpBy: 0), .large)
+        XCTAssertEqual(TypeScale.dynamicTypeSize(.large, steppedUpBy: 1), .xLarge)
+        XCTAssertEqual(TypeScale.dynamicTypeSize(.accessibility2, steppedUpBy: 1), .accessibility2)
+    }
+
     func testTypeScaleStepsTextUpOnlyOnRoomyCanvases() {
         for size in DynamicTypeSize.allCases {
             XCTAssertEqual(TypeScale.dynamicTypeSize(size, on: .compact), size)

@@ -46,7 +46,7 @@ Native SwiftUI iOS 17+ client for [Set Daily](https://setdaily.app), sharing ver
 
 - A new sheet needs `.scalesTextToCanvas()` on its root view: a sheet does not inherit the text size of the screen that opened it.
 - A new segmented picker uses `.segmentedForCanvas()` in place of `.pickerStyle(.segmented)`.
-- The system tab bar and the navigation bar buttons beside it keep the player's own size, so the bar still fits in portrait.
+- The system tab bar's labels go up one step where the window is at least 740 pt wide (unfolded Duo in landscape, iPad). On the unfolded Duo in portrait (669 pt) the top bar is already full, so the labels keep the player's size there. The navigation bar buttons beside the tab bar always keep the player's size.
 
 ### Pointing at a Local Rails Server
 

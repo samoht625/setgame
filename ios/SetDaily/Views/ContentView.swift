@@ -41,6 +41,7 @@ public struct ContentView: View {
                     .tag(AppTab.practice)
             }
             .tint(SetDailyTheme.setPurple)
+            .scalesTabBarToCanvas()
 
             if let toast = appState.toastMessage {
                 toastPill(toast)

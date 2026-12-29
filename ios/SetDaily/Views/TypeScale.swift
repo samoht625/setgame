@@ -18,18 +18,32 @@ public enum TypeScale {
     /// Dynamic Type steps added on a roomy canvas: body text goes from 17 to 21 pt
     /// at the default setting.
     public static let roomyDynamicTypeSteps = 2
+    /// A roomy window at least this wide has room for larger tab labels. The tab
+    /// bar sits centred in the top bar, between the wordmark and three toolbar
+    /// buttons. On the unfolded iPhone Duo in portrait (669 pt) the bar is already
+    /// full, and larger labels push two of the buttons into an overflow menu.
+    public static let tabBarMinimumWidthForLargerLabels: CGFloat = 740
 
     public static func canvasClass(for windowSize: CGSize) -> CanvasClass {
         min(windowSize.width, windowSize.height) >= roomyMinimumSide ? .roomy : .compact
     }
 
+    /// Dynamic Type steps added to the system tab bar's labels.
+    public static func tabBarDynamicTypeSteps(for windowSize: CGSize) -> Int {
+        canvasClass(for: windowSize) == .roomy && windowSize.width >= tabBarMinimumWidthForLargerLabels ? 1 : 0
+    }
+
     /// The text size to draw with: the player's own setting on a compact canvas,
     /// stepped up on a roomy one. Accessibility sizes are left as the player set them.
     public static func dynamicTypeSize(_ size: DynamicTypeSize, on canvas: CanvasClass) -> DynamicTypeSize {
-        guard canvas == .roomy, !size.isAccessibilitySize else { return size }
+        dynamicTypeSize(size, steppedUpBy: canvas == .roomy ? roomyDynamicTypeSteps : 0)
+    }
+
+    public static func dynamicTypeSize(_ size: DynamicTypeSize, steppedUpBy steps: Int) -> DynamicTypeSize {
+        guard steps > 0, !size.isAccessibilitySize else { return size }
         let sizes = DynamicTypeSize.allCases
         guard let index = sizes.firstIndex(of: size) else { return size }
-        return min(sizes[min(index + roomyDynamicTypeSteps, sizes.count - 1)], .accessibility1)
+        return min(sizes[min(index + steps, sizes.count - 1)], .accessibility1)
     }
 
     /// Name of the game at the top of a start screen.
@@ -93,6 +107,10 @@ private struct CanvasClassKey: EnvironmentKey {
     static let defaultValue: CanvasClass = .compact
 }
 
+private struct TabBarDynamicTypeStepsKey: EnvironmentKey {
+    static let defaultValue = 0
+}
+
 private struct PlayerDynamicTypeSizeKey: EnvironmentKey {
     static let defaultValue: DynamicTypeSize? = nil
 }
@@ -103,6 +121,11 @@ public extension EnvironmentValues {
         set { self[CanvasClassKey.self] = newValue }
     }
 
+    var tabBarDynamicTypeSteps: Int {
+        get { self[TabBarDynamicTypeStepsKey.self] }
+        set { self[TabBarDynamicTypeStepsKey.self] = newValue }
+    }
+
     /// The text size the player chose, inside a screen whose text was stepped up.
     var playerDynamicTypeSize: DynamicTypeSize? {
         get { self[PlayerDynamicTypeSizeKey.self] }
@@ -110,23 +133,33 @@ public extension EnvironmentValues {
     }
 }
 
+private struct CanvasReading: Equatable {
+    var canvas: CanvasClass = .compact
+    var tabBarSteps = 0
+}
+
 /// Measures the whole window, safe areas included, and hands its canvas class
 /// to everything inside, sheets too.
 private struct CanvasMeasuring: ViewModifier {
-    @State private var canvas: CanvasClass = .compact
+    @State private var reading = CanvasReading()
 
     func body(content: Content) -> some View {
         content
-            .environment(\.canvasClass, canvas)
-            .onGeometryChange(for: CanvasClass.self) { proxy in
+            .environment(\.canvasClass, reading.canvas)
+            .environment(\.tabBarDynamicTypeSteps, reading.tabBarSteps)
+            .onGeometryChange(for: CanvasReading.self) { proxy in
                 let insets = proxy.safeAreaInsets
-                return TypeScale.canvasClass(for: CGSize(
+                let window = CGSize(
                     width: proxy.size.width + insets.leading + insets.trailing,
                     height: proxy.size.height + insets.top + insets.bottom
-                ))
+                )
+                return CanvasReading(
+                    canvas: TypeScale.canvasClass(for: window),
+                    tabBarSteps: TypeScale.tabBarDynamicTypeSteps(for: window)
+                )
             } action: { next in
-                TypeScale.styleSegmentedControls(for: next)
-                canvas = next
+                TypeScale.styleSegmentedControls(for: next.canvas)
+                reading = next
             }
     }
 }
@@ -143,6 +176,17 @@ private struct CanvasTextScaling: ViewModifier {
         content
             .dynamicTypeSize(TypeScale.dynamicTypeSize(base, on: canvas))
             .environment(\.playerDynamicTypeSize, base)
+    }
+}
+
+private struct CanvasTabBarScaling: ViewModifier {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.tabBarDynamicTypeSteps) private var steps
+
+    func body(content: Content) -> some View {
+        content
+            .dynamicTypeSize(TypeScale.dynamicTypeSize(dynamicTypeSize, steppedUpBy: steps))
+            .environment(\.playerDynamicTypeSize, dynamicTypeSize)
     }
 }
 
@@ -174,11 +218,16 @@ public extension View {
 
     /// Steps the text inside up on a roomy canvas. Apply to each tab's screen and
     /// to the root of every sheet, which does not inherit the text size of the
-    /// screen that opened it. Never apply it to the tab view itself: the system
-    /// tab bar keeps the player's own text size, so it still fits beside the
-    /// toolbar buttons.
+    /// screen that opened it. The tab view itself takes `scalesTabBarToCanvas()`:
+    /// the system tab bar has room for a smaller step, and only in a wide window.
     func scalesTextToCanvas() -> some View {
         modifier(CanvasTextScaling())
+    }
+
+    /// Steps the system tab bar's labels up where the top bar has room. Apply to the
+    /// tab view; the screens inside still take their own step from the player's size.
+    func scalesTabBarToCanvas() -> some View {
+        modifier(CanvasTabBarScaling())
     }
 
     /// Segmented picker style with a taller control and larger labels on a roomy canvas.
@@ -187,7 +236,7 @@ public extension View {
     }
 
     /// Opts a control inside a scaled screen out of the step up, for navigation
-    /// bar buttons that share the bar with the tab bar.
+    /// bar buttons, which share the top bar with the tab bar.
     func keepsPlayerTextSize() -> some View {
         modifier(PlayerTextSize())
     }
