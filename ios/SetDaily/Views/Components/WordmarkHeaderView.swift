@@ -16,6 +16,8 @@ public struct WordmarkHeaderView: View {
                 Text("Set Daily")
                     .font(.system(size: 19, weight: .bold, design: .default))
                     .tracking(-0.4)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
                     .foregroundStyle(SetDailyTheme.primaryText)
 
                 if showLogoSet {
@@ -41,6 +43,7 @@ public struct WordmarkHeaderView: View {
                     .transition(.opacity)
                 }
             }
+            .fixedSize()
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -72,5 +75,30 @@ public struct WordmarkHeaderView: View {
                 showLogoSet = false
             }
         }
+    }
+}
+
+/// Leading navigation bar item displaying the Set Daily wordmark without a glass
+/// pill clipping the title on iOS 26+.
+public struct WordmarkToolbarItem: ToolbarContent {
+    public init() {}
+
+    public var body: some ToolbarContent {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            ToolbarItem(placement: .topBarLeading) {
+                WordmarkHeaderView()
+            }
+            .sharedBackgroundVisibility(.hidden)
+        } else {
+            ToolbarItem(placement: .topBarLeading) {
+                WordmarkHeaderView()
+            }
+        }
+        #else
+        ToolbarItem(placement: .topBarLeading) {
+            WordmarkHeaderView()
+        }
+        #endif
     }
 }

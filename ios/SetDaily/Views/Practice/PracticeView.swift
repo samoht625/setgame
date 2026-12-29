@@ -26,9 +26,7 @@ public struct PracticeView: View {
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    WordmarkHeaderView()
-                }
+                WordmarkToolbarItem()
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     Button {
                         showingLeaderboard = true

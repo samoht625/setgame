@@ -30,9 +30,7 @@ public struct ClassicPuzzleView: View {
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    WordmarkHeaderView()
-                }
+                WordmarkToolbarItem()
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     if viewModel.phase == .playing {
                         Button {
