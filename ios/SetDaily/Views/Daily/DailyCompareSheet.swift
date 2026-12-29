@@ -41,6 +41,7 @@ public struct CompareBoardLayout: Equatable {
     /// than the layout reserved room for, so only that board changes size.
     public func shrunk(toFit cardCount: Int, reservedFor reservedCount: Int) -> CompareBoardLayout {
         let rows = Self.rows(cardCount: cardCount, columns: columns)
+        guard rows > Self.rows(cardCount: reservedCount, columns: columns) else { return self }
         let height = gridHeight(cardCount: reservedCount)
         let byHeight = (height - Self.cardSpacing * CGFloat(rows - 1)) / CGFloat(rows) * CardFaceView.aspectRatio
         return CompareBoardLayout(isStacked: isStacked, columns: columns, cardWidth: max(0, min(cardWidth, byHeight)))
