@@ -37,15 +37,6 @@ public struct PracticeView: View {
                     }
                     .accessibilityLabel("Practice Leaderboard")
 
-                    if viewModel.phase == .playing {
-                        Button {
-                            viewModel.pause()
-                        } label: {
-                            Image(systemName: "pause.circle")
-                        }
-                        .accessibilityLabel("Pause")
-                    }
-
                     Button {
                         appState.showingArchiveSheet = true
                     } label: {
@@ -63,6 +54,7 @@ public struct PracticeView: View {
                     .accessibilityLabel("Settings")
                 }
             }
+            .focusedGameplayChrome(isActive: viewModel.phase == .playing)
             .sheet(isPresented: $showingLeaderboard) {
                 leaderboardSheet
             }
@@ -126,95 +118,35 @@ public struct PracticeView: View {
     }
 
     private var activePlayView: some View {
-        GeometryReader { proxy in
-            let isWide = proxy.size.width >= 560
-            let isLandscape = proxy.size.width > proxy.size.height
-            let isCompactHeight = proxy.size.height < 420
-            let horizontalInset: CGFloat = isWide ? 20 : 12
-            let contentMaxWidth = min(max(0, proxy.size.width - horizontalInset * 2), 980)
-
-            VStack(spacing: isCompactHeight ? 6 : (isWide ? 12 : 10)) {
-                HStack(spacing: 12) {
-                    Text(TimeFormatting.formatTime(viewModel.elapsedMs))
-                        .font((isCompactHeight ? Font.headline : Font.title3).weight(.semibold).monospacedDigit())
-                        .foregroundStyle(SetDailyTheme.primaryText)
-
-                    Text("Practice")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(SetDailyTheme.setGreen)
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, isCompactHeight ? 3 : 4)
-                        .background(SetDailyTheme.setGreen.opacity(0.12), in: Capsule())
-
-                    Spacer()
-
-                    if isLandscape {
-                        Button("New Deal") {
-                            viewModel.startNewGame(appState: appState)
-                        }
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(SetDailyTheme.secondaryText)
-                    }
-
-                    if isCompactHeight {
-                        HStack(spacing: 8) {
-                            Text("\(viewModel.deal?.deck.count ?? 0) left")
-                                .font(.caption.weight(.semibold).monospacedDigit())
-                            Text("·")
-                                .font(.caption)
-                                .foregroundStyle(SetDailyTheme.secondaryText)
-                            Text("\(viewModel.events.count) \(viewModel.events.count == 1 ? "set" : "sets")")
-                                .font(.caption.weight(.semibold).monospacedDigit())
-                        }
-                    } else {
-                        HStack(spacing: 12) {
-                            VStack(alignment: .trailing, spacing: 0) {
-                                Text("\(viewModel.deal?.deck.count ?? 0)")
-                                    .font(.subheadline.weight(.bold).monospacedDigit())
-                                Text("left")
-                                    .font(.caption2)
-                                    .foregroundStyle(SetDailyTheme.secondaryText)
-                            }
-                            VStack(alignment: .trailing, spacing: 0) {
-                                Text("\(viewModel.events.count)")
-                                    .font(.subheadline.weight(.bold).monospacedDigit())
-                                Text(viewModel.events.count == 1 ? "set" : "sets")
-                                    .font(.caption2)
-                                    .foregroundStyle(SetDailyTheme.secondaryText)
-                            }
-                        }
-                    }
+        FocusedGameplayView(
+            title: "Practice",
+            elapsedMs: viewModel.elapsedMs,
+            progress: FocusedGameplayLayout.dealProgress(
+                remaining: viewModel.deal?.deck.count ?? 0,
+                sets: viewModel.events.count
+            ),
+            board: CardBoardView(
+                cards: viewModel.deal?.board ?? [],
+                selectedCards: viewModel.selectedCards,
+                rejectedCards: viewModel.rejectedCards,
+                completedCards: viewModel.completedCards,
+                isInteractionLocked: !viewModel.completedCards.isEmpty,
+                onCardTap: { cardId in
+                    viewModel.handleCardTap(cardId, appState: appState)
                 }
-                .frame(maxWidth: contentMaxWidth)
-                .padding(.top, isCompactHeight ? 4 : 6)
-
-                CardBoardView(
-                    cards: viewModel.deal?.board ?? [],
-                    selectedCards: viewModel.selectedCards,
-                    rejectedCards: viewModel.rejectedCards,
-                    completedCards: viewModel.completedCards,
-                    isInteractionLocked: !viewModel.completedCards.isEmpty,
-                    onCardTap: { cardId in
-                        viewModel.handleCardTap(cardId, appState: appState)
-                    }
-                )
-                .frame(maxWidth: contentMaxWidth, maxHeight: .infinity)
-                .padding(.bottom, isLandscape ? (isCompactHeight ? 6 : 10) : 0)
-
-                if !isLandscape {
-                    HStack {
-                        Button("New Deal") {
-                            viewModel.startNewGame(appState: appState)
-                        }
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(SetDailyTheme.secondaryText)
-                    }
-                    .padding(.bottom, 8)
+            ),
+            actions: [
+                GameplayMenuAction(title: "Pause", systemImage: "pause.circle") {
+                    viewModel.pause()
+                },
+                GameplayMenuAction(title: "New Deal", systemImage: "arrow.clockwise") {
+                    viewModel.startNewGame(appState: appState)
+                },
+                GameplayMenuAction(title: "Practice Leaderboard", systemImage: "trophy") {
+                    showingLeaderboard = true
                 }
-            }
-            .padding(.horizontal, horizontalInset)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
+            ]
+        )
     }
 
     private var pausedOverlayView: some View {

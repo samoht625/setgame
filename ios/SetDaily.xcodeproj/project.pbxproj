@@ -26,6 +26,7 @@
 		915EFB9E2E5444E25AE457BD /* CardBoardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9CAF4940B61592A3CC4601C4 /* CardBoardView.swift */; };
 		C027251460E2B0C5BDF296D8 /* CardFaceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4F308B54FFA67F0FA704895 /* CardFaceView.swift */; };
 		34CC46BB75E0F3D79A379E9D /* DifficultyPillView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A41D9992BF64CB867A2CC1C /* DifficultyPillView.swift */; };
+		7E3F5A10C2B94D6E8A1F0C32 /* FocusedGameplayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E3F5A10C2B94D6E8A1F0C31 /* FocusedGameplayView.swift */; };
 		09740E139224DFA3774E2A35 /* HowToPlaySheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F1181FF5182A40E4AFBDBD3 /* HowToPlaySheet.swift */; };
 		EBD2961662704FD48693994A /* LeaderboardSectionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F69090F9C9E54517FD9FCFBA /* LeaderboardSectionView.swift */; };
 		CD840650F445688447A922CB /* MarkGridView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8490AE877ECC8963A86506E /* MarkGridView.swift */; };
@@ -83,6 +84,7 @@
 		9CAF4940B61592A3CC4601C4 /* CardBoardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardBoardView.swift; sourceTree = "<group>"; };
 		B4F308B54FFA67F0FA704895 /* CardFaceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardFaceView.swift; sourceTree = "<group>"; };
 		0A41D9992BF64CB867A2CC1C /* DifficultyPillView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DifficultyPillView.swift; sourceTree = "<group>"; };
+		7E3F5A10C2B94D6E8A1F0C31 /* FocusedGameplayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusedGameplayView.swift; sourceTree = "<group>"; };
 		5F1181FF5182A40E4AFBDBD3 /* HowToPlaySheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HowToPlaySheet.swift; sourceTree = "<group>"; };
 		F69090F9C9E54517FD9FCFBA /* LeaderboardSectionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LeaderboardSectionView.swift; sourceTree = "<group>"; };
 		B8490AE877ECC8963A86506E /* MarkGridView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkGridView.swift; sourceTree = "<group>"; };
@@ -225,6 +227,7 @@
 				9CAF4940B61592A3CC4601C4 /* CardBoardView.swift */,
 				B4F308B54FFA67F0FA704895 /* CardFaceView.swift */,
 				0A41D9992BF64CB867A2CC1C /* DifficultyPillView.swift */,
+				7E3F5A10C2B94D6E8A1F0C31 /* FocusedGameplayView.swift */,
 				5F1181FF5182A40E4AFBDBD3 /* HowToPlaySheet.swift */,
 				F69090F9C9E54517FD9FCFBA /* LeaderboardSectionView.swift */,
 				B8490AE877ECC8963A86506E /* MarkGridView.swift */,
@@ -402,6 +405,7 @@
 				915EFB9E2E5444E25AE457BD /* CardBoardView.swift in Sources */,
 				C027251460E2B0C5BDF296D8 /* CardFaceView.swift in Sources */,
 				34CC46BB75E0F3D79A379E9D /* DifficultyPillView.swift in Sources */,
+				7E3F5A10C2B94D6E8A1F0C32 /* FocusedGameplayView.swift in Sources */,
 				09740E139224DFA3774E2A35 /* HowToPlaySheet.swift in Sources */,
 				EBD2961662704FD48693994A /* LeaderboardSectionView.swift in Sources */,
 				CD840650F445688447A922CB /* MarkGridView.swift in Sources */,
