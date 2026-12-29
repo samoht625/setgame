@@ -49,6 +49,23 @@ The app defaults to `https://setdaily.app`. To test against a local Rails server
 
 ## Archiving for TestFlight
 
+### Automated CI Pipeline (GitHub Actions)
+
+`.github/workflows/ios-testflight.yml` builds, tests, and uploads `SetDaily` to TestFlight on `macos-15` using **Apple Cloud Signing** (no `.p12` certificates stored in CI and no Apple Development certificates minted per run):
+
+- **Triggers**:
+  - `pull_request` (when `ios/**` or `.github/workflows/ios-testflight.yml` changes): runs iOS Simulator unit tests, builds the Release archive, and verifies embedded entitlements — **never** uploads to TestFlight.
+  - `push` to `main` (same paths): runs tests, builds the Release archive with an auto-incremented build number, and uploads directly to TestFlight.
+  - `workflow_dispatch`: manual run from the GitHub Actions tab with an `upload_to_testflight` boolean input (defaults to `true`; set to `false` for a dry-run archive check).
+- **Required repository secrets** (App Store Connect API key with **Admin** role, required for Apple Cloud Signing):
+  - `ASC_API_KEY_ID` — App Store Connect API Key ID
+  - `ASC_API_ISSUER_ID` — App Store Connect Issuer ID
+  - `ASC_API_KEY_P8_BASE64` — single-line base64-encoded `.p8` private key (decoded to `$RUNNER_TEMP` with `chmod 600` and deleted in an `if: always()` step)
+- **Build numbering**: before archiving for TestFlight, the workflow signs a short-lived ES256 JWT with the `.p8` key and queries App Store Connect (`GET /v1/builds?filter[app]=6853543057`) to pick `max(existing_builds) + 1` (minimum `2`, never colliding with Build 1). If the API query fails, it falls back to `10 + github.run_number`.
+- **Signing & entitlements**: the archive is ad-hoc signed (`CODE_SIGN_STYLE=Manual`, `CODE_SIGN_IDENTITY="-"`, `AD_HOC_CODE_SIGNING_ALLOWED=YES`, `PROVISIONING_PROFILE_SPECIFIER=""`) so Xcode processes `SetDaily/SetDaily.entitlements` and embeds both `aps-environment` and `com.apple.developer.associated-domains` (`applinks:setdaily.app`) in the `.xcarchive` without minting development certificates. `xcodebuild -exportArchive` then re-signs and uploads using `ios/ExportOptions.plist` (`method: app-store-connect`, `destination: upload`, `signingStyle: automatic`, `teamID: 9LTM5ZDPNS`), promoting `aps-environment` to `production` per the App Store distribution profile.
+
+### Manual Archive in Xcode
+
 1. Select **Any iOS Device (arm64)** as the run destination.
 2. Update **Marketing Version** (`MARKETING_VERSION`) and increment **Build** (`CURRENT_PROJECT_VERSION`) as needed.
 3. Choose **Product → Archive** in Xcode.
