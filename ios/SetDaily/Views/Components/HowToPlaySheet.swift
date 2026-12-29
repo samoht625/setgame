@@ -39,7 +39,7 @@ public struct HowToPlaySheet: View {
                         Text("Game Modes")
                             .font(.headline)
                             .foregroundStyle(SetDailyTheme.primaryText)
-                        modeRow(icon: AppTab.puzzle.systemImage, name: "Classic Puzzle", detail: "12 cards holding exactly 6 sets. One daily ranked try.")
+                        modeRow(icon: AppTab.puzzle.systemImage, name: "Puzzle", detail: "12 cards holding exactly 6 sets. One daily ranked try.")
                         modeRow(icon: AppTab.daily.systemImage, name: "Daily Deal", detail: "Full 81-card deck with the same seeded deal for everyone each day, plus claim-by-claim Replay Compare.")
                         modeRow(icon: AppTab.practice.systemImage, name: "Practice", detail: "Unlimited timed 81-card solo games with personal bests and period leaderboards.")
                         modeRow(icon: AppTab.archiveSystemImage, name: "Archive", detail: "Play past closed days anytime as unranked practice.")
