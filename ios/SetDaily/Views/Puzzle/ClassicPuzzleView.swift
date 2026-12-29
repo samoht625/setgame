@@ -61,6 +61,7 @@ public struct ClassicPuzzleView: View {
                         }
                     }
                 }
+                .scalesTextToCanvas()
                 .presentationDetents([.medium, .large])
             }
             .alert("Your Display Name", isPresented: $showingNameAlert) {

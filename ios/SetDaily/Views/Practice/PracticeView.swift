@@ -6,6 +6,8 @@ public struct PracticeView: View {
     private let viewModel: PracticeViewModel
     @State private var showingLeaderboard = false
 
+    @Environment(\.canvasClass) private var canvas
+
     public init(viewModel: PracticeViewModel) {
         self.viewModel = viewModel
     }
@@ -96,7 +98,7 @@ public struct PracticeView: View {
     private var pausedOverlayView: some View {
         VStack(spacing: 20) {
             Text("Paused")
-                .font(.title2.weight(.bold))
+                .font(TypeScale.screenTitle(on: canvas))
                 .foregroundStyle(SetDailyTheme.primaryText)
             Text("Paused runs don’t count for the leaderboard.")
                 .font(.body)
@@ -177,7 +179,7 @@ public struct PracticeView: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
             Text(label)
-                .font(.caption)
+                .font(.footnote)
                 .foregroundStyle(SetDailyTheme.secondaryText)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -192,7 +194,7 @@ public struct PracticeView: View {
                 Text(period.label).tag(period)
             }
         }
-        .pickerStyle(.segmented)
+        .segmentedForCanvas()
         .onChange(of: viewModel.selectedPeriod) { _, next in
             Task { await viewModel.loadLeaderboard(period: next, appState: appState) }
         }
@@ -249,5 +251,6 @@ public struct PracticeView: View {
                 }
             }
         }
+        .scalesTextToCanvas()
     }
 }

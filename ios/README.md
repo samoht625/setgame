@@ -40,6 +40,14 @@ Native SwiftUI iOS 17+ client for [Set Daily](https://setdaily.app), sharing ver
     test
   ```
 
+### Text Sizes
+
+`SetDaily/Views/TypeScale.swift` holds the type-sizing rules. A window whose two sides are both at least 600 pt (the unfolded iPhone Duo and iPad) is a *roomy* canvas: every tab screen and sheet draws its text two Dynamic Type steps above the player's setting (body 17 → 21 pt at the default), and the fixed sizes (result time, HUD, result grid, wordmark, primary button) are larger. Every regular iPhone, in either orientation, is *compact* and keeps the player's setting.
+
+- A new sheet needs `.scalesTextToCanvas()` on its root view: a sheet does not inherit the text size of the screen that opened it.
+- A new segmented picker uses `.segmentedForCanvas()` in place of `.pickerStyle(.segmented)`.
+- The system tab bar and the navigation bar buttons beside it keep the player's own size, so the bar still fits in portrait.
+
 ### Pointing at a Local Rails Server
 
 The app defaults to `https://setdaily.app`. To test against a local Rails server in the simulator:

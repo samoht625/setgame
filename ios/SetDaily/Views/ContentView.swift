@@ -20,18 +20,21 @@ public struct ContentView: View {
         ZStack(alignment: .bottom) {
             TabView(selection: $state.selectedTab) {
                 ClassicPuzzleView(viewModel: puzzleViewModel)
+                    .scalesTextToCanvas()
                     .tabItem {
                         tabLabel(for: .puzzle, selected: state.selectedTab == .puzzle)
                     }
                     .tag(AppTab.puzzle)
 
                 DailyDealView(viewModel: dailyViewModel)
+                    .scalesTextToCanvas()
                     .tabItem {
                         tabLabel(for: .daily, selected: state.selectedTab == .daily)
                     }
                     .tag(AppTab.daily)
 
                 PracticeView(viewModel: practiceViewModel)
+                    .scalesTextToCanvas()
                     .tabItem {
                         tabLabel(for: .practice, selected: state.selectedTab == .practice)
                     }
@@ -41,6 +44,7 @@ public struct ContentView: View {
 
             if let toast = appState.toastMessage {
                 toastPill(toast)
+                    .scalesTextToCanvas()
                     .padding(.bottom, 64)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                     .zIndex(10)
@@ -78,6 +82,7 @@ public struct ContentView: View {
                 await resetAllForAccountChange()
             }
         }
+        .measuresCanvas()
     }
 
     private func prefetchAllInParallel() async {

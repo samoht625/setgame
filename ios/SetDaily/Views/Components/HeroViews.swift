@@ -15,6 +15,7 @@ struct HomeToolbar: ToolbarContent {
                     .environment(\.symbolVariants, .none)
             }
             .accessibilityLabel("Archive")
+            .keepsPlayerTextSize()
 
             Button {
                 appState.showingHowToPlay = true
@@ -22,6 +23,7 @@ struct HomeToolbar: ToolbarContent {
                 Image(systemName: "questionmark.circle")
             }
             .accessibilityLabel("How to play")
+            .keepsPlayerTextSize()
 
             Button {
                 appState.showingSettingsSheet = true
@@ -30,6 +32,7 @@ struct HomeToolbar: ToolbarContent {
                     .environment(\.symbolVariants, .none)
             }
             .accessibilityLabel("Settings")
+            .keepsPlayerTextSize()
         }
     }
 }
@@ -39,6 +42,8 @@ struct PrimaryActionLabel: View {
     let title: String
     var systemImage: String? = nil
     var isBusy: Bool = false
+
+    @Environment(\.canvasClass) private var canvas
 
     var body: some View {
         HStack(spacing: 8) {
@@ -52,18 +57,26 @@ struct PrimaryActionLabel: View {
         }
         .font(.headline)
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 13)
+        .padding(.vertical, canvas == .roomy ? 16 : 13)
+    }
+}
+
+/// Purple full-width capsule used for the one prominent action on a screen.
+private struct PrimaryActionStyle: ViewModifier {
+    @Environment(\.canvasClass) private var canvas
+
+    func body(content: Content) -> some View {
+        content
+            .buttonStyle(.borderedProminent)
+            .tint(SetDailyTheme.setPurple)
+            .clipShape(Capsule())
+            .frame(maxWidth: canvas == .roomy ? 440 : 360)
     }
 }
 
 extension View {
-    /// Purple full-width capsule used for the one prominent action on a screen.
     func primaryActionStyle() -> some View {
-        self
-            .buttonStyle(.borderedProminent)
-            .tint(SetDailyTheme.setPurple)
-            .clipShape(Capsule())
-            .frame(maxWidth: 360)
+        modifier(PrimaryActionStyle())
     }
 
     /// Quiet text-only style for an optional second action.
@@ -78,6 +91,8 @@ extension View {
 struct SampleCardsRow: View {
     let cards: [Int]
 
+    @Environment(\.canvasClass) private var canvas
+
     var body: some View {
         HStack(spacing: 12) {
             ForEach(cards, id: \.self) { cardId in
@@ -89,7 +104,7 @@ struct SampleCardsRow: View {
                     )
             }
         }
-        .frame(maxWidth: 340)
+        .frame(maxWidth: canvas == .roomy ? 420 : 340)
         .accessibilityHidden(true)
     }
 }
@@ -141,11 +156,13 @@ struct StartHero: View {
     var detail: String? = nil
     let action: () -> Void
 
+    @Environment(\.canvasClass) private var canvas
+
     var body: some View {
-        VStack(spacing: 24) {
+        VStack(spacing: canvas == .roomy ? 28 : 24) {
             HStack(spacing: 10) {
                 Text(title)
-                    .font(.title2.weight(.bold))
+                    .font(TypeScale.screenTitle(on: canvas))
                     .foregroundStyle(SetDailyTheme.primaryText)
                 if let stats {
                     DifficultyPillView(stats: stats, kind: kind, title: title)
@@ -180,6 +197,8 @@ struct ResultHeader: View {
     var marks: String? = nil
     var largeMarks: Bool = false
 
+    @Environment(\.canvasClass) private var canvas
+
     var body: some View {
         VStack(spacing: 10) {
             Text(title)
@@ -187,7 +206,7 @@ struct ResultHeader: View {
                 .foregroundStyle(SetDailyTheme.secondaryText)
 
             Text(TimeFormatting.formatTime(elapsedMs))
-                .font(.system(size: 56, weight: .bold, design: .rounded).monospacedDigit())
+                .font(.system(size: TypeScale.resultTimeSize(on: canvas), weight: .bold, design: .rounded).monospacedDigit())
                 .foregroundStyle(SetDailyTheme.primaryText)
 
             if let marks, !marks.isEmpty {

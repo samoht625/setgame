@@ -59,6 +59,7 @@ public struct HowToPlaySheet: View {
                 }
             }
         }
+        .scalesTextToCanvas()
     }
 
     private func exampleSection(title: String, subtitle: String, cards: [Int], isValid: Bool) -> some View {
@@ -84,7 +85,7 @@ public struct HowToPlaySheet: View {
             .frame(maxWidth: 380)
 
             Text(subtitle)
-                .font(.caption)
+                .font(.footnote)
                 .foregroundStyle(SetDailyTheme.secondaryText)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -103,7 +104,7 @@ public struct HowToPlaySheet: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(SetDailyTheme.primaryText)
                 Text(detail)
-                    .font(.caption)
+                    .font(.footnote)
                     .foregroundStyle(SetDailyTheme.secondaryText)
             }
         }

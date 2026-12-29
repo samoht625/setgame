@@ -79,6 +79,7 @@ public struct FeedbackSheet: View {
                 }
             }
         }
+        .scalesTextToCanvas()
     }
 
     private var trimmedMessage: String {
