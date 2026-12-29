@@ -237,6 +237,9 @@ final class SetRulesTests: XCTestCase {
         XCTAssertTrue(ScreenLayout.usesTwoColumns(for: duoLandscape))
         XCTAssertTrue(ScreenLayout.usesTwoColumns(for: padLandscape))
 
+        XCTAssertFalse(ScreenLayout.centersVertically(for: foldedPortrait))
+        XCTAssertTrue(ScreenLayout.centersVertically(for: duoPortrait))
+
         XCTAssertEqual(ScreenLayout.contentWidth(for: foldedPortrait), 353)
         XCTAssertEqual(ScreenLayout.contentWidth(for: duoPortrait), ScreenLayout.readableWidth)
         XCTAssertEqual(ScreenLayout.contentWidth(for: duoLandscape), 895)

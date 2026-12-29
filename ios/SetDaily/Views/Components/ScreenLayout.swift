@@ -15,6 +15,12 @@ public enum ScreenLayout {
         size.width >= 700 && size.width > size.height
     }
 
+    /// Short content sits in the middle of a tall, wide canvas instead of
+    /// leaving the lower part of the screen empty. Phones keep content at the top.
+    public static func centersVertically(for size: CGSize) -> Bool {
+        size.width >= readableWidth
+    }
+
     public static func horizontalPadding(for size: CGSize) -> CGFloat {
         size.width >= 560 ? 28 : 20
     }
@@ -63,7 +69,9 @@ struct AdaptiveScreen<Primary: View, Secondary: View>: View {
                     .frame(maxWidth: twoColumns ? ScreenLayout.twoColumnWidth : ScreenLayout.readableWidth)
                     .frame(
                         maxWidth: .infinity,
-                        minHeight: twoColumns ? max(0, proxy.size.height - verticalPadding) : nil
+                        minHeight: ScreenLayout.centersVertically(for: proxy.size)
+                            ? max(0, proxy.size.height - verticalPadding)
+                            : nil
                     )
                     .padding(.horizontal, ScreenLayout.horizontalPadding(for: proxy.size))
                     .padding(.top, ScreenLayout.topPadding)
