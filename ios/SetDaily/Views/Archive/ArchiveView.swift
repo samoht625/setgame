@@ -56,6 +56,8 @@ public struct ArchiveView: View {
                                 .padding(.vertical, 8)
                             }
                         }
+                        .frame(maxWidth: 680)
+                        .frame(maxWidth: .infinity)
                         .padding(16)
                     }
                     .refreshable {

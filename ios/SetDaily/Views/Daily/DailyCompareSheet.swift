@@ -195,6 +195,8 @@ public struct DailyCompareSheet: View {
                     .frame(width: 150)
                 }
             }
+            .frame(maxWidth: 760)
+            .frame(maxWidth: .infinity)
             .padding(16)
         }
     }

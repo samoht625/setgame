@@ -27,7 +27,7 @@ public struct SettingsView: View {
                             .multilineTextAlignment(.trailing)
                             .textInputAutocapitalization(.words)
                             .autocorrectionDisabled()
-                            .frame(maxWidth: 160)
+                            .frame(maxWidth: 220)
                     }
 
                     Toggle(isOn: Binding(

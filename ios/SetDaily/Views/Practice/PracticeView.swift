@@ -3,10 +3,12 @@ import SwiftUI
 /// Practice (Timed Solo) mode with personal bests and period leaderboards.
 public struct PracticeView: View {
     @Environment(AppState.self) private var appState
-    @State private var viewModel = PracticeViewModel()
+    private let viewModel: PracticeViewModel
     @State private var showingLeaderboard = false
 
-    public init() {}
+    public init(viewModel: PracticeViewModel) {
+        self.viewModel = viewModel
+    }
 
     public var body: some View {
         NavigationStack {
@@ -43,6 +45,14 @@ public struct PracticeView: View {
                         }
                         .accessibilityLabel("Pause")
                     }
+
+                    Button {
+                        appState.showingArchiveSheet = true
+                    } label: {
+                        Image(systemName: AppTab.archiveSystemImage)
+                            .environment(\.symbolVariants, .none)
+                    }
+                    .accessibilityLabel("Archive")
 
                     Button {
                         appState.showingSettingsSheet = true
@@ -97,6 +107,7 @@ public struct PracticeView: View {
                     .buttonStyle(.borderedProminent)
                     .tint(SetDailyTheme.setPurple)
                     .clipShape(Capsule())
+                    .frame(maxWidth: 360)
                     .disabled(viewModel.isStarting)
                     .padding(.top, 4)
                 }
@@ -111,6 +122,8 @@ public struct PracticeView: View {
 
                 leaderboardPreviewCard
             }
+            .frame(maxWidth: 640)
+            .frame(maxWidth: .infinity)
             .padding(16)
         }
         .refreshable {
@@ -119,61 +132,94 @@ public struct PracticeView: View {
     }
 
     private var activePlayView: some View {
-        VStack(spacing: 10) {
-            HStack(spacing: 12) {
-                Text(TimeFormatting.formatTime(viewModel.elapsedMs))
-                    .font(.title3.weight(.semibold).monospacedDigit())
-                    .foregroundStyle(SetDailyTheme.primaryText)
+        GeometryReader { proxy in
+            let isWide = proxy.size.width >= 560
+            let isLandscape = proxy.size.width > proxy.size.height
+            let isCompactHeight = proxy.size.height < 420
+            let horizontalInset: CGFloat = isWide ? 20 : 12
+            let contentMaxWidth = min(max(0, proxy.size.width - horizontalInset * 2), 980)
 
-                Text("Practice")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(SetDailyTheme.setGreen)
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 4)
-                    .background(SetDailyTheme.setGreen.opacity(0.12), in: Capsule())
-
-                Spacer()
-
+            VStack(spacing: isCompactHeight ? 6 : (isWide ? 12 : 10)) {
                 HStack(spacing: 12) {
-                    VStack(alignment: .trailing, spacing: 0) {
-                        Text("\(viewModel.deal?.deck.count ?? 0)")
-                            .font(.subheadline.weight(.bold).monospacedDigit())
-                        Text("left")
-                            .font(.caption2)
-                            .foregroundStyle(SetDailyTheme.secondaryText)
+                    Text(TimeFormatting.formatTime(viewModel.elapsedMs))
+                        .font((isCompactHeight ? Font.headline : Font.title3).weight(.semibold).monospacedDigit())
+                        .foregroundStyle(SetDailyTheme.primaryText)
+
+                    Text("Practice")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(SetDailyTheme.setGreen)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, isCompactHeight ? 3 : 4)
+                        .background(SetDailyTheme.setGreen.opacity(0.12), in: Capsule())
+
+                    Spacer()
+
+                    if isLandscape {
+                        Button("New Deal") {
+                            Task { await viewModel.startNewGame(appState: appState) }
+                        }
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(SetDailyTheme.secondaryText)
                     }
-                    VStack(alignment: .trailing, spacing: 0) {
-                        Text("\(viewModel.events.count)")
-                            .font(.subheadline.weight(.bold).monospacedDigit())
-                        Text(viewModel.events.count == 1 ? "set" : "sets")
-                            .font(.caption2)
-                            .foregroundStyle(SetDailyTheme.secondaryText)
+
+                    if isCompactHeight {
+                        HStack(spacing: 8) {
+                            Text("\(viewModel.deal?.deck.count ?? 0) left")
+                                .font(.caption.weight(.semibold).monospacedDigit())
+                            Text("·")
+                                .font(.caption)
+                                .foregroundStyle(SetDailyTheme.secondaryText)
+                            Text("\(viewModel.events.count) \(viewModel.events.count == 1 ? "set" : "sets")")
+                                .font(.caption.weight(.semibold).monospacedDigit())
+                        }
+                    } else {
+                        HStack(spacing: 12) {
+                            VStack(alignment: .trailing, spacing: 0) {
+                                Text("\(viewModel.deal?.deck.count ?? 0)")
+                                    .font(.subheadline.weight(.bold).monospacedDigit())
+                                Text("left")
+                                    .font(.caption2)
+                                    .foregroundStyle(SetDailyTheme.secondaryText)
+                            }
+                            VStack(alignment: .trailing, spacing: 0) {
+                                Text("\(viewModel.events.count)")
+                                    .font(.subheadline.weight(.bold).monospacedDigit())
+                                Text(viewModel.events.count == 1 ? "set" : "sets")
+                                    .font(.caption2)
+                                    .foregroundStyle(SetDailyTheme.secondaryText)
+                            }
+                        }
                     }
+                }
+                .frame(maxWidth: contentMaxWidth)
+                .padding(.top, isCompactHeight ? 4 : 6)
+
+                CardBoardView(
+                    cards: viewModel.deal?.board ?? [],
+                    selectedCards: viewModel.selectedCards,
+                    rejectedCards: viewModel.rejectedCards,
+                    completedCards: viewModel.completedCards,
+                    isInteractionLocked: !viewModel.completedCards.isEmpty,
+                    onCardTap: { cardId in
+                        viewModel.handleCardTap(cardId, appState: appState)
+                    }
+                )
+                .frame(maxWidth: contentMaxWidth, maxHeight: .infinity)
+                .padding(.bottom, isLandscape ? (isCompactHeight ? 6 : 10) : 0)
+
+                if !isLandscape {
+                    HStack {
+                        Button("New Deal") {
+                            Task { await viewModel.startNewGame(appState: appState) }
+                        }
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(SetDailyTheme.secondaryText)
+                    }
+                    .padding(.bottom, 8)
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 6)
-
-            CardBoardView(
-                cards: viewModel.deal?.board ?? [],
-                selectedCards: viewModel.selectedCards,
-                rejectedCards: viewModel.rejectedCards,
-                completedCards: viewModel.completedCards,
-                isInteractionLocked: !viewModel.completedCards.isEmpty,
-                onCardTap: { cardId in
-                    viewModel.handleCardTap(cardId, appState: appState)
-                }
-            )
-            .padding(.horizontal, 12)
-
-            HStack {
-                Button("New Deal") {
-                    Task { await viewModel.startNewGame(appState: appState) }
-                }
-                .font(.caption.weight(.medium))
-                .foregroundStyle(SetDailyTheme.secondaryText)
-            }
-            .padding(.bottom, 8)
+            .padding(.horizontal, horizontalInset)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
@@ -266,6 +312,8 @@ public struct PracticeView: View {
 
                 personalBestsCard
             }
+            .frame(maxWidth: 640)
+            .frame(maxWidth: .infinity)
             .padding(16)
         }
     }
@@ -307,7 +355,9 @@ public struct PracticeView: View {
     }
 
     private var leaderboardPreviewCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        @Bindable var vm = viewModel
+
+        return VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text("Practice Leaderboard")
                     .font(.subheadline.weight(.semibold))
@@ -320,7 +370,7 @@ public struct PracticeView: View {
                 .foregroundStyle(SetDailyTheme.setPurple)
             }
 
-            Picker("Period", selection: $viewModel.selectedPeriod) {
+            Picker("Period", selection: $vm.selectedPeriod) {
                 ForEach(SoloLeaderboardPeriod.allCases, id: \.self) { period in
                     Text(period.label).tag(period)
                 }
@@ -368,9 +418,11 @@ public struct PracticeView: View {
     }
 
     private var leaderboardSheet: some View {
-        NavigationStack {
+        @Bindable var vm = viewModel
+
+        return NavigationStack {
             VStack(spacing: 12) {
-                Picker("Period", selection: $viewModel.selectedPeriod) {
+                Picker("Period", selection: $vm.selectedPeriod) {
                     ForEach(SoloLeaderboardPeriod.allCases, id: \.self) { period in
                         Text(period.label).tag(period)
                     }
