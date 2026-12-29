@@ -5,12 +5,13 @@ public struct ArchiveDayView: View {
     public let kind: DailyKind
     public let number: Int
     public let date: String
+    private let cache: LocalCacheStore
 
     @Environment(AppState.self) private var appState
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     @State private var detail: ArchiveDayResponse?
-    @State private var isLoading = true
+    @State private var isLoading: Bool
     @State private var errorMessage: String?
 
     // Unranked practice state
@@ -29,19 +30,25 @@ public struct ArchiveDayView: View {
     @State private var practiceFinishedMs: Int?
     @State private var timerTask: Task<Void, Never>?
 
-    public init(kind: DailyKind, number: Int, date: String) {
+    public init(kind: DailyKind, number: Int, date: String, cache: LocalCacheStore = .shared) {
         self.kind = kind
         self.number = number
         self.date = date
+        self.cache = cache
+
+        let cached = cache.load(ArchiveDayResponse.self, forKey: CacheKey.archiveDay(kind: kind, number: number))
+        _detail = State(initialValue: cached)
+        _isLoading = State(initialValue: cached == nil)
     }
 
     public var body: some View {
         ZStack {
             SetDailyTheme.pageBackground.ignoresSafeArea()
 
-            if isLoading {
-                ProgressView("Loading \(kind.displayName) #\(number)…")
-            } else if let errorMessage {
+            if isLoading && detail == nil {
+                ArchiveDaySkeletonView()
+                    .transition(.opacity)
+            } else if let errorMessage, detail == nil {
                 VStack(spacing: 12) {
                     Text("Couldn’t load archived day")
                         .font(.headline)
@@ -60,12 +67,17 @@ public struct ArchiveDayView: View {
                 practicePlayView
             } else {
                 overviewView
+                    .transition(.opacity)
             }
         }
+        .animation(.easeOut(duration: 0.2), value: detail != nil)
         .navigationTitle("\(kind.displayName) #\(number)")
         .navigationBarTitleDisplayMode(.inline)
         .task {
-            await loadDay()
+            // Past closed archive days are immutable — skip network once permanently cached on disk.
+            if detail == nil {
+                await loadDay()
+            }
         }
         .onDisappear {
             timerTask?.cancel()
@@ -228,13 +240,19 @@ public struct ArchiveDayView: View {
     }
 
     private func loadDay() async {
-        isLoading = true
+        if detail == nil {
+            isLoading = true
+        }
         errorMessage = nil
         defer { isLoading = false }
         do {
-            self.detail = try await appState.api.fetchArchiveDay(kind: kind, number: number)
+            let fetched = try await appState.api.fetchArchiveDay(kind: kind, number: number)
+            cache.save(fetched, forKey: CacheKey.archiveDay(kind: kind, number: number))
+            self.detail = fetched
         } catch {
-            self.errorMessage = error.localizedDescription
+            if detail == nil {
+                self.errorMessage = error.localizedDescription
+            }
         }
     }
 

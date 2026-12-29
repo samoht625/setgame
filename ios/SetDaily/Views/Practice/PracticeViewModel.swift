@@ -12,10 +12,9 @@ public final class PracticeViewModel {
         case finished
     }
 
-    public var phase: Phase = .idle
-    public var isStarting = false
-    public var isSubmitting = false
+    public let cache: LocalCacheStore
 
+    public var phase: Phase = .idle
     public var gameId: String?
     public var isRankedEligible = false
     public var deal: SoloDeal?
@@ -30,37 +29,111 @@ public final class PracticeViewModel {
     public var previousBestMs: Int?
     public var personalBests: PersonalBestsResponse?
     public var selectedPeriod: SoloLeaderboardPeriod = .daily
-    public var leaderboardEntries: [DailyEntry] = []
-    public var isLoadingLeaderboard = false
+    public var leaderboardsByPeriod: [SoloLeaderboardPeriod: [DailyEntry]] = [:]
 
+    public var leaderboardEntries: [DailyEntry] {
+        leaderboardsByPeriod[selectedPeriod] ?? []
+    }
+
+    private var prefetchedSoloGame: SoloGameStartResponse?
+    private var warmSoloTask: Task<Void, Never>?
+    private var statsFetchTask: Task<Void, Never>?
     private var runStartDate: Date = Date()
     private var accumulatedMs: Int = 0
     private var timerTask: Task<Void, Never>?
     private var rejectionTask: Task<Void, Never>?
 
-    public init() {}
+    public init(cache: LocalCacheStore = .shared) {
+        self.cache = cache
+        hydrateFromCache()
+    }
 
+    /// Synchronously restores cached personal bests and all 3 leaderboard periods on frame 0.
+    public func hydrateFromCache() {
+        if let bests = cache.load(PersonalBestsResponse.self, forKey: CacheKey.practicePersonalBests) {
+            self.personalBests = bests
+        }
+        for period in SoloLeaderboardPeriod.allCases {
+            if let entries = cache.load([DailyEntry].self, forKey: CacheKey.practiceLeaderboard(period: period)) {
+                self.leaderboardsByPeriod[period] = entries
+            }
+        }
+    }
+
+    /// Prefetches personal bests, all 3 practice leaderboard periods, and a ranked solo seed
+    /// in parallel so Practice never shows a spinner or waits on the network.
     public func loadStats(appState: AppState) async {
-        async let bestsTask: PersonalBestsResponse? = try? appState.api.fetchPersonalBests()
-        async let lbTask: [DailyEntry]? = try? appState.api.fetchSoloLeaderboard(period: selectedPeriod)
-        self.personalBests = await bestsTask
-        if let entries = await lbTask {
-            self.leaderboardEntries = entries
+        if let existing = statsFetchTask {
+            await existing.value
+            return
+        }
+        let task = Task { [weak self] in
+            guard let self else { return }
+            await self.performLoadStats(appState: appState)
+        }
+        statsFetchTask = task
+        await task.value
+        statsFetchTask = nil
+    }
+
+    private func performLoadStats(appState: AppState) async {
+        let api = appState.api
+        async let bestsTask: PersonalBestsResponse? = try? api.fetchPersonalBests()
+        async let dailyTask: [DailyEntry]? = try? api.fetchSoloLeaderboard(period: .daily)
+        async let weeklyTask: [DailyEntry]? = try? api.fetchSoloLeaderboard(period: .weekly)
+        async let monthlyTask: [DailyEntry]? = try? api.fetchSoloLeaderboard(period: .monthly)
+
+        if prefetchedSoloGame == nil {
+            warmNextSoloGame(appState: appState)
+        }
+
+        if let bests = await bestsTask {
+            cache.save(bests, forKey: CacheKey.practicePersonalBests)
+            if self.personalBests != bests {
+                self.personalBests = bests
+            }
+        }
+        if let daily = await dailyTask {
+            updateLeaderboard(daily, for: .daily)
+        }
+        if let weekly = await weeklyTask {
+            updateLeaderboard(weekly, for: .weekly)
+        }
+        if let monthly = await monthlyTask {
+            updateLeaderboard(monthly, for: .monthly)
         }
     }
 
     public func loadLeaderboard(period: SoloLeaderboardPeriod, appState: AppState) async {
         selectedPeriod = period
-        isLoadingLeaderboard = true
-        defer { isLoadingLeaderboard = false }
         if let entries = try? await appState.api.fetchSoloLeaderboard(period: period) {
-            self.leaderboardEntries = entries
+            updateLeaderboard(entries, for: period)
         }
     }
 
-    public func startNewGame(appState: AppState) async {
-        guard !isStarting else { return }
-        isStarting = true
+    private func updateLeaderboard(_ entries: [DailyEntry], for period: SoloLeaderboardPeriod) {
+        cache.save(entries, forKey: CacheKey.practiceLeaderboard(period: period))
+        if leaderboardsByPeriod[period] != entries {
+            leaderboardsByPeriod[period] = entries
+        }
+    }
+
+    /// Quietly fetches a server-seeded solo game in the background so tapping Start is 0 ms instant.
+    public func warmNextSoloGame(appState: AppState) {
+        guard prefetchedSoloGame == nil, warmSoloTask == nil else { return }
+        let api = appState.api
+        warmSoloTask = Task(priority: .utility) { [weak self] in
+            let fetched = try? await api.startSoloGame()
+            guard let self else { return }
+            if self.prefetchedSoloGame == nil {
+                self.prefetchedSoloGame = fetched
+            }
+            self.warmSoloTask = nil
+        }
+    }
+
+    /// Starts a full 81-card Practice deal synchronously in 0 ms with zero network wait or spinner.
+    public func startNewGame(appState: AppState) {
         selectedCards = []
         rejectedCards = []
         completedCards = []
@@ -69,12 +142,12 @@ public final class PracticeViewModel {
         accumulatedMs = 0
         elapsedMs = 0
         previousBestMs = nil
-        defer { isStarting = false }
 
-        if let started = try? await appState.api.startSoloGame() {
-            self.gameId = started.gameId
+        if let prefetched = prefetchedSoloGame {
+            self.prefetchedSoloGame = nil
+            self.gameId = prefetched.gameId
             self.isRankedEligible = true
-            self.deal = SoloDeal(seed: started.seed)
+            self.deal = SoloDeal(seed: prefetched.seed)
         } else {
             self.gameId = nil
             self.isRankedEligible = false
@@ -84,6 +157,17 @@ public final class PracticeViewModel {
         self.runStartDate = Date()
         self.phase = .playing
         startTimer()
+
+        // Silently warm the next ranked seed for the following round
+        warmNextSoloGame(appState: appState)
+    }
+
+    public func resetForAccountChange(appState: AppState) async {
+        prefetchedSoloGame = nil
+        warmSoloTask?.cancel()
+        warmSoloTask = nil
+        personalBests = nil
+        await loadStats(appState: appState)
     }
 
     public func pause() {
@@ -168,9 +252,22 @@ public final class PracticeViewModel {
 
             if currentDeal.isRoundOver {
                 stopTimer()
+                if let cachedBest = personalBests?.allTime?.elapsedMs, tMs < cachedBest {
+                    self.previousBestMs = cachedBest
+                }
                 phase = .finished
                 if isRankedEligible, let gameId {
-                    Task { await submitScore(gameId: gameId, elapsedMs: tMs, appState: appState) }
+                    let snapshotEvents = events
+                    let snapshotMisses = misses
+                    Task {
+                        await submitScore(
+                            gameId: gameId,
+                            elapsedMs: tMs,
+                            events: snapshotEvents,
+                            misses: snapshotMisses,
+                            appState: appState
+                        )
+                    }
                 }
             } else if isRankedEligible, events.count % 3 == 0, let gameId {
                 let snapshot = events
@@ -179,9 +276,13 @@ public final class PracticeViewModel {
         }
     }
 
-    private func submitScore(gameId: String, elapsedMs: Int, appState: AppState) async {
-        isSubmitting = true
-        defer { isSubmitting = false }
+    private func submitScore(
+        gameId: String,
+        elapsedMs: Int,
+        events: [ClaimEvent],
+        misses: Int,
+        appState: AppState
+    ) async {
         let payload = SoloScoreRequest(
             gameId: gameId,
             elapsedMs: elapsedMs,

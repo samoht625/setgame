@@ -608,7 +608,7 @@ public struct ArchiveRowItem: Codable, Sendable, Equatable, Identifiable {
 
 /// Decodes both the extended JSON archive index (`rows` / `days`) and the current
 /// lightweight `{ page, puzzle: { "1": { elapsed_ms } }, daily: { ... } }` format.
-public struct ArchiveIndexResponse: Decodable, Sendable, Equatable {
+public struct ArchiveIndexResponse: Codable, Sendable, Equatable {
     public let page: Int
     public let pages: Int?
     public let rows: [ArchiveRowItem]
@@ -623,6 +623,20 @@ public struct ArchiveIndexResponse: Decodable, Sendable, Equatable {
         case days
         case puzzle
         case daily
+    }
+
+    public init(
+        page: Int,
+        pages: Int? = nil,
+        rows: [ArchiveRowItem] = [],
+        playedPuzzle: [String: ArchivePlayedEntry] = [:],
+        playedDaily: [String: ArchivePlayedEntry] = [:]
+    ) {
+        self.page = page
+        self.pages = pages
+        self.rows = rows
+        self.playedPuzzle = playedPuzzle
+        self.playedDaily = playedDaily
     }
 
     public init(from decoder: Decoder) throws {
@@ -641,6 +655,15 @@ public struct ArchiveIndexResponse: Decodable, Sendable, Equatable {
             rows = []
         }
     }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(page, forKey: .page)
+        try container.encodeIfPresent(pages, forKey: .pages)
+        try container.encode(rows, forKey: .rows)
+        try container.encode(playedPuzzle, forKey: .puzzle)
+        try container.encode(playedDaily, forKey: .daily)
+    }
 }
 
 public struct ArchiveLeaderboardRow: Codable, Sendable, Equatable, Identifiable {
@@ -654,9 +677,15 @@ public struct ArchiveLeaderboardRow: Codable, Sendable, Equatable, Identifiable 
         case displayName = "display_name"
         case elapsedMs = "elapsed_ms"
     }
+
+    public init(rank: Int? = nil, displayName: String? = nil, elapsedMs: Int) {
+        self.rank = rank
+        self.displayName = displayName
+        self.elapsedMs = elapsedMs
+    }
 }
 
-public struct ArchiveDayResponse: Decodable, Sendable, Equatable {
+public struct ArchiveDayResponse: Codable, Sendable, Equatable {
     public let kind: DailyKind
     public let number: Int
     public let date: String
@@ -686,6 +715,30 @@ public struct ArchiveDayResponse: Decodable, Sendable, Equatable {
         case p75Ms = "p75_ms"
         case difficulty
         case result
+    }
+
+    public init(
+        kind: DailyKind,
+        number: Int,
+        date: String,
+        cards: [Int]? = nil,
+        seed: UInt32? = nil,
+        sets: [[Int]]? = nil,
+        leaderboard: [ArchiveLeaderboardRow] = [],
+        stats: DayTimeStats? = nil,
+        total: Int? = nil,
+        result: DailyResult? = nil
+    ) {
+        self.kind = kind
+        self.number = number
+        self.date = date
+        self.cards = cards
+        self.seed = seed
+        self.sets = sets
+        self.leaderboard = leaderboard
+        self.stats = stats
+        self.total = total
+        self.result = result
     }
 
     public init(from decoder: Decoder) throws {
@@ -723,6 +776,20 @@ public struct ArchiveDayResponse: Decodable, Sendable, Equatable {
             stats = nil
         }
     }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(kind, forKey: .kind)
+        try container.encode(number, forKey: .number)
+        try container.encode(date, forKey: .date)
+        try container.encodeIfPresent(cards, forKey: .cards)
+        try container.encodeIfPresent(seed, forKey: .seed)
+        try container.encodeIfPresent(sets, forKey: .sets)
+        try container.encode(leaderboard, forKey: .leaderboard)
+        try container.encodeIfPresent(stats, forKey: .stats)
+        try container.encodeIfPresent(total, forKey: .total)
+        try container.encodeIfPresent(result, forKey: .result)
+    }
 }
 
 // MARK: - Account, Settings, Reminders, Push Devices, Feedback
@@ -731,9 +798,20 @@ public struct ReminderPreference: Codable, Sendable, Equatable {
     public let enabled: Bool
     public let minutes: Int
 
+    enum CodingKeys: String, CodingKey {
+        case enabled
+        case minutes
+    }
+
     public init(enabled: Bool, minutes: Int = 480) {
         self.enabled = enabled
         self.minutes = minutes
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        enabled = try container.decodeIfPresent(Bool.self, forKey: .enabled) ?? false
+        minutes = try container.decodeIfPresent(Int.self, forKey: .minutes) ?? 480
     }
 }
 
@@ -745,7 +823,7 @@ public struct SettingsResponse: Codable, Sendable, Equatable {
     }
 }
 
-public struct MeResponse: Decodable, Sendable, Equatable {
+public struct MeResponse: Codable, Sendable, Equatable {
     public let signedIn: Bool
     public let email: String?
     public let playerId: String?
@@ -753,6 +831,28 @@ public struct MeResponse: Decodable, Sendable, Equatable {
     public let displayName: String?
     public let twoCardMode: Bool?
     public let reminder: ReminderPreference?
+
+    private struct NestedAccount: Decodable {
+        let email: String?
+        let reminderEnabled: Bool?
+
+        enum CodingKeys: String, CodingKey {
+            case email
+            case reminderEnabled = "reminder_enabled"
+        }
+    }
+
+    private struct NestedPlayer: Decodable {
+        let id: String?
+        let displayName: String?
+        let twoCardMode: Bool?
+
+        enum CodingKeys: String, CodingKey {
+            case id
+            case displayName = "display_name"
+            case twoCardMode = "two_card_mode"
+        }
+    }
 
     enum CodingKeys: String, CodingKey {
         case signedIn = "signed_in"
@@ -764,24 +864,58 @@ public struct MeResponse: Decodable, Sendable, Equatable {
         case reminder
         case reminderEnabled = "reminder_enabled"
         case reminderMinutes = "reminder_minutes"
+        case account
+        case player
+    }
+
+    public init(
+        signedIn: Bool,
+        email: String? = nil,
+        playerId: String? = nil,
+        playerKey: String? = nil,
+        displayName: String? = nil,
+        twoCardMode: Bool? = nil,
+        reminder: ReminderPreference? = nil
+    ) {
+        self.signedIn = signedIn
+        self.email = email
+        self.playerId = playerId
+        self.playerKey = playerKey
+        self.displayName = displayName
+        self.twoCardMode = twoCardMode
+        self.reminder = reminder
     }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        email = try container.decodeIfPresent(String.self, forKey: .email)
+        let nestedAccount = try container.decodeIfPresent(NestedAccount.self, forKey: .account)
+        let nestedPlayer = try container.decodeIfPresent(NestedPlayer.self, forKey: .player)
+
+        email = try container.decodeIfPresent(String.self, forKey: .email) ?? nestedAccount?.email
         signedIn = try container.decodeIfPresent(Bool.self, forKey: .signedIn) ?? (email != nil)
-        playerId = try container.decodeIfPresent(String.self, forKey: .playerId)
+        playerId = try container.decodeIfPresent(String.self, forKey: .playerId) ?? nestedPlayer?.id
         playerKey = try container.decodeIfPresent(String.self, forKey: .playerKey)
-        displayName = try container.decodeIfPresent(String.self, forKey: .displayName)
-        twoCardMode = try container.decodeIfPresent(Bool.self, forKey: .twoCardMode)
+        displayName = try container.decodeIfPresent(String.self, forKey: .displayName) ?? nestedPlayer?.displayName
+        twoCardMode = try container.decodeIfPresent(Bool.self, forKey: .twoCardMode) ?? nestedPlayer?.twoCardMode
         if let nested = try container.decodeIfPresent(ReminderPreference.self, forKey: .reminder) {
             reminder = nested
-        } else if let enabled = try container.decodeIfPresent(Bool.self, forKey: .reminderEnabled) {
+        } else if let enabled = try container.decodeIfPresent(Bool.self, forKey: .reminderEnabled) ?? nestedAccount?.reminderEnabled {
             let mins = try container.decodeIfPresent(Int.self, forKey: .reminderMinutes) ?? 480
             reminder = ReminderPreference(enabled: enabled, minutes: mins)
         } else {
             reminder = nil
         }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(signedIn, forKey: .signedIn)
+        try container.encodeIfPresent(email, forKey: .email)
+        try container.encodeIfPresent(playerId, forKey: .playerId)
+        try container.encodeIfPresent(playerKey, forKey: .playerKey)
+        try container.encodeIfPresent(displayName, forKey: .displayName)
+        try container.encodeIfPresent(twoCardMode, forKey: .twoCardMode)
+        try container.encodeIfPresent(reminder, forKey: .reminder)
     }
 }
 

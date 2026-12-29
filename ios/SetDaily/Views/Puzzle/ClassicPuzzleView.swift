@@ -19,17 +19,23 @@ public struct ClassicPuzzleView: View {
 
                 switch viewModel.phase {
                 case .loading:
-                    loadingView
+                    CardBoardSkeletonView(showFoundSets: true, badgeLabel: "Puzzle")
+                        .transition(.opacity)
                 case .ready:
                     startStageView
+                        .transition(.opacity)
                 case .playing:
                     activePlayView
+                        .transition(.opacity)
                 case .finished:
                     finishedView
+                        .transition(.opacity)
                 case .error(let message):
                     errorView(message)
+                        .transition(.opacity)
                 }
             }
+            .animation(.easeOut(duration: 0.2), value: viewModel.phase)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 WordmarkToolbarItem()
@@ -91,10 +97,11 @@ public struct ClassicPuzzleView: View {
                 Text("Shown next to your time on today’s leaderboard.")
             }
             .task {
-                guard viewModel.phase == .loading else { return }
                 let args = ProcessInfo.processInfo.arguments
                 if args.contains("-OfflineDemoPuzzle") {
-                    viewModel.startOfflinePractice()
+                    if viewModel.phase != .playing {
+                        viewModel.startOfflinePractice()
+                    }
                     return
                 }
                 await viewModel.loadStatus(appState: appState)
@@ -106,15 +113,6 @@ public struct ClassicPuzzleView: View {
     }
 
     // MARK: - Subviews
-
-    private var loadingView: some View {
-        VStack(spacing: 12) {
-            ProgressView()
-            Text("Loading today’s puzzle…")
-                .font(.subheadline)
-                .foregroundStyle(SetDailyTheme.secondaryText)
-        }
-    }
 
     private func errorView(_ message: String) -> some View {
         ScrollView {
@@ -293,14 +291,7 @@ public struct ClassicPuzzleView: View {
                         }
 
                         HStack(spacing: 32) {
-                            if viewModel.isSubmitting {
-                                VStack(spacing: 2) {
-                                    ProgressView()
-                                    Text("Submitting…")
-                                        .font(.caption)
-                                        .foregroundStyle(SetDailyTheme.secondaryText)
-                                }
-                            } else if let rank = result.rank, let total = result.total {
+                            if let rank = result.rank, let total = result.total {
                                 VStack(spacing: 2) {
                                     Text("#\(rank)")
                                         .font(.title3.weight(.bold).monospacedDigit())
@@ -309,6 +300,10 @@ public struct ClassicPuzzleView: View {
                                         .font(.caption)
                                         .foregroundStyle(SetDailyTheme.secondaryText)
                                 }
+                                .transition(.opacity)
+                            } else if viewModel.isSubmitting {
+                                InlineRankPlaceholder(label: "Syncing rank")
+                                    .transition(.opacity)
                             }
 
                             if streak > 0 {

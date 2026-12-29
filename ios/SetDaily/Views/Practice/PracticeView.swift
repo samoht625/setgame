@@ -84,23 +84,17 @@ public struct PracticeView: View {
                         .multilineTextAlignment(.center)
 
                     Button {
-                        Task { await viewModel.startNewGame(appState: appState) }
+                        viewModel.startNewGame(appState: appState)
                     } label: {
-                        HStack {
-                            if viewModel.isStarting {
-                                ProgressView().tint(.white)
-                            }
-                            Text("Start Practice Game")
-                                .font(.headline)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 13)
+                        Text("Start Practice Game")
+                            .font(.headline)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 13)
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(SetDailyTheme.setPurple)
                     .clipShape(Capsule())
                     .frame(maxWidth: 360)
-                    .disabled(viewModel.isStarting)
                     .padding(.top, 4)
                 }
                 .padding(20)
@@ -146,7 +140,7 @@ public struct PracticeView: View {
                     viewModel.pause()
                 },
                 GameplayMenuAction(title: "New Deal", systemImage: "arrow.clockwise") {
-                    Task { await viewModel.startNewGame(appState: appState) }
+                    viewModel.startNewGame(appState: appState)
                 },
                 GameplayMenuAction(title: "Practice Leaderboard", systemImage: "trophy") {
                     showingLeaderboard = true
@@ -176,7 +170,7 @@ public struct PracticeView: View {
                 .clipShape(Capsule())
 
                 Button("New Deal") {
-                    Task { await viewModel.startNewGame(appState: appState) }
+                    viewModel.startNewGame(appState: appState)
                 }
                 .buttonStyle(.bordered)
                 .clipShape(Capsule())
@@ -217,13 +211,8 @@ public struct PracticeView: View {
                         .font(.subheadline)
                         .foregroundStyle(SetDailyTheme.secondaryText)
 
-                    if viewModel.isSubmitting {
-                        ProgressView("Saving score…")
-                            .font(.caption)
-                    }
-
                     Button {
-                        Task { await viewModel.startNewGame(appState: appState) }
+                        viewModel.startNewGame(appState: appState)
                     } label: {
                         Text("Play Again")
                             .font(.headline)
@@ -312,11 +301,7 @@ public struct PracticeView: View {
                 Task { await viewModel.loadLeaderboard(period: next, appState: appState) }
             }
 
-            if viewModel.isLoadingLeaderboard {
-                ProgressView()
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
-            } else if viewModel.leaderboardEntries.isEmpty {
+            if viewModel.leaderboardEntries.isEmpty {
                 Text("No verified times yet for \(viewModel.selectedPeriod.label.lowercased()).")
                     .font(.subheadline)
                     .foregroundStyle(SetDailyTheme.secondaryText)

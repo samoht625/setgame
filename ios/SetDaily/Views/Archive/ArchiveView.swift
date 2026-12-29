@@ -4,17 +4,18 @@ import SwiftUI
 public struct ArchiveView: View {
     @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss
-    @State private var viewModel = ArchiveViewModel()
+    private let viewModel: ArchiveViewModel
     @State private var selectedDay: ArchiveDaySelection?
 
-    public init() {}
+    public init(viewModel: ArchiveViewModel) {
+        self.viewModel = viewModel
+    }
 
     public var body: some View {
         NavigationStack {
             Group {
-                if viewModel.isLoading && viewModel.rows.isEmpty {
-                    ProgressView("Loading archive…")
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                if viewModel.rows.isEmpty && viewModel.errorMessage == nil {
+                    ArchiveSkeletonListView()
                 } else if let error = viewModel.errorMessage, viewModel.rows.isEmpty {
                     VStack(spacing: 14) {
                         Image(systemName: AppTab.archiveSystemImage)
@@ -74,11 +75,15 @@ public struct ArchiveView: View {
                 }
             }
             .navigationDestination(item: $selectedDay) { selection in
-                ArchiveDayView(kind: selection.kind, number: selection.number, date: selection.date)
+                ArchiveDayView(kind: selection.kind, number: selection.number, date: selection.date, cache: viewModel.cache)
             }
             .task {
-                if viewModel.rows.isEmpty {
-                    await viewModel.loadFirstPage(appState: appState)
+                if !viewModel.rows.isEmpty {
+                    viewModel.prefetchRecentDays(appState: appState, rowCount: 5)
+                }
+                await viewModel.loadFirstPage(appState: appState)
+                if !viewModel.rows.isEmpty {
+                    viewModel.prefetchRecentDays(appState: appState, rowCount: 5)
                 }
             }
         }

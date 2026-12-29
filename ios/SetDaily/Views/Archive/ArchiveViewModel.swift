@@ -4,6 +4,8 @@ import Observation
 @Observable
 @MainActor
 public final class ArchiveViewModel {
+    public let cache: LocalCacheStore
+
     public var rows: [ArchiveRowItem] = []
     public var isLoading = false
     public var isLoadingMore = false
@@ -18,28 +20,72 @@ public final class ArchiveViewModel {
         return false
     }
 
-    public init() {}
+    private var firstPageTask: Task<Void, Never>?
+    private var prefetchTask: Task<Void, Never>?
+    private var inFlightDayKeys: Set<String> = []
+
+    public init(cache: LocalCacheStore = .shared) {
+        self.cache = cache
+        hydrateFromCache()
+    }
+
+    /// Synchronously restores cached archive page 1 rows on frame 0.
+    public func hydrateFromCache() {
+        if let cached = cache.load(CachedArchiveIndex.self, forKey: CacheKey.archiveIndex),
+           !cached.rows.isEmpty {
+            self.rows = cached.rows
+            self.totalPages = cached.totalPages
+            self.currentPage = 1
+        }
+    }
 
     public func loadFirstPage(appState: AppState) async {
-        isLoading = true
+        if let existing = firstPageTask {
+            await existing.value
+            return
+        }
+        let task = Task { [weak self] in
+            guard let self else { return }
+            await self.performLoadFirstPage(appState: appState)
+        }
+        firstPageTask = task
+        await task.value
+        firstPageTask = nil
+    }
+
+    private func performLoadFirstPage(appState: AppState) async {
+        let hadRows = !rows.isEmpty
+        if !hadRows {
+            isLoading = true
+        }
         errorMessage = nil
-        currentPage = 1
         defer { isLoading = false }
 
         do {
             let response = try await appState.api.fetchArchiveIndex(page: 1)
-            self.totalPages = response.pages
+            let resolvedRows: [ArchiveRowItem]
             if !response.rows.isEmpty {
-                self.rows = response.rows
+                resolvedRows = response.rows
             } else {
                 // Fallback when talking to pre-JSON-rows /api/archive: build calendar rows from launch date
-                self.rows = Self.buildFallbackRows(
+                resolvedRows = Self.buildFallbackRows(
                     playedPuzzle: response.playedPuzzle,
                     playedDaily: response.playedDaily
                 )
             }
+
+            self.currentPage = 1
+            if self.totalPages != response.pages {
+                self.totalPages = response.pages
+            }
+            if self.rows != resolvedRows {
+                self.rows = resolvedRows
+            }
+            cache.save(
+                CachedArchiveIndex(rows: resolvedRows, totalPages: response.pages),
+                forKey: CacheKey.archiveIndex
+            )
         } catch {
-            // Keep UI helpful even offline
             if rows.isEmpty {
                 self.errorMessage = error.localizedDescription
             }
@@ -59,6 +105,79 @@ public final class ArchiveViewModel {
         } catch {
             // Ignore pagination failures quietly
         }
+    }
+
+    /// Quietly prefetches the top `rowCount` (default 5) most recent archive days with bounded
+    /// low-priority concurrency, skipping any day already permanently cached on disk.
+    public func prefetchRecentDays(appState: AppState, rowCount: Int = 5) {
+        let targets: [(kind: DailyKind, number: Int)] = rows.prefix(rowCount).flatMap { row in
+            var pairs: [(DailyKind, Int)] = []
+            if let puzzle = row.puzzle {
+                pairs.append((.puzzle, puzzle.number))
+            }
+            if let daily = row.daily {
+                pairs.append((.daily, daily.number))
+            }
+            return pairs
+        }
+
+        let uncached = targets.filter { target in
+            let key = CacheKey.archiveDay(kind: target.kind, number: target.number)
+            return !cache.contains(key: key) && !inFlightDayKeys.contains(key)
+        }
+        guard !uncached.isEmpty else { return }
+
+        prefetchTask?.cancel()
+        let api = appState.api
+        let cache = self.cache
+
+        for target in uncached {
+            inFlightDayKeys.insert(CacheKey.archiveDay(kind: target.kind, number: target.number))
+        }
+
+        prefetchTask = Task(priority: .utility) { [weak self] in
+            let maxConcurrency = 2
+            await withTaskGroup(of: (String, ArchiveDayResponse?).self) { group in
+                var iterator = uncached.makeIterator()
+                for _ in 0..<maxConcurrency {
+                    guard let next = iterator.next() else { break }
+                    let key = CacheKey.archiveDay(kind: next.kind, number: next.number)
+                    group.addTask(priority: .utility) {
+                        let fetched = try? await api.fetchArchiveDay(kind: next.kind, number: next.number)
+                        return (key, fetched)
+                    }
+                }
+
+                while let (key, fetched) = await group.next() {
+                    if let fetched {
+                        cache.save(fetched, forKey: key)
+                    }
+                    _ = self?.inFlightDayKeys.remove(key)
+                    if !Task.isCancelled, let next = iterator.next() {
+                        let nextKey = CacheKey.archiveDay(kind: next.kind, number: next.number)
+                        group.addTask(priority: .utility) {
+                            let nextFetched = try? await api.fetchArchiveDay(kind: next.kind, number: next.number)
+                            return (nextKey, nextFetched)
+                        }
+                    }
+                }
+            }
+            for target in uncached {
+                _ = self?.inFlightDayKeys.remove(CacheKey.archiveDay(kind: target.kind, number: target.number))
+            }
+        }
+    }
+
+    public func resetForAccountChange(appState: AppState) async {
+        prefetchTask?.cancel()
+        prefetchTask = nil
+        firstPageTask?.cancel()
+        firstPageTask = nil
+        inFlightDayKeys.removeAll()
+        rows = []
+        totalPages = nil
+        currentPage = 1
+        await loadFirstPage(appState: appState)
     }
 
     /// Builds recent closed-day rows from Pacific calendar when the server returns only played maps.

@@ -4,9 +4,13 @@ import SwiftUI
 /// with Archive and Settings presented as native sheets from the top navigation bar.
 public struct ContentView: View {
     @Environment(AppState.self) private var appState
+    @Environment(\.scenePhase) private var scenePhase
+
     @State private var puzzleViewModel = ClassicPuzzleViewModel()
     @State private var dailyViewModel = DailyDealViewModel()
     @State private var practiceViewModel = PracticeViewModel()
+    @State private var archiveViewModel = ArchiveViewModel()
+    @State private var hasRunInitialPrefetch = false
 
     public init() {}
 
@@ -43,7 +47,7 @@ public struct ContentView: View {
             }
         }
         .sheet(isPresented: $state.showingArchiveSheet) {
-            ArchiveView()
+            ArchiveView(viewModel: archiveViewModel)
         }
         .sheet(isPresented: $state.showingSettingsSheet) {
             SettingsView()
@@ -56,6 +60,59 @@ public struct ContentView: View {
         }
         .sheet(isPresented: $state.showingFeedbackSheet) {
             FeedbackSheet()
+        }
+        .task {
+            guard !hasRunInitialPrefetch else { return }
+            hasRunInitialPrefetch = true
+            await prefetchAllInParallel()
+        }
+        .onChange(of: scenePhase) { _, nextPhase in
+            guard nextPhase == .active, hasRunInitialPrefetch else { return }
+            Task {
+                await prefetchAllInParallel()
+            }
+        }
+        .onChange(of: appState.accountRevision) { _, _ in
+            Task {
+                await resetAllForAccountChange()
+            }
+        }
+    }
+
+    private func prefetchAllInParallel() async {
+        let isOfflineDemo = ProcessInfo.processInfo.arguments.contains("-OfflineDemoPuzzle")
+        await withTaskGroup(of: Void.self) { group in
+            if !isOfflineDemo {
+                group.addTask { @MainActor in
+                    await puzzleViewModel.loadStatus(appState: appState)
+                }
+            }
+            group.addTask { @MainActor in
+                await dailyViewModel.loadStatus(appState: appState)
+            }
+            group.addTask { @MainActor in
+                await archiveViewModel.loadFirstPage(appState: appState)
+            }
+            group.addTask { @MainActor in
+                await practiceViewModel.loadStats(appState: appState)
+            }
+        }
+    }
+
+    private func resetAllForAccountChange() async {
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { @MainActor in
+                await puzzleViewModel.resetForAccountChange(appState: appState)
+            }
+            group.addTask { @MainActor in
+                await dailyViewModel.resetForAccountChange(appState: appState)
+            }
+            group.addTask { @MainActor in
+                await archiveViewModel.resetForAccountChange(appState: appState)
+            }
+            group.addTask { @MainActor in
+                await practiceViewModel.resetForAccountChange(appState: appState)
+            }
         }
     }
 
