@@ -1,0 +1,56 @@
+name: SetDaily
+options:
+  bundleIdPrefix: app.setdaily
+  deploymentTarget:
+    iOS: "17.0"
+  xcodeVersion: "16.0"
+  createIntermediateGroups: true
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    SUPPORTS_MACCATALYST: NO
+    ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+    DEVELOPMENT_LANGUAGE: en
+
+targets:
+  SetDaily:
+    type: application
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: SetDaily
+        excludes:
+          - Info.plist
+          - SetDaily.entitlements
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.setdaily.ios
+        PRODUCT_NAME: SetDaily
+        INFOPLIST_FILE: SetDaily/Info.plist
+        CODE_SIGN_ENTITLEMENTS: SetDaily/SetDaily.entitlements
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ENABLE_PREVIEWS: YES
+        GENERATE_INFOPLIST_FILE: NO
+        SWIFT_EMIT_LOC_STRINGS: YES
+    scheme:
+      testTargets:
+        - SetDailyTests
+
+  SetDailyTests:
+    type: bundle.unit-test
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: SetDailyTests
+    dependencies:
+      - target: SetDaily
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.setdaily.ios.tests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/SetDaily.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/SetDaily"
+        BUNDLE_LOADER: "$(TEST_HOST)"
