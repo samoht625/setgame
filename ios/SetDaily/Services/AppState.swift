@@ -98,9 +98,10 @@ public final class AppState {
 
     private var toastTask: Task<Void, Never>?
 
-    public init(api: APIClient = APIClient(), pushManager: PushNotificationManager = .shared) {
+    public init(api: APIClient = APIClient(), pushManager: PushNotificationManager? = nil) {
         self.api = api
-        self.pushManager = pushManager
+        let resolvedPushManager = pushManager ?? .shared
+        self.pushManager = resolvedPushManager
 
         let defaults = UserDefaults.standard
         let storedName = defaults.string(forKey: DefaultsKey.displayName) ?? ""
@@ -126,7 +127,7 @@ public final class AppState {
             self.selectedTab = tab
         }
 
-        pushManager.configure()
+        resolvedPushManager.configure()
         pushManager.onOpenURL = { [weak self] url in
             self?.handleIncomingURL(url)
         }
@@ -334,7 +335,7 @@ public final class AppState {
         }
     }
 
-    public static func tokenFromURL(_ url: URL) -> String? {
+    public nonisolated static func tokenFromURL(_ url: URL) -> String? {
         if let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
            let queryToken = components.queryItems?.first(where: { $0.name == "token" })?.value,
            !queryToken.isEmpty {
@@ -351,7 +352,7 @@ public final class AppState {
         return nil
     }
 
-    public static func extractToken(from input: String) -> String {
+    public nonisolated static func extractToken(from input: String) -> String {
         let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
         if let url = URL(string: trimmed), let extracted = tokenFromURL(url) {
             return extracted
