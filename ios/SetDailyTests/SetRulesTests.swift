@@ -14,7 +14,7 @@ final class SetRulesTests: XCTestCase {
 
     func testThirdCardAndIsSetAcrossAll81Cards() {
         var validSetCount = 0
-        for a in 1...81 {
+        for a in 1...80 {
             for b in (a + 1)...81 {
                 guard let c = SetRules.thirdCard(a, b) else {
                     XCTFail("Missing third card for \(a), \(b)")
