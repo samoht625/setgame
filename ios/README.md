@@ -51,7 +51,7 @@ The app defaults to `https://setdaily.app`. To test against a local Rails server
 
 ### Automated CI Pipeline (GitHub Actions)
 
-`.github/workflows/ios-testflight.yml` builds, tests, and uploads `SetDaily` to TestFlight on `macos-15` using **Apple Cloud Signing** (no `.p12` certificates stored in CI and no Apple Development certificates minted per run):
+`.github/workflows/ios-testflight.yml` builds, tests, and uploads `SetDaily` to TestFlight on `macos-26` using **Apple Cloud Signing** (no `.p12` certificates stored in CI and no Apple Development certificates minted per run):
 
 - **Triggers**:
   - `pull_request` (when `ios/**` or `.github/workflows/ios-testflight.yml` changes): runs iOS Simulator unit tests, builds the Release archive, and verifies embedded entitlements — **never** uploads to TestFlight.
