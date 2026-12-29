@@ -165,6 +165,7 @@ public final class ClassicPuzzleViewModel {
             self.selectedCards = []
             self.rejectedCards = []
             self.completedCards = []
+            self.phase = .ready
         }
 
         if self.puzzleNumber != fetched.number {

@@ -167,6 +167,7 @@ public final class DailyDealViewModel {
             self.selectedCards = []
             self.rejectedCards = []
             self.completedCards = []
+            self.phase = .ready
         }
 
         if self.dealNumber != fetched.number {

@@ -152,9 +152,7 @@ public final class ArchiveViewModel {
                     if let fetched {
                         cache.save(fetched, forKey: key)
                     }
-                    await MainActor.run {
-                        self?.inFlightDayKeys.remove(key)
-                    }
+                    _ = self?.inFlightDayKeys.remove(key)
                     if !Task.isCancelled, let next = iterator.next() {
                         let nextKey = CacheKey.archiveDay(kind: next.kind, number: next.number)
                         group.addTask(priority: .utility) {
@@ -164,10 +162,8 @@ public final class ArchiveViewModel {
                     }
                 }
             }
-            await MainActor.run {
-                for target in uncached {
-                    self?.inFlightDayKeys.remove(CacheKey.archiveDay(kind: target.kind, number: target.number))
-                }
+            for target in uncached {
+                _ = self?.inFlightDayKeys.remove(CacheKey.archiveDay(kind: target.kind, number: target.number))
             }
         }
     }
