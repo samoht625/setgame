@@ -70,6 +70,7 @@ public struct ArchiveDayView: View {
         .onDisappear {
             timerTask?.cancel()
         }
+        .focusedGameplayChrome(isActive: isPlaying, hidesTabBar: false)
     }
 
     private var overviewView: some View {
@@ -183,150 +184,34 @@ public struct ArchiveDayView: View {
     }
 
     private var practicePlayView: some View {
-        GeometryReader { proxy in
-            let mode = CardBoardLayout.presentationMode(
-                for: proxy.size,
-                horizontalSizeClass: horizontalSizeClass
-            )
-            let isWide = proxy.size.width >= 560
-            let isCompactHeight = proxy.size.height < 420
+        let isPuzzle = kind == .puzzle
 
-            if kind == .puzzle, case .sideBySide(let railWidth, let foundSetsColumns) = mode {
-                let isSpacious = proxy.size.width >= 820
-                let isCompactRail = foundSetsColumns > 1
+        return FocusedGameplayView(
+            title: "\(kind.displayName) #\(number) · Practice",
+            elapsedMs: elapsedMs,
+            progress: isPuzzle
+                ? FocusedGameplayLayout.setsProgress(found: foundPuzzleSets.count, total: 6)
+                : FocusedGameplayLayout.dealProgress(remaining: dailyDeal?.deck.count ?? 0, sets: dailySetsFound),
+            progressLabel: isPuzzle ? "\(foundPuzzleSets.count) of 6 sets found" : nil,
+            board: CardBoardView(
+                cards: isPuzzle ? puzzleCards : (dailyDeal?.board ?? []),
+                selectedCards: selectedCards,
+                rejectedCards: rejectedCards,
+                completedCards: completedCards,
+                isInteractionLocked: !completedCards.isEmpty,
+                onCardTap: handleCardTap
+            ),
+            tray: isPuzzle ? GameplayTray(found: foundPuzzleSets, total: 6) : nil,
+            actions: [
+                GameplayMenuAction(title: "Stop Practice", systemImage: "stop.circle", perform: stopPractice)
+            ],
+            onExitArchive: stopPractice
+        )
+    }
 
-                HStack(alignment: .center, spacing: isSpacious ? 18 : 12) {
-                    CardBoardView(
-                        cards: puzzleCards,
-                        selectedCards: selectedCards,
-                        rejectedCards: rejectedCards,
-                        completedCards: completedCards,
-                        isInteractionLocked: !completedCards.isEmpty,
-                        onCardTap: handleCardTap
-                    )
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-                    VStack(alignment: .leading, spacing: isCompactRail ? 8 : 12) {
-                        HStack(alignment: .firstTextBaseline) {
-                            Text(TimeFormatting.formatTime(elapsedMs))
-                                .font((isCompactRail ? Font.headline : Font.title2).weight(.semibold).monospacedDigit())
-                                .foregroundStyle(SetDailyTheme.primaryText)
-                            Spacer(minLength: 4)
-                            Text("\(foundPuzzleSets.count)/6 sets")
-                                .font(.subheadline.weight(.bold).monospacedDigit())
-                        }
-
-                        HStack {
-                            Text("Practice")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.orange)
-                                .padding(.horizontal, 9)
-                                .padding(.vertical, 3)
-                                .background(Color.orange.opacity(0.14), in: Capsule())
-                            Spacer()
-                            Button("Stop") {
-                                timerTask?.cancel()
-                                isPlaying = false
-                            }
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(SetDailyTheme.secondaryText)
-                        }
-
-                        Divider().opacity(0.6)
-
-                        FoundSetsGridView(
-                            found: foundPuzzleSets,
-                            total: 6,
-                            columns: foundSetsColumns,
-                            compact: isCompactRail
-                        )
-                    }
-                    .padding(isCompactRail ? 10 : 14)
-                    .frame(width: railWidth)
-                    .background(SetDailyTheme.surfaceBackground, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .strokeBorder(SetDailyTheme.subtleBorder, lineWidth: 1)
-                    )
-                }
-                .padding(.horizontal, isSpacious ? 20 : 12)
-                .padding(.vertical, proxy.size.height >= 440 ? 12 : 6)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                let horizontalInset: CGFloat = isWide ? 20 : 12
-                let contentMaxWidth = min(max(0, proxy.size.width - horizontalInset * 2), kind == .puzzle ? 940 : 980)
-                let foundSetsColumns: Int = {
-                    if case .stacked(let cols) = mode { return cols }
-                    return isWide ? 3 : 2
-                }()
-                let isLandscape = proxy.size.width > proxy.size.height
-
-                VStack(spacing: isCompactHeight ? 6 : 10) {
-                    HStack(spacing: 10) {
-                        Text(TimeFormatting.formatTime(elapsedMs))
-                            .font((isCompactHeight ? Font.headline : Font.title3).weight(.semibold).monospacedDigit())
-                            .foregroundStyle(SetDailyTheme.primaryText)
-
-                        Text("Practice")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.orange)
-                            .padding(.horizontal, 9)
-                            .padding(.vertical, isCompactHeight ? 3 : 4)
-                            .background(Color.orange.opacity(0.14), in: Capsule())
-
-                        Spacer()
-
-                        if isLandscape {
-                            Button("Stop") {
-                                timerTask?.cancel()
-                                isPlaying = false
-                            }
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(SetDailyTheme.secondaryText)
-                        }
-
-                        if kind == .puzzle {
-                            Text("\(foundPuzzleSets.count)/6 sets")
-                                .font(.subheadline.weight(.bold).monospacedDigit())
-                        } else {
-                            Text("\(dailyDeal?.deck.count ?? 0) left · \(dailySetsFound) sets")
-                                .font(.subheadline.weight(.bold).monospacedDigit())
-                        }
-                    }
-                    .frame(maxWidth: contentMaxWidth)
-                    .padding(.top, isCompactHeight ? 4 : 6)
-
-                    CardBoardView(
-                        cards: kind == .puzzle ? puzzleCards : (dailyDeal?.board ?? []),
-                        selectedCards: selectedCards,
-                        rejectedCards: rejectedCards,
-                        completedCards: completedCards,
-                        isInteractionLocked: !completedCards.isEmpty,
-                        onCardTap: handleCardTap
-                    )
-                    .frame(maxWidth: contentMaxWidth, maxHeight: .infinity)
-
-                    if kind == .puzzle {
-                        FoundSetsGridView(found: foundPuzzleSets, total: 6, columns: foundSetsColumns)
-                            .frame(maxWidth: contentMaxWidth)
-                    }
-
-                    if !isLandscape {
-                        Button("Stop Practice") {
-                            timerTask?.cancel()
-                            isPlaying = false
-                        }
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(SetDailyTheme.secondaryText)
-                        .padding(.bottom, 10)
-                    } else {
-                        Spacer().frame(height: 6)
-                    }
-                }
-                .padding(.horizontal, horizontalInset)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-        }
+    private func stopPractice() {
+        timerTask?.cancel()
+        isPlaying = false
     }
 
     private var canPlay: Bool {

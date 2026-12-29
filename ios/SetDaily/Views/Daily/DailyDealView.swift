@@ -40,14 +40,6 @@ public struct DailyDealView: View {
             .toolbar {
                 WordmarkToolbarItem()
                 ToolbarItemGroup(placement: .topBarTrailing) {
-                    if viewModel.phase == .playing {
-                        Button {
-                            showingLeaderboardSheet = true
-                        } label: {
-                            Image(systemName: "list.number")
-                        }
-                        .accessibilityLabel("Leaderboard")
-                    }
                     Button {
                         appState.showingArchiveSheet = true
                     } label: {
@@ -70,6 +62,7 @@ public struct DailyDealView: View {
                     .accessibilityLabel("Settings")
                 }
             }
+            .focusedGameplayChrome(isActive: viewModel.phase == .playing)
             .sheet(item: $comparingOpponent) { opponent in
                 DailyCompareSheet(
                     date: viewModel.status?.date ?? viewModel.dealDate,
@@ -217,79 +210,29 @@ public struct DailyDealView: View {
     }
 
     private var activePlayView: some View {
-        GeometryReader { proxy in
-            let isWide = proxy.size.width >= 560
-            let isCompactHeight = proxy.size.height < 420
-            let horizontalInset: CGFloat = isWide ? 20 : 12
-            let contentMaxWidth = min(max(0, proxy.size.width - horizontalInset * 2), 980)
-
-            VStack(spacing: isCompactHeight ? 6 : (isWide ? 12 : 10)) {
-                HStack(spacing: 12) {
-                    Text(TimeFormatting.formatTime(viewModel.elapsedMs))
-                        .font((isCompactHeight ? Font.headline : Font.title3).weight(.semibold).monospacedDigit())
-                        .foregroundStyle(SetDailyTheme.primaryText)
-
-                    Text("Deal #\(viewModel.dealNumber)")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(SetDailyTheme.setPurple)
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, isCompactHeight ? 3 : 4)
-                        .background(SetDailyTheme.setPurple.opacity(0.12), in: Capsule())
-
-                    Spacer()
-
-                    if isCompactHeight {
-                        HStack(spacing: 8) {
-                            Text("\(viewModel.deal?.deck.count ?? 0) left")
-                                .font(.caption.weight(.semibold).monospacedDigit())
-                                .foregroundStyle(SetDailyTheme.primaryText)
-                            Text("·")
-                                .font(.caption)
-                                .foregroundStyle(SetDailyTheme.secondaryText)
-                            Text("\(viewModel.events.count) \(viewModel.events.count == 1 ? "set" : "sets")")
-                                .font(.caption.weight(.semibold).monospacedDigit())
-                                .foregroundStyle(SetDailyTheme.primaryText)
-                        }
-                    } else {
-                        HStack(spacing: 12) {
-                            VStack(alignment: .trailing, spacing: 0) {
-                                Text("\(viewModel.deal?.deck.count ?? 0)")
-                                    .font(.subheadline.weight(.bold).monospacedDigit())
-                                    .foregroundStyle(SetDailyTheme.primaryText)
-                                Text("left")
-                                    .font(.caption2)
-                                    .foregroundStyle(SetDailyTheme.secondaryText)
-                            }
-                            VStack(alignment: .trailing, spacing: 0) {
-                                Text("\(viewModel.events.count)")
-                                    .font(.subheadline.weight(.bold).monospacedDigit())
-                                    .foregroundStyle(SetDailyTheme.primaryText)
-                                Text(viewModel.events.count == 1 ? "set" : "sets")
-                                    .font(.caption2)
-                                    .foregroundStyle(SetDailyTheme.secondaryText)
-                            }
-                        }
-                    }
+        FocusedGameplayView(
+            title: "Daily Deal #\(viewModel.dealNumber)",
+            elapsedMs: viewModel.elapsedMs,
+            progress: FocusedGameplayLayout.dealProgress(
+                remaining: viewModel.deal?.deck.count ?? 0,
+                sets: viewModel.events.count
+            ),
+            board: CardBoardView(
+                cards: viewModel.deal?.board ?? [],
+                selectedCards: viewModel.selectedCards,
+                rejectedCards: viewModel.rejectedCards,
+                completedCards: viewModel.completedCards,
+                isInteractionLocked: !viewModel.completedCards.isEmpty,
+                onCardTap: { cardId in
+                    viewModel.handleCardTap(cardId, appState: appState)
                 }
-                .frame(maxWidth: contentMaxWidth)
-                .padding(.top, isCompactHeight ? 4 : 6)
-
-                CardBoardView(
-                    cards: viewModel.deal?.board ?? [],
-                    selectedCards: viewModel.selectedCards,
-                    rejectedCards: viewModel.rejectedCards,
-                    completedCards: viewModel.completedCards,
-                    isInteractionLocked: !viewModel.completedCards.isEmpty,
-                    onCardTap: { cardId in
-                        viewModel.handleCardTap(cardId, appState: appState)
-                    }
-                )
-                .frame(maxWidth: contentMaxWidth, maxHeight: .infinity)
-                .padding(.bottom, isCompactHeight ? 6 : 10)
-            }
-            .padding(.horizontal, horizontalInset)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
+            ),
+            actions: [
+                GameplayMenuAction(title: "Leaderboard", systemImage: "list.number") {
+                    showingLeaderboardSheet = true
+                }
+            ]
+        )
     }
 
     private var finishedView: some View {

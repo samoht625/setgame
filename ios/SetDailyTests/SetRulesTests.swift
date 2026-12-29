@@ -227,6 +227,27 @@ final class SetRulesTests: XCTestCase {
     }
 
     @MainActor
+    func testFocusedGameplayLayoutGivesBoardMoreRoom() {
+        let phone = CGSize(width: 393, height: 760)
+        let width = FocusedGameplayLayout.contentWidth(for: phone, hasTray: true)
+        XCTAssertGreaterThan(width, phone.width - 24)
+
+        let trayWidth = FocusedGameplayLayout.trayWidth(for: width)
+        let trayHeight = FoundSetsGridView.height(forWidth: trayWidth, total: 6, columns: 2, compact: false)
+        XCTAssertGreaterThan(trayHeight, 0)
+        XCTAssertLessThan(trayHeight, 160)
+
+        let metrics = CardBoardLayout.metrics(for: CGSize(width: width, height: 500), cardCount: 12, horizontalSizeClass: .compact)
+        let endgame = CardBoardLayout.metrics(for: CGSize(width: width, height: 500), cardCount: 6, horizontalSizeClass: .compact)
+        XCTAssertEqual(metrics.columns, 3)
+        XCTAssertEqual(FocusedGameplayLayout.reservedBoardHeight(metrics), metrics.boardHeight, accuracy: 0.01)
+        XCTAssertEqual(FocusedGameplayLayout.reservedBoardHeight(endgame), metrics.boardHeight, accuracy: 0.01)
+
+        XCTAssertEqual(FocusedGameplayLayout.setsProgress(found: 2, total: 6), "2/6")
+        XCTAssertEqual(FocusedGameplayLayout.dealProgress(remaining: 60, sets: 1), "60 left · 1 set")
+    }
+
+    @MainActor
     func testClassicPuzzleViewModelPreservesActiveStateAcrossTransitions() {
         let vm = ClassicPuzzleViewModel()
         let appState = AppState()

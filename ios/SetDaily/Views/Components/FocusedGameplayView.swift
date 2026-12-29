@@ -1,0 +1,396 @@
+import SwiftUI
+
+/// A mode-specific entry in the gameplay menu, such as Leaderboard or Pause.
+struct GameplayMenuAction: Identifiable {
+    let title: String
+    let systemImage: String
+    let perform: () -> Void
+
+    var id: String { title }
+}
+
+/// Found-sets tray shown beside or below the board during Classic Puzzle play.
+struct GameplayTray {
+    let found: [PuzzleClaim]
+    let total: Int
+}
+
+/// Pure sizing for the focused gameplay screen.
+enum FocusedGameplayLayout {
+    static let hudHeight: CGFloat = 36
+    static let switcherHeight: CGFloat = 32
+
+    static func horizontalInset(for size: CGSize) -> CGFloat {
+        size.width >= 560 ? 10 : 6
+    }
+
+    static func contentWidth(for size: CGSize, hasTray: Bool) -> CGFloat {
+        min(max(0, size.width - horizontalInset(for: size) * 2), hasTray ? 1160 : 1200)
+    }
+
+    static func trayWidth(for contentWidth: CGFloat) -> CGFloat {
+        contentWidth >= 540 ? min(contentWidth * 0.78, 600) : contentWidth * 0.9
+    }
+
+    static func railWidth(from base: CGFloat) -> CGFloat {
+        max(172, base - 28)
+    }
+
+    /// Height reserved for the board, holding at least the baseline rows so the
+    /// tray stays put as cards leave the board.
+    static func reservedBoardHeight(_ metrics: CardBoardMetrics) -> CGFloat {
+        guard metrics.cardWidth > 0 else { return 0 }
+        let rows = max(metrics.rows, metrics.columns == 3 ? 4 : 3)
+        return metrics.cardHeight * CGFloat(rows) + metrics.spacing * CGFloat(rows - 1)
+    }
+
+    static func setsProgress(found: Int, total: Int) -> String {
+        "\(found)/\(total)"
+    }
+
+    static func dealProgress(remaining: Int, sets: Int) -> String {
+        "\(remaining) left · \(sets) \(sets == 1 ? "set" : "sets")"
+    }
+}
+
+/// Hides the navigation bar and tab bar while a round is active and brings them
+/// back smoothly when the round ends.
+private struct FocusedGameplayChrome: ViewModifier {
+    let isActive: Bool
+    let hidesTabBar: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .toolbar(isActive ? .hidden : .automatic, for: .navigationBar)
+            .toolbar(isActive && hidesTabBar ? .hidden : .automatic, for: .tabBar)
+            .animation(.easeInOut(duration: 0.28), value: isActive)
+    }
+}
+
+extension View {
+    func focusedGameplayChrome(isActive: Bool, hidesTabBar: Bool = true) -> some View {
+        modifier(FocusedGameplayChrome(isActive: isActive, hidesTabBar: hidesTabBar))
+    }
+}
+
+/// Active-round screen shared by every mode: one minimal HUD line, the largest
+/// board that fits, an optional found-sets tray, and a quiet mode switcher.
+struct FocusedGameplayView: View {
+    let title: String
+    let elapsedMs: Int
+    let progress: String
+    let progressLabel: String
+    let board: CardBoardView
+    let tray: GameplayTray?
+    let actions: [GameplayMenuAction]
+    /// Set for archived days, which are played inside the Archive sheet.
+    let onExitArchive: (() -> Void)?
+
+    @Environment(AppState.self) private var appState
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    @State private var hasInteracted = false
+    @State private var showingLocalHelp = false
+    @State private var showingLocalSettings = false
+
+    init(
+        title: String,
+        elapsedMs: Int,
+        progress: String,
+        progressLabel: String? = nil,
+        board: CardBoardView,
+        tray: GameplayTray? = nil,
+        actions: [GameplayMenuAction] = [],
+        onExitArchive: (() -> Void)? = nil
+    ) {
+        self.title = title
+        self.elapsedMs = elapsedMs
+        self.progress = progress
+        self.progressLabel = progressLabel ?? progress
+        self.board = board
+        self.tray = tray
+        self.actions = actions
+        self.onExitArchive = onExitArchive
+    }
+
+    var body: some View {
+        GeometryReader { proxy in
+            let mode = CardBoardLayout.presentationMode(for: proxy.size, horizontalSizeClass: horizontalSizeClass)
+
+            if let tray, case .sideBySide(let railWidth, let columns) = mode {
+                sideBySide(size: proxy.size, tray: tray, railWidth: railWidth, columns: columns)
+            } else {
+                stacked(size: proxy.size, mode: mode)
+            }
+        }
+        .sheet(isPresented: $showingLocalHelp) {
+            HowToPlaySheet()
+        }
+        .sheet(isPresented: $showingLocalSettings) {
+            SettingsView()
+        }
+    }
+
+    // MARK: - Layouts
+
+    private func stacked(size: CGSize, mode: BoardPresentationMode) -> some View {
+        let isWide = size.width >= 560
+        let isShort = size.height < 420
+        let isLandscape = size.width > size.height
+        let inlineSwitcher = tray == nil && (isLandscape || isShort)
+        let contentWidth = FocusedGameplayLayout.contentWidth(for: size, hasTray: tray != nil)
+        let gap: CGFloat = isShort ? 6 : (isWide ? 16 : 12)
+        let edge: CGFloat = isShort ? 2 : 6
+
+        let columns: Int = {
+            if case .stacked(let cols) = mode { return cols }
+            return isWide ? 3 : 2
+        }()
+        let compactTray = isShort
+        let trayWidth = FocusedGameplayLayout.trayWidth(for: contentWidth)
+        let trayHeight = tray.map {
+            FoundSetsGridView.height(forWidth: trayWidth, total: $0.total, columns: columns, compact: compactTray)
+        } ?? 0
+
+        let chromeHeight = FocusedGameplayLayout.hudHeight
+            + (inlineSwitcher ? 0 : FocusedGameplayLayout.switcherHeight)
+            + edge * 2
+        let boardContainer = CGSize(
+            width: contentWidth,
+            height: max(0, size.height - chromeHeight - trayHeight - gap * (tray == nil ? 2 : 3))
+        )
+        let metrics = CardBoardLayout.metrics(
+            for: boardContainer,
+            cardCount: max(board.cards.count, 1),
+            horizontalSizeClass: horizontalSizeClass
+        )
+        let boardHeight = min(boardContainer.height, FocusedGameplayLayout.reservedBoardHeight(metrics))
+
+        return VStack(spacing: 0) {
+            hud(inlineSwitcher: inlineSwitcher)
+                .frame(width: contentWidth, height: FocusedGameplayLayout.hudHeight)
+
+            Spacer(minLength: gap)
+
+            VStack(spacing: gap) {
+                boardView(container: boardContainer)
+                    .frame(width: contentWidth, height: boardHeight)
+
+                if let tray {
+                    FoundSetsGridView(found: tray.found, total: tray.total, columns: columns, compact: compactTray)
+                        .frame(width: trayWidth, height: trayHeight)
+                }
+            }
+
+            Spacer(minLength: gap)
+
+            if !inlineSwitcher {
+                modeSwitcher
+                    .frame(width: contentWidth, height: FocusedGameplayLayout.switcherHeight)
+            }
+        }
+        .padding(.vertical, edge)
+        .frame(width: size.width, height: size.height)
+    }
+
+    private func sideBySide(size: CGSize, tray: GameplayTray, railWidth base: CGFloat, columns: Int) -> some View {
+        let isSpacious = size.width >= 820
+        let isCompactRail = columns > 1
+        let inset = FocusedGameplayLayout.horizontalInset(for: size)
+        let verticalInset: CGFloat = size.height >= 440 ? 10 : 6
+        let gap: CGFloat = isSpacious ? 16 : 10
+        let railWidth = FocusedGameplayLayout.railWidth(from: base)
+        let railGap: CGFloat = isCompactRail ? 6 : 12
+        let availableHeight = max(0, size.height - verticalInset * 2)
+
+        let boardContainer = CGSize(
+            width: max(0, size.width - inset * 2 - gap - railWidth),
+            height: availableHeight
+        )
+        let metrics = CardBoardLayout.metrics(
+            for: boardContainer,
+            cardCount: max(board.cards.count, 1),
+            horizontalSizeClass: horizontalSizeClass
+        )
+
+        let trayRoom = max(
+            0,
+            availableHeight - FocusedGameplayLayout.hudHeight - FocusedGameplayLayout.switcherHeight - railGap * 2
+        )
+        let naturalTrayHeight = FoundSetsGridView.height(
+            forWidth: railWidth, total: tray.total, columns: columns, compact: isCompactRail
+        )
+        let trayWidth = naturalTrayHeight > trayRoom && naturalTrayHeight > 0
+            ? max(0, railWidth * trayRoom / naturalTrayHeight - 2)
+            : railWidth
+        let railHeight = min(
+            availableHeight,
+            max(
+                FocusedGameplayLayout.reservedBoardHeight(metrics),
+                min(naturalTrayHeight, trayRoom) + FocusedGameplayLayout.hudHeight
+                    + FocusedGameplayLayout.switcherHeight + railGap * 2
+            )
+        )
+
+        return HStack(alignment: .center, spacing: gap) {
+            boardView(container: boardContainer)
+                .frame(width: metrics.boardWidth, height: availableHeight)
+
+            VStack(spacing: 0) {
+                hud(inlineSwitcher: false, compact: true)
+                    .frame(height: FocusedGameplayLayout.hudHeight)
+
+                Spacer(minLength: railGap)
+
+                FoundSetsGridView(found: tray.found, total: tray.total, columns: columns, compact: isCompactRail)
+                    .frame(width: trayWidth)
+
+                Spacer(minLength: railGap)
+
+                modeSwitcher
+                    .frame(height: FocusedGameplayLayout.switcherHeight)
+            }
+            .frame(width: railWidth, height: railHeight)
+        }
+        .frame(width: size.width, height: size.height)
+    }
+
+    private func boardView(container: CGSize) -> CardBoardView {
+        let onTap = board.onCardTap
+        var view = CardBoardView(
+            cards: board.cards,
+            selectedCards: board.selectedCards,
+            rejectedCards: board.rejectedCards,
+            completedCards: board.completedCards,
+            foundCards: board.foundCards,
+            isInteractionLocked: board.isInteractionLocked,
+            showPlaceholders: board.showPlaceholders,
+            onCardTap: { cardId in
+                if !hasInteracted {
+                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.4)) {
+                        hasInteracted = true
+                    }
+                }
+                onTap(cardId)
+            }
+        )
+        view.layoutContainer = container
+        return view
+    }
+
+    // MARK: - HUD
+
+    private func hud(inlineSwitcher: Bool, compact: Bool = false) -> some View {
+        HStack(spacing: compact ? 6 : 10) {
+            if let onExitArchive {
+                Button(action: onExitArchive) {
+                    Image(systemName: "chevron.left")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(SetDailyTheme.secondaryText)
+                        .frame(width: 28, height: FocusedGameplayLayout.hudHeight)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Stop Practice")
+            }
+
+            Text(TimeFormatting.formatTime(elapsedMs))
+                .font(.system(compact ? .subheadline : .body, design: .monospaced).weight(.medium))
+                .foregroundStyle(SetDailyTheme.primaryText)
+                .lineLimit(1)
+                .fixedSize()
+                .accessibilityLabel("Time \(TimeFormatting.formatTime(elapsedMs))")
+
+            Text(progress)
+                .font(.caption.weight(.medium).monospacedDigit())
+                .foregroundStyle(SetDailyTheme.secondaryText)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .accessibilityLabel(progressLabel)
+
+            Spacer(minLength: 4)
+
+            if inlineSwitcher {
+                modeSwitcher
+            }
+
+            menu
+        }
+        .padding(.leading, compact || onExitArchive != nil ? 0 : 10)
+        .padding(.trailing, compact ? 0 : 2)
+    }
+
+    private var menu: some View {
+        Menu {
+            Section(title) {
+                ForEach(actions) { action in
+                    Button(action: action.perform) {
+                        Label(action.title, systemImage: action.systemImage)
+                    }
+                }
+            }
+
+            Section {
+                if onExitArchive == nil {
+                    Button {
+                        appState.showingArchiveSheet = true
+                    } label: {
+                        Label("Archive", systemImage: AppTab.archiveSystemImage)
+                    }
+                }
+                Button {
+                    if onExitArchive == nil {
+                        appState.showingHowToPlay = true
+                    } else {
+                        showingLocalHelp = true
+                    }
+                } label: {
+                    Label("How to Play", systemImage: "questionmark.circle")
+                }
+                Button {
+                    if onExitArchive == nil {
+                        appState.showingSettingsSheet = true
+                    } else {
+                        showingLocalSettings = true
+                    }
+                } label: {
+                    Label("Settings", systemImage: AppTab.settingsSystemImage)
+                }
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.body.weight(.semibold))
+                .foregroundStyle(SetDailyTheme.secondaryText)
+                .opacity(hasInteracted ? 0.4 : 0.6)
+                .frame(width: 36, height: FocusedGameplayLayout.hudHeight)
+                .contentShape(Rectangle())
+        }
+        .tint(SetDailyTheme.secondaryText)
+        .accessibilityLabel("Game menu")
+    }
+
+    private var modeSwitcher: some View {
+        HStack(spacing: 4) {
+            ForEach(AppTab.allCases) { tab in
+                let selected = onExitArchive == nil && appState.selectedTab == tab
+                Button {
+                    if onExitArchive != nil {
+                        appState.showingArchiveSheet = false
+                    }
+                    appState.selectedTab = tab
+                } label: {
+                    Image(systemName: tab.systemImage(selected: selected))
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(selected ? SetDailyTheme.setPurple : SetDailyTheme.secondaryText)
+                        .frame(width: 40, height: FocusedGameplayLayout.switcherHeight)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(tab.title)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+        .opacity(hasInteracted ? 0.4 : 0.75)
+    }
+}

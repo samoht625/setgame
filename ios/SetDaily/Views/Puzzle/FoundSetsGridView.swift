@@ -22,16 +22,44 @@ public struct FoundSetsGridView: View {
         self.compact = compact
     }
 
+    private static func gridSpacing(columns: Int, compact: Bool) -> CGFloat {
+        compact ? 5 : (columns == 1 ? 6 : 7)
+    }
+
+    private static func rowSpacing(compact: Bool) -> CGFloat {
+        compact ? 5 : 6
+    }
+
+    private static func cardSpacing(compact: Bool) -> CGFloat {
+        compact ? 2.5 : 4
+    }
+
+    private static func slotPadding(compact: Bool) -> CGFloat {
+        compact ? 2.5 : 3
+    }
+
+    /// Exact height of the grid at `width`, so gameplay layouts can reserve room for it.
+    public static func height(forWidth width: CGFloat, total: Int, columns: Int, compact: Bool) -> CGFloat {
+        guard total > 0, columns > 0, width > 0 else { return 0 }
+        let spacing = gridSpacing(columns: columns, compact: compact)
+        let slotWidth = max(0, (width - spacing * CGFloat(columns - 1)) / CGFloat(columns))
+        let padding = slotPadding(compact: compact)
+        let cardWidth = max(0, (slotWidth - padding * 2 - cardSpacing(compact: compact) * 2) / 3)
+        let slotHeight = cardWidth / CardFaceView.aspectRatio + padding * 2
+        let rows = Int(ceil(Double(total) / Double(columns)))
+        return slotHeight * CGFloat(rows) + rowSpacing(compact: compact) * CGFloat(rows - 1)
+    }
+
     public var body: some View {
         let columnsCount = columnsOverride ?? (horizontalSizeClass == .regular ? 3 : 2)
-        let gridSpacing: CGFloat = compact ? 6 : (columnsCount == 1 ? 7 : 9)
-        let cardSpacing: CGFloat = compact ? 3 : 5
-        let slotPadding: CGFloat = compact ? 3 : 4
-        let cardCornerRadius: CGFloat = compact ? 4 : 6
-        let slotCornerRadius: CGFloat = compact ? 8 : 10
+        let gridSpacing = Self.gridSpacing(columns: columnsCount, compact: compact)
+        let cardSpacing = Self.cardSpacing(compact: compact)
+        let slotPadding = Self.slotPadding(compact: compact)
+        let cardCornerRadius: CGFloat = compact ? 4 : 5
+        let slotShape = RoundedRectangle(cornerRadius: compact ? 7 : 9, style: .continuous)
         let columns = Array(repeating: GridItem(.flexible(), spacing: gridSpacing), count: columnsCount)
 
-        LazyVGrid(columns: columns, spacing: compact ? 6 : 8) {
+        LazyVGrid(columns: columns, spacing: Self.rowSpacing(compact: compact)) {
             ForEach(0..<total, id: \.self) { index in
                 if index < found.count {
                     let orderedCards = SetRules.orderSetCards(found[index].cards)
@@ -46,10 +74,8 @@ public struct FoundSetsGridView: View {
                         }
                     }
                     .padding(slotPadding)
-                    .background(
-                        SetDailyTheme.surfaceBackground.opacity(0.65),
-                        in: RoundedRectangle(cornerRadius: slotCornerRadius, style: .continuous)
-                    )
+                    .background(SetDailyTheme.surfaceBackground, in: slotShape)
+                    .overlay(slotShape.strokeBorder(SetDailyTheme.foundRing.opacity(0.4), lineWidth: 1))
                     .transition(.scale(scale: 0.92).combined(with: .opacity))
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("Set \(index + 1): \(orderedCards.map(SetRules.describeCard).joined(separator: ", "))")
@@ -61,13 +87,7 @@ public struct FoundSetsGridView: View {
                         }
                     }
                     .padding(slotPadding)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: slotCornerRadius, style: .continuous)
-                            .strokeBorder(
-                                SetDailyTheme.secondaryText.opacity(0.35),
-                                style: StrokeStyle(lineWidth: 1, dash: [4, 3])
-                            )
-                    )
+                    .background(SetDailyTheme.primaryText.opacity(0.04), in: slotShape)
                     .accessibilityHidden(true)
                 }
             }

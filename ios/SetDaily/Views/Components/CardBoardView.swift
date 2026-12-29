@@ -24,7 +24,7 @@ public struct CardBoardMetrics: Equatable, Sendable {
 /// Pure, unit-testable adaptive layout calculator for folded iPhone, unfolded iPhone Duo
 /// (~669×951 portrait / ~951×669 landscape), iPad mini, and dynamically resized windows.
 public enum CardBoardLayout {
-    public static let maxCardWidthCap: CGFloat = 225
+    public static let maxCardWidthCap: CGFloat = 280
 
     public static func columnCount(
         for size: CGSize,
@@ -84,21 +84,21 @@ public enum CardBoardLayout {
 
         let spacing: CGFloat = {
             if safeHeight > 0 && safeHeight < 340 {
-                return 7
+                return 6
             }
             if cols >= 6 {
-                return (safeWidth >= 760 && safeHeight >= 420) ? 10 : 8
+                return (safeWidth >= 760 && safeHeight >= 420) ? 8 : 6
             }
             if cols == 5 {
-                return (safeWidth >= 680 && safeHeight >= 420) ? 11 : 9
+                return (safeWidth >= 680 && safeHeight >= 420) ? 8 : 7
             }
             if cols == 4 {
                 if safeWidth >= 760 && safeHeight >= 480 {
-                    return 14
+                    return 10
                 }
-                return safeWidth >= 560 ? 12 : 9
+                return safeWidth >= 560 ? 8 : 7
             }
-            return layoutRows >= 5 ? 8 : 9
+            return 6
         }()
 
         let totalHSpacing = CGFloat(max(0, cols - 1)) * spacing
@@ -147,6 +147,10 @@ public struct CardBoardView: View {
     public let showPlaceholders: Bool
     public let onCardTap: (Int) -> Void
 
+    /// When set, card sizing uses this container instead of the view's own bounds,
+    /// so the board can be framed tightly without changing its column count.
+    var layoutContainer: CGSize? = nil
+
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     public init(
@@ -181,7 +185,7 @@ public struct CardBoardView: View {
         GeometryReader { proxy in
             let displayedCount = showPlaceholders ? 12 : max(cards.count, 1)
             let metrics = CardBoardLayout.metrics(
-                for: proxy.size,
+                for: layoutContainer ?? proxy.size,
                 cardCount: displayedCount,
                 horizontalSizeClass: horizontalSizeClass
             )
