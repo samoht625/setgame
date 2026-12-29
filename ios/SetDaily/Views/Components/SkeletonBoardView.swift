@@ -349,7 +349,7 @@ public struct CompareSkeletonView: View {
                 Spacer()
                 Capsule().fill(SetDailyTheme.elevatedSurface).frame(width: 78, height: 22)
             }
-            .frame(height: 48)
+            .frame(height: 54)
         } board: { _, layout in
             let cols = Array(
                 repeating: GridItem(.fixed(layout.cardWidth), spacing: CompareBoardLayout.cardSpacing),
@@ -378,7 +378,7 @@ public struct CompareSkeletonView: View {
         } controls: {
             RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .fill(SetDailyTheme.surfaceBackground)
-                .frame(height: 138)
+                .frame(height: 153)
         }
         .opacity(pulse ? 0.56 : 0.94)
         .onAppear {

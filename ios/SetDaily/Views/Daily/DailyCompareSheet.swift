@@ -37,6 +37,15 @@ public struct CompareBoardLayout: Equatable {
         return isStacked ? board * 2 + Self.boardSpacing : board
     }
 
+    /// The same arrangement with smaller cards for a board that holds more cards
+    /// than the layout reserved room for, so only that board changes size.
+    public func shrunk(toFit cardCount: Int, reservedFor reservedCount: Int) -> CompareBoardLayout {
+        let rows = Self.rows(cardCount: cardCount, columns: columns)
+        let height = gridHeight(cardCount: reservedCount)
+        let byHeight = (height - Self.cardSpacing * CGFloat(rows - 1)) / CGFloat(rows) * CardFaceView.aspectRatio
+        return CompareBoardLayout(isStacked: isStacked, columns: columns, cardWidth: max(0, min(cardWidth, byHeight)))
+    }
+
     public static func fitting(_ size: CGSize, cardCount: Int) -> CompareBoardLayout {
         let count = max(cardCount, 1)
         var best = CompareBoardLayout(isStacked: false, columns: 3, cardWidth: 0)
@@ -104,7 +113,8 @@ struct CompareFrame<Header: View, Board: View, Controls: View>: View {
 /// Claim-by-claim Daily Deal Replay Compare sheet (`GET /api/daily/compare`).
 public struct DailyCompareSheet: View {
     static let contentWidth: CGFloat = 860
-    /// Boards are sized for a full board so they do not grow as the deck runs out.
+    /// Boards are always sized for a full board, so neither the deck running out
+    /// nor three extra cards on one board moves or resizes the other board.
     static let fullBoardCount = 12
 
     public let date: String
@@ -213,7 +223,7 @@ public struct DailyCompareSheet: View {
         let theirFrame = DailyReplayEngine.frameAt(boards: theirBoards, claims: comparison.them.claims, at: t, flashMs: flashMs)
         let segments = DailyReplayEngine.leadSegments(me: myTiming, them: theirTiming)
 
-        return CompareFrame(cardCount: max(Self.fullBoardCount, myFrame.board.count, theirFrame.board.count)) {
+        return CompareFrame(cardCount: Self.fullBoardCount) {
             HStack {
                 teamBadge(name: "You", run: comparison.me, color: SetDailyTheme.replayMe, alignment: .leading)
                 Spacer()
@@ -269,6 +279,7 @@ public struct DailyCompareSheet: View {
                                 .offset(x: startX)
                         }
                     }
+                    .frame(width: width, alignment: .leading)
                     .clipShape(Capsule())
                 }
                 .frame(height: 6)
@@ -339,9 +350,10 @@ public struct DailyCompareSheet: View {
         finishedAt: Int?,
         layout: CompareBoardLayout
     ) -> some View {
+        let grid = layout.shrunk(toFit: frame.board.count, reservedFor: Self.fullBoardCount)
         let cols = Array(
-            repeating: GridItem(.fixed(layout.cardWidth), spacing: CompareBoardLayout.cardSpacing),
-            count: layout.columns
+            repeating: GridItem(.fixed(grid.cardWidth), spacing: CompareBoardLayout.cardSpacing),
+            count: grid.columns
         )
         return VStack(alignment: .leading, spacing: 0) {
             if layout.isStacked {
@@ -353,7 +365,7 @@ public struct DailyCompareSheet: View {
                     ForEach(frame.board, id: \.self) { cardId in
                         let isHighlighted = frame.found?.contains(cardId) == true
                         CardFaceView(cardId: cardId, decorative: true)
-                            .frame(width: layout.cardWidth, height: layout.cardHeight)
+                            .frame(width: grid.cardWidth, height: grid.cardHeight)
                             .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
                             .overlay(
                                 RoundedRectangle(cornerRadius: 5, style: .continuous)
@@ -362,7 +374,7 @@ public struct DailyCompareSheet: View {
                             .opacity(frame.found != nil && !isHighlighted ? 0.45 : 1.0)
                     }
                 }
-                .frame(width: layout.boardWidth, height: layout.gridHeight(cardCount: frame.board.count), alignment: .top)
+                .frame(width: layout.boardWidth, height: layout.gridHeight(cardCount: Self.fullBoardCount), alignment: .top)
                 .opacity(finishedAt != nil ? 0.3 : 1.0)
 
                 if let finishedAt {

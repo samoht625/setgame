@@ -263,6 +263,17 @@ final class SetRulesTests: XCTestCase {
         XCTAssertLessThanOrEqual(pad.totalHeight(cardCount: 12), padLandscapeArea.height + 0.01)
         XCTAssertLessThanOrEqual(pad.boardWidth * 2 + CompareBoardLayout.boardSpacing, padLandscapeArea.width + 0.01)
 
+        for layout in [phone, pad] {
+            XCTAssertEqual(layout.shrunk(toFit: 12, reservedFor: 12), layout)
+            XCTAssertEqual(layout.shrunk(toFit: 6, reservedFor: 12), layout)
+
+            let extraCards = layout.shrunk(toFit: 15, reservedFor: 12)
+            XCTAssertEqual(extraCards.isStacked, layout.isStacked)
+            XCTAssertEqual(extraCards.columns, layout.columns)
+            XCTAssertLessThan(extraCards.cardWidth, layout.cardWidth)
+            XCTAssertLessThanOrEqual(extraCards.gridHeight(cardCount: 15), layout.gridHeight(cardCount: 12) + 0.01)
+        }
+
         let cramped = CompareBoardLayout.fitting(CGSize(width: 300, height: 20), cardCount: 12)
         XCTAssertGreaterThanOrEqual(cramped.cardWidth, 0)
         XCTAssertLessThanOrEqual(cramped.totalHeight(cardCount: 12), 20.01)
