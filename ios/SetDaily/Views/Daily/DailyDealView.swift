@@ -47,11 +47,25 @@ public struct DailyDealView: View {
                         .accessibilityLabel("Leaderboard")
                     }
                     Button {
+                        appState.showingArchiveSheet = true
+                    } label: {
+                        Image(systemName: AppTab.archiveSystemImage)
+                            .environment(\.symbolVariants, .none)
+                    }
+                    .accessibilityLabel("Archive")
+                    Button {
                         appState.showingHowToPlay = true
                     } label: {
                         Image(systemName: "questionmark.circle")
                     }
                     .accessibilityLabel("How to play")
+                    Button {
+                        appState.showingSettingsSheet = true
+                    } label: {
+                        Image(systemName: AppTab.settingsSystemImage)
+                            .environment(\.symbolVariants, .none)
+                    }
+                    .accessibilityLabel("Settings")
                 }
             }
             .sheet(item: $comparingOpponent) { opponent in

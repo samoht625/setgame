@@ -6,8 +6,6 @@ public enum AppTab: String, CaseIterable, Identifiable, Sendable {
     case puzzle
     case daily
     case practice
-    case archive
-    case settings
 
     public var id: String { rawValue }
 
@@ -16,20 +14,28 @@ public enum AppTab: String, CaseIterable, Identifiable, Sendable {
         case .puzzle: return "Puzzle"
         case .daily: return "Daily Deal"
         case .practice: return "Practice"
-        case .archive: return "Archive"
-        case .settings: return "Settings"
         }
     }
 
     public var systemImage: String {
+        systemImage(selected: false)
+    }
+
+    public func systemImage(selected: Bool) -> String {
         switch self {
-        case .puzzle: return "square.grid.3x3.fill"
-        case .daily: return "calendar.badge.clock"
-        case .practice: return "timer"
-        case .archive: return "clock.arrow.circlepath"
-        case .settings: return "gearshape"
+        case .puzzle:
+            return selected ? "square.grid.2x2.fill" : "square.grid.2x2"
+        case .daily:
+            return selected
+                ? "rectangle.portrait.on.rectangle.portrait.angled.fill"
+                : "rectangle.portrait.on.rectangle.portrait.angled"
+        case .practice:
+            return selected ? "stopwatch.fill" : "stopwatch"
         }
     }
+
+    public static let archiveSystemImage = "archivebox"
+    public static let settingsSystemImage = "gearshape"
 }
 
 /// Root shared application state injected into SwiftUI environment.
@@ -40,6 +46,8 @@ public final class AppState {
     public let pushManager: PushNotificationManager
 
     public var selectedTab: AppTab = .puzzle
+    public var showingArchiveSheet = false
+    public var showingSettingsSheet = false
     public var showingHowToPlay = false
     public var showingFeedbackSheet = false
     public var showingSignInSheet = false
@@ -119,12 +127,25 @@ public final class AppState {
         let savedPushMin = defaults.object(forKey: DefaultsKey.pushReminderMinutes) as? Int
         self.pushReminderMinutes = savedPushMin ?? 480
 
-        // Support launch argument for automated screenshot/UI testing tab selection
+        // Support launch arguments for automated screenshot/UI testing navigation
         let args = ProcessInfo.processInfo.arguments
         if let tabFlagIndex = args.firstIndex(of: "-StartTab"),
-           tabFlagIndex + 1 < args.count,
-           let tab = AppTab(rawValue: args[tabFlagIndex + 1].lowercased()) {
-            self.selectedTab = tab
+           tabFlagIndex + 1 < args.count {
+            let requested = args[tabFlagIndex + 1].lowercased()
+            if let tab = AppTab(rawValue: requested) {
+                self.selectedTab = tab
+            } else if requested == "archive" {
+                self.showingArchiveSheet = true
+            } else if requested == "settings" {
+                self.showingSettingsSheet = true
+            }
+        }
+        if args.contains("-OpenArchive") {
+            self.showingSettingsSheet = false
+            self.showingArchiveSheet = true
+        } else if args.contains("-OpenSettings") {
+            self.showingArchiveSheet = false
+            self.showingSettingsSheet = true
         }
 
         resolvedPushManager.configure()
@@ -287,24 +308,36 @@ public final class AppState {
             let host = (url.host ?? url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))).lowercased()
             switch host {
             case "puzzle", "":
+                showingArchiveSheet = false
+                showingSettingsSheet = false
                 selectedTab = .puzzle
             case "daily":
+                showingArchiveSheet = false
+                showingSettingsSheet = false
                 selectedTab = .daily
             case "practice", "solo":
+                showingArchiveSheet = false
+                showingSettingsSheet = false
                 selectedTab = .practice
             case "archive":
-                selectedTab = .archive
+                showingSettingsSheet = false
+                showingArchiveSheet = true
             case "settings":
-                selectedTab = .settings
+                showingArchiveSheet = false
+                showingSettingsSheet = true
             case "signin":
                 if let token = Self.tokenFromURL(url) {
                     Task {
                         try? await redeemSignIn(token: token)
                     }
                 } else {
+                    showingArchiveSheet = false
+                    showingSettingsSheet = false
                     showingSignInSheet = true
                 }
             default:
+                showingArchiveSheet = false
+                showingSettingsSheet = false
                 selectedTab = .puzzle
             }
             return
@@ -322,16 +355,32 @@ public final class AppState {
                     }
                 }
             } else {
+                showingArchiveSheet = false
+                showingSettingsSheet = false
                 showingSignInSheet = true
             }
             return
         }
 
         switch pathComponents.first?.lowercased() {
-        case "daily": selectedTab = .daily
-        case "practice", "solo": selectedTab = .practice
-        case "archive": selectedTab = .archive
-        default: selectedTab = .puzzle
+        case "daily":
+            showingArchiveSheet = false
+            showingSettingsSheet = false
+            selectedTab = .daily
+        case "practice", "solo":
+            showingArchiveSheet = false
+            showingSettingsSheet = false
+            selectedTab = .practice
+        case "archive":
+            showingSettingsSheet = false
+            showingArchiveSheet = true
+        case "settings":
+            showingArchiveSheet = false
+            showingSettingsSheet = true
+        default:
+            showingArchiveSheet = false
+            showingSettingsSheet = false
+            selectedTab = .puzzle
         }
     }
 
