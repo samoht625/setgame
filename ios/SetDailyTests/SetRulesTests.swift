@@ -300,6 +300,54 @@ final class SetRulesTests: XCTestCase {
         XCTAssertEqual(FocusedGameplayLayout.dealProgress(remaining: 60, sets: 1), "60 left · 1 set")
     }
 
+    func testTypeScaleTreatsOnlyUnfoldedCanvasesAsRoomy() {
+        XCTAssertEqual(TypeScale.canvasClass(for: CGSize(width: 393, height: 852)), .compact)
+        XCTAssertEqual(TypeScale.canvasClass(for: CGSize(width: 440, height: 956)), .compact)
+        // A regular iPhone on its side is wide but not tall.
+        XCTAssertEqual(TypeScale.canvasClass(for: CGSize(width: 956, height: 440)), .compact)
+        // A narrow Split View column on iPad.
+        XCTAssertEqual(TypeScale.canvasClass(for: CGSize(width: 375, height: 1133)), .compact)
+        XCTAssertEqual(TypeScale.canvasClass(for: CGSize(width: 669, height: 951)), .roomy)
+        XCTAssertEqual(TypeScale.canvasClass(for: CGSize(width: 951, height: 669)), .roomy)
+        XCTAssertEqual(TypeScale.canvasClass(for: CGSize(width: 744, height: 1133)), .roomy)
+        XCTAssertEqual(TypeScale.canvasClass(for: CGSize(width: 1366, height: 1024)), .roomy)
+    }
+
+    func testTypeScaleEnlargesTabLabelsOnlyWhereTheTopBarHasRoom() {
+        XCTAssertEqual(TypeScale.tabBarDynamicTypeSteps(for: CGSize(width: 393, height: 852)), 0)
+        // A regular iPhone on its side is wide enough, but it is not a roomy canvas.
+        XCTAssertEqual(TypeScale.tabBarDynamicTypeSteps(for: CGSize(width: 956, height: 440)), 0)
+        // Unfolded Duo portrait: the top bar is already full.
+        XCTAssertEqual(TypeScale.tabBarDynamicTypeSteps(for: CGSize(width: 669, height: 951)), 0)
+        XCTAssertEqual(TypeScale.tabBarDynamicTypeSteps(for: CGSize(width: 951, height: 669)), 1)
+        XCTAssertEqual(TypeScale.tabBarDynamicTypeSteps(for: CGSize(width: 744, height: 1133)), 1)
+
+        XCTAssertEqual(TypeScale.dynamicTypeSize(.large, steppedUpBy: 0), .large)
+        XCTAssertEqual(TypeScale.dynamicTypeSize(.large, steppedUpBy: 1), .xLarge)
+        XCTAssertEqual(TypeScale.dynamicTypeSize(.accessibility2, steppedUpBy: 1), .accessibility2)
+    }
+
+    func testTypeScaleStepsTextUpOnlyOnRoomyCanvases() {
+        for size in DynamicTypeSize.allCases {
+            XCTAssertEqual(TypeScale.dynamicTypeSize(size, on: .compact), size)
+        }
+
+        XCTAssertEqual(TypeScale.dynamicTypeSize(.xSmall, on: .roomy), .medium)
+        XCTAssertEqual(TypeScale.dynamicTypeSize(.large, on: .roomy), .xxLarge)
+        XCTAssertEqual(TypeScale.dynamicTypeSize(.xxLarge, on: .roomy), .accessibility1)
+        XCTAssertEqual(TypeScale.dynamicTypeSize(.xxxLarge, on: .roomy), .accessibility1)
+        // A player who chose an accessibility size already has text as large as they want.
+        XCTAssertEqual(TypeScale.dynamicTypeSize(.accessibility1, on: .roomy), .accessibility1)
+        XCTAssertEqual(TypeScale.dynamicTypeSize(.accessibility5, on: .roomy), .accessibility5)
+
+        XCTAssertGreaterThan(TypeScale.resultTimeSize(on: .roomy), TypeScale.resultTimeSize(on: .compact))
+        XCTAssertGreaterThan(
+            FocusedGameplayLayout.hudHeight(on: .roomy),
+            FocusedGameplayLayout.hudHeight(on: .compact)
+        )
+        XCTAssertNil(TypeScale.segmentedControlLabelSize(on: .compact))
+    }
+
     @MainActor
     func testClassicPuzzleViewModelPreservesActiveStateAcrossTransitions() {
         let vm = ClassicPuzzleViewModel()

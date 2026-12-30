@@ -125,6 +125,7 @@ public struct DailyCompareSheet: View {
 
     @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.canvasClass) private var canvas
 
     @State private var comparison: DailyComparisonResponse?
     @State private var myBoards: [[Int]]
@@ -176,7 +177,7 @@ public struct DailyCompareSheet: View {
                         Text("Couldn’t load this replay")
                             .font(.headline)
                         Text(loadError)
-                            .font(.caption)
+                            .font(.subheadline)
                             .foregroundStyle(SetDailyTheme.secondaryText)
                         Button("Try Again") {
                             Task { await loadReplay() }
@@ -211,6 +212,7 @@ public struct DailyCompareSheet: View {
                 playbackTask?.cancel()
             }
         }
+        .scalesTextToCanvas()
     }
 
     private func replayContent(
@@ -315,8 +317,8 @@ public struct DailyCompareSheet: View {
                             Text("\(Int(opt))×").tag(opt)
                         }
                     }
-                    .pickerStyle(.segmented)
-                    .frame(width: 150)
+                    .segmentedForCanvas()
+                    .frame(width: canvas == .roomy ? 190 : 150)
                 }
             }
             .surface()

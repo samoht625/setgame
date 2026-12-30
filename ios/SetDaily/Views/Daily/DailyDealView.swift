@@ -9,6 +9,8 @@ public struct DailyDealView: View {
     @State private var showingNameAlert = false
     @State private var nameDraft = ""
 
+    @Environment(\.canvasClass) private var canvas
+
     public init(viewModel: DailyDealViewModel) {
         self.viewModel = viewModel
     }
@@ -70,6 +72,7 @@ public struct DailyDealView: View {
                         }
                     }
                 }
+                .scalesTextToCanvas()
                 .presentationDetents([.medium, .large])
             }
             .alert("Your Display Name", isPresented: $showingNameAlert) {
@@ -226,7 +229,7 @@ public struct DailyDealView: View {
                     }
                 } else {
                     Text("Daily Deal #\(viewModel.dealNumber)")
-                        .font(.title2.weight(.bold))
+                        .font(TypeScale.screenTitle(on: canvas))
                         .foregroundStyle(SetDailyTheme.primaryText)
                     Text("You’ve used today’s try. It wasn’t finished, so it isn’t on the leaderboard.")
                         .font(.body)

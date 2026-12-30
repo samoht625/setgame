@@ -9,6 +9,8 @@ public struct LeaderboardRows: View {
     public let onCompare: ((DailyEntry) -> Void)?
     public let onEditName: (() -> Void)?
 
+    @Environment(\.canvasClass) private var canvas
+
     public init(
         entries: [DailyEntry],
         currentPlayerId: String,
@@ -87,7 +89,7 @@ public struct LeaderboardRows: View {
             Text("\(rank)")
                 .font(.subheadline.monospacedDigit())
                 .foregroundStyle(SetDailyTheme.secondaryText)
-                .frame(width: 24, alignment: .trailing)
+                .frame(width: canvas == .roomy ? 30 : 24, alignment: .trailing)
 
             Text(name(for: entry))
                 .font(.body.weight(isMe ? .semibold : .regular))

@@ -17,8 +17,18 @@ struct GameplayTray {
 
 /// Pure sizing for the focused gameplay screen.
 enum FocusedGameplayLayout {
-    static let hudHeight: CGFloat = 36
-    static let switcherHeight: CGFloat = 32
+    static func hudHeight(on canvas: CanvasClass) -> CGFloat {
+        canvas == .roomy ? 48 : 36
+    }
+
+    static func switcherHeight(on canvas: CanvasClass) -> CGFloat {
+        canvas == .roomy ? 44 : 32
+    }
+
+    /// Width of one tappable icon in the HUD menu and the mode switcher.
+    static func iconWidth(on canvas: CanvasClass) -> CGFloat {
+        canvas == .roomy ? 52 : 40
+    }
 
     static func horizontalInset(for size: CGSize) -> CGFloat {
         size.width >= 560 ? 10 : 6
@@ -32,8 +42,8 @@ enum FocusedGameplayLayout {
         contentWidth >= 540 ? min(contentWidth * 0.78, 600) : contentWidth * 0.9
     }
 
-    static func railWidth(from base: CGFloat) -> CGFloat {
-        max(172, base - 28)
+    static func railWidth(from base: CGFloat, on canvas: CanvasClass) -> CGFloat {
+        max(canvas == .roomy ? 220 : 172, base - 28)
     }
 
     /// Height reserved for the board, holding at least the baseline rows so the
@@ -89,6 +99,7 @@ struct FocusedGameplayView: View {
     @Environment(AppState.self) private var appState
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.canvasClass) private var canvas
 
     @State private var hasInteracted = false
     @State private var showingLocalHelp = false
@@ -132,6 +143,10 @@ struct FocusedGameplayView: View {
         }
     }
 
+    private var hudHeight: CGFloat { FocusedGameplayLayout.hudHeight(on: canvas) }
+    private var switcherHeight: CGFloat { FocusedGameplayLayout.switcherHeight(on: canvas) }
+    private var iconWidth: CGFloat { FocusedGameplayLayout.iconWidth(on: canvas) }
+
     // MARK: - Layouts
 
     private func stacked(size: CGSize, mode: BoardPresentationMode) -> some View {
@@ -153,9 +168,7 @@ struct FocusedGameplayView: View {
             FoundSetsGridView.height(forWidth: trayWidth, total: $0.total, columns: columns, compact: compactTray)
         } ?? 0
 
-        let chromeHeight = FocusedGameplayLayout.hudHeight
-            + (inlineSwitcher ? 0 : FocusedGameplayLayout.switcherHeight)
-            + edge * 2
+        let chromeHeight = hudHeight + (inlineSwitcher ? 0 : switcherHeight) + edge * 2
         let boardContainer = CGSize(
             width: contentWidth,
             height: max(0, size.height - chromeHeight - trayHeight - gap * (tray == nil ? 2 : 3))
@@ -169,7 +182,7 @@ struct FocusedGameplayView: View {
 
         return VStack(spacing: 0) {
             hud(inlineSwitcher: inlineSwitcher)
-                .frame(width: contentWidth, height: FocusedGameplayLayout.hudHeight)
+                .frame(width: contentWidth, height: hudHeight)
 
             Spacer(minLength: gap)
 
@@ -187,7 +200,7 @@ struct FocusedGameplayView: View {
 
             if !inlineSwitcher {
                 modeSwitcher
-                    .frame(width: contentWidth, height: FocusedGameplayLayout.switcherHeight)
+                    .frame(width: contentWidth, height: switcherHeight)
             }
         }
         .padding(.vertical, edge)
@@ -200,7 +213,7 @@ struct FocusedGameplayView: View {
         let inset = FocusedGameplayLayout.horizontalInset(for: size)
         let verticalInset: CGFloat = size.height >= 440 ? 10 : 6
         let gap: CGFloat = isSpacious ? 16 : 10
-        let railWidth = FocusedGameplayLayout.railWidth(from: base)
+        let railWidth = FocusedGameplayLayout.railWidth(from: base, on: canvas)
         let railGap: CGFloat = isCompactRail ? 6 : 12
         let availableHeight = max(0, size.height - verticalInset * 2)
 
@@ -214,10 +227,7 @@ struct FocusedGameplayView: View {
             horizontalSizeClass: horizontalSizeClass
         )
 
-        let trayRoom = max(
-            0,
-            availableHeight - FocusedGameplayLayout.hudHeight - FocusedGameplayLayout.switcherHeight - railGap * 2
-        )
+        let trayRoom = max(0, availableHeight - hudHeight - switcherHeight - railGap * 2)
         let naturalTrayHeight = FoundSetsGridView.height(
             forWidth: railWidth, total: tray.total, columns: columns, compact: isCompactRail
         )
@@ -228,8 +238,7 @@ struct FocusedGameplayView: View {
             availableHeight,
             max(
                 FocusedGameplayLayout.reservedBoardHeight(metrics),
-                min(naturalTrayHeight, trayRoom) + FocusedGameplayLayout.hudHeight
-                    + FocusedGameplayLayout.switcherHeight + railGap * 2
+                min(naturalTrayHeight, trayRoom) + hudHeight + switcherHeight + railGap * 2
             )
         )
 
@@ -239,7 +248,7 @@ struct FocusedGameplayView: View {
 
             VStack(spacing: 0) {
                 hud(inlineSwitcher: false, compact: true)
-                    .frame(height: FocusedGameplayLayout.hudHeight)
+                    .frame(height: hudHeight)
 
                 Spacer(minLength: railGap)
 
@@ -249,7 +258,7 @@ struct FocusedGameplayView: View {
                 Spacer(minLength: railGap)
 
                 modeSwitcher
-                    .frame(height: FocusedGameplayLayout.switcherHeight)
+                    .frame(height: switcherHeight)
             }
             .frame(width: railWidth, height: railHeight)
         }
@@ -286,28 +295,30 @@ struct FocusedGameplayView: View {
             if let onExitArchive {
                 Button(action: onExitArchive) {
                     Image(systemName: "chevron.left")
-                        .font(.subheadline.weight(.semibold))
+                        .font(.body.weight(.semibold))
                         .foregroundStyle(SetDailyTheme.secondaryText)
-                        .frame(width: 28, height: FocusedGameplayLayout.hudHeight)
+                        .frame(width: iconWidth - 12, height: hudHeight)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Stop Practice")
             }
 
-            Text(TimeFormatting.formatTime(elapsedMs))
-                .font(.system(compact ? .subheadline : .body, design: .monospaced).weight(.medium))
-                .foregroundStyle(SetDailyTheme.primaryText)
-                .lineLimit(1)
-                .fixedSize()
-                .accessibilityLabel("Time \(TimeFormatting.formatTime(elapsedMs))")
+            HStack(alignment: .firstTextBaseline, spacing: canvas == .roomy ? 12 : 8) {
+                Text(TimeFormatting.formatTime(elapsedMs))
+                    .font(TypeScale.hudTimer(on: canvas))
+                    .foregroundStyle(SetDailyTheme.primaryText)
+                    .lineLimit(1)
+                    .fixedSize()
+                    .accessibilityLabel("Time \(TimeFormatting.formatTime(elapsedMs))")
 
-            Text(progress)
-                .font(.caption.weight(.medium).monospacedDigit())
-                .foregroundStyle(SetDailyTheme.secondaryText)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                .accessibilityLabel(progressLabel)
+                Text(progress)
+                    .font(TypeScale.hudProgress(on: canvas))
+                    .foregroundStyle(SetDailyTheme.secondaryText)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .accessibilityLabel(progressLabel)
+            }
 
             Spacer(minLength: 4)
 
@@ -319,6 +330,8 @@ struct FocusedGameplayView: View {
         }
         .padding(.leading, compact || onExitArchive != nil ? 0 : 10)
         .padding(.trailing, compact ? 0 : 2)
+        // The HUD line has a fixed height, so its text stops growing before it outgrows it.
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 
     private var menu: some View {
@@ -363,7 +376,7 @@ struct FocusedGameplayView: View {
                 .font(.body.weight(.semibold))
                 .foregroundStyle(SetDailyTheme.secondaryText)
                 .opacity(hasInteracted ? 0.4 : 0.6)
-                .frame(width: 36, height: FocusedGameplayLayout.hudHeight)
+                .frame(width: iconWidth - 4, height: hudHeight)
                 .contentShape(Rectangle())
         }
         .tint(SetDailyTheme.secondaryText)
@@ -381,9 +394,9 @@ struct FocusedGameplayView: View {
                     appState.selectedTab = tab
                 } label: {
                     Image(systemName: tab.systemImage(selected: selected))
-                        .font(.system(size: 14, weight: .medium))
+                        .font(.subheadline.weight(.medium))
                         .foregroundStyle(selected ? SetDailyTheme.setPurple : SetDailyTheme.secondaryText)
-                        .frame(width: 40, height: FocusedGameplayLayout.switcherHeight)
+                        .frame(width: iconWidth, height: switcherHeight)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -392,5 +405,6 @@ struct FocusedGameplayView: View {
             }
         }
         .opacity(hasInteracted ? 0.4 : 0.75)
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 }

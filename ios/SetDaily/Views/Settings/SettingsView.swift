@@ -37,7 +37,7 @@ public struct SettingsView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Two-Card Mode")
                             Text("Pick two cards and the game fills in the third")
-                                .font(.caption)
+                                .font(.footnote)
                                 .foregroundStyle(SetDailyTheme.secondaryText)
                         }
                     }
@@ -162,6 +162,7 @@ public struct SettingsView: View {
                 Text("Your scores remain saved to your account. This device will start fresh as an anonymous player.")
             }
         }
+        .scalesTextToCanvas()
     }
 
     private static func date(fromMinutes minutes: Int) -> Date {

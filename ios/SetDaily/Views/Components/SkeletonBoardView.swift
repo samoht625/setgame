@@ -218,7 +218,7 @@ public struct InlineRankPlaceholder: View {
                 .frame(width: 46, height: 22)
                 .opacity(pulse ? 0.45 : 0.9)
             Text(label)
-                .font(.caption)
+                .font(.footnote)
                 .foregroundStyle(SetDailyTheme.secondaryText)
         }
         .onAppear {

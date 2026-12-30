@@ -8,13 +8,15 @@ public struct WordmarkHeaderView: View {
     @State private var showLogoSet = false
     @State private var hideTask: Task<Void, Never>?
 
+    @Environment(\.canvasClass) private var canvas
+
     public init() {}
 
     public var body: some View {
         Button(action: handleTap) {
             HStack(spacing: 7) {
                 Text("Set Daily")
-                    .font(.system(size: 19, weight: .bold, design: .default))
+                    .font(.system(size: TypeScale.wordmarkSize(on: canvas), weight: .bold, design: .default))
                     .tracking(-0.4)
                     .lineLimit(1)
                     .fixedSize(horizontal: true, vertical: false)

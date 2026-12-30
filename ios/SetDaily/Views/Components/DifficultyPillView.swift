@@ -9,6 +9,8 @@ public struct DifficultyPillView: View {
 
     @State private var showingSheet = false
 
+    @Environment(\.canvasClass) private var canvas
+
     public init(stats: DayTimeStats, kind: DailyKind, title: String? = nil) {
         self.stats = stats
         self.kind = kind
@@ -23,11 +25,11 @@ public struct DifficultyPillView: View {
                 HStack(spacing: 5) {
                     DifficultyMeterIcon(difficulty: difficulty)
                     Text(difficulty.label)
-                        .font(.caption.weight(.semibold))
+                        .font(.footnote.weight(.semibold))
                 }
                 .foregroundStyle(SetDailyTheme.difficultyColor(difficulty))
-                .padding(.horizontal, 9)
-                .padding(.vertical, 4)
+                .padding(.horizontal, canvas == .roomy ? 12 : 9)
+                .padding(.vertical, canvas == .roomy ? 5 : 4)
                 .background(
                     Capsule()
                         .fill(SetDailyTheme.difficultyColor(difficulty).opacity(0.12))
@@ -37,7 +39,7 @@ public struct DifficultyPillView: View {
             .accessibilityLabel("\(difficulty.label) difficulty, median \(TimeFormatting.formatTime(stats.medianMs))")
             .sheet(isPresented: $showingSheet) {
                 DifficultyDetailSheet(stats: stats, difficulty: difficulty, kind: kind, title: title)
-                    .presentationDetents([.height(275), .medium])
+                    .presentationDetents([.height(canvas == .roomy ? 330 : 275), .medium])
                     .presentationDragIndicator(.visible)
             }
         }
@@ -46,6 +48,8 @@ public struct DifficultyPillView: View {
 
 public struct DifficultyMeterIcon: View {
     public let difficulty: DayDifficulty
+
+    @Environment(\.canvasClass) private var canvas
 
     private var activeBars: Int {
         switch difficulty {
@@ -56,11 +60,13 @@ public struct DifficultyMeterIcon: View {
     }
 
     public var body: some View {
-        HStack(alignment: .bottom, spacing: 1.5) {
+        let scale: CGFloat = canvas == .roomy ? 1.3 : 1
+
+        HStack(alignment: .bottom, spacing: 1.5 * scale) {
             ForEach(1...3, id: \.self) { level in
-                RoundedRectangle(cornerRadius: 1)
+                RoundedRectangle(cornerRadius: scale)
                     .fill(level <= activeBars ? SetDailyTheme.difficultyColor(difficulty) : SetDailyTheme.difficultyColor(difficulty).opacity(0.25))
-                    .frame(width: 2.5, height: CGFloat(4.0 + Double(level) * 2.5))
+                    .frame(width: 2.5 * scale, height: (4.0 + CGFloat(level) * 2.5) * scale)
             }
         }
         .accessibilityHidden(true)
@@ -119,6 +125,7 @@ private struct DifficultyDetailSheet: View {
                 }
             }
         }
+        .scalesTextToCanvas()
     }
 
     private func statRow(label: String, value: String) -> some View {

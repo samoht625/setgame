@@ -86,6 +86,7 @@ public struct ArchiveView: View {
                 }
             }
         }
+        .scalesTextToCanvas()
     }
 
     private func archiveDaySection(_ row: ArchiveRowItem) -> some View {

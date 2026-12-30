@@ -32,7 +32,7 @@ public struct SignInSheet: View {
                             Text(m.rawValue).tag(m)
                         }
                     }
-                    .pickerStyle(.segmented)
+                    .segmentedForCanvas()
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets(top: 6, leading: 0, bottom: 6, trailing: 0))
                 }
@@ -126,6 +126,7 @@ public struct SignInSheet: View {
                 }
             }
         }
+        .scalesTextToCanvas()
     }
 
     private func sendEmail() async {
