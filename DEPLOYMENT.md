@@ -66,6 +66,7 @@ It runs `set-prod.sh` without the restart, enables and starts `setgame.service`,
 | `WEB_CONCURRENCY` | `0`. `config/puma.rb` always runs Puma as one process, which owns the multiplayer table, the in-memory caches and the SQLite writes. |
 | `RESEND_API_KEY` | Sends sign-in links and reminders through Resend. Without it, sign-in is switched off in production and the reminder job refuses to run. |
 | `SETGAME_MAIL_FROM` | The From address for that email. Defaults to `Set Daily <deal@setdaily.app>`. See [Email sender](#email-sender). |
+| `SETGAME_FEEDBACK_ALERT_EMAIL` | Address that gets an email for each new feedback message, `/support` contact form message and leaderboard name report. Off when unset. |
 | `SETGAME_SIGN_IN` | Set to `off` to switch sign-in off even with a key. |
 | `NODE_BINARY` | Path to `node`, used to render share images. systemd's PATH may not include it. |
 | `SETGAME_ADMIN_TOKEN` | Password for `/admin/email_metrics`. At least 32 characters; when unset or shorter, the admin pages return 404. |

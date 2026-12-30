@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "test_helper"
+require "minitest/mock"
 
 module Api
   class FeedbackControllerTest < ActionDispatch::IntegrationTest
@@ -141,6 +142,37 @@ module Api
       assert_equal FeedbackController::MAX_PER_IP, Feedback.count
     end
 
+    test "emails an alert for feedback and name reports when an alert address is set" do
+      ResendMail.deliveries.clear
+      post "/api/feedback", params: { message: "No alert configured" }, as: :json
+      assert_response :created
+      assert_empty ResendMail.deliveries
+
+      with_alert_address do
+        post "/api/feedback", params: { message: "Help <b>please</b>", contact: "fan@example.com", path: "/support" }, as: :json
+        assert_response :created
+        post "/api/feedback", params: { message: "Reported leaderboard name: rude (player 1)", path: "/ios/report-name" }, as: :json
+        assert_response :created
+      end
+
+      feedback, report = ResendMail.deliveries
+      assert_equal [ "owner@example.com" ], feedback[:to]
+      assert_match(/feedback/, feedback[:subject])
+      assert_includes feedback[:text], "fan@example.com"
+      assert_includes feedback[:html], "Help &lt;b&gt;please&lt;/b&gt;"
+      assert_match(/leaderboard name report/, report[:subject])
+    end
+
+    test "a failed alert does not break feedback" do
+      with_alert_address do
+        ResendMail.stub(:deliver, ->(*) { raise "mail is down" }) do
+          post "/api/feedback", params: { message: "Saved anyway" }, as: :json
+        end
+      end
+      assert_response :created
+      assert_equal "Saved anyway", Feedback.sole.message
+    end
+
     test "refuses cross-origin writes" do
       post "/api/feedback",
         params: { message: "Cross origin attempt" },
@@ -150,6 +182,16 @@ module Api
       assert_response :forbidden
       assert_equal "forbidden_origin", JSON.parse(response.body)["error"]
       assert_equal 0, Feedback.count
+    end
+
+    private
+
+    def with_alert_address
+      ENV["SETGAME_FEEDBACK_ALERT_EMAIL"] = "owner@example.com"
+      yield
+    ensure
+      ENV.delete("SETGAME_FEEDBACK_ALERT_EMAIL")
+      ResendMail.deliveries.clear
     end
   end
 end

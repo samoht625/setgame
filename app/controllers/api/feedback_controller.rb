@@ -25,6 +25,7 @@ module Api
       )
 
       if feedback.save
+        FeedbackAlert.deliver(feedback)
         render json: { ok: true, id: feedback.id, created_at: feedback.created_at.iso8601 }, status: :created
       else
         render json: validation_error_payload(feedback), status: :unprocessable_entity

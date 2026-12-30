@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
-# A piece of in-app feedback left by a player. Stored in SQLite for weekly review.
+# A piece of feedback left by a player in the app or on /support, or a
+# leaderboard name report. Stored in SQLite and emailed by FeedbackAlert.
 class Feedback < ApplicationRecord
   MIN_MESSAGE_LENGTH = 3
   MAX_MESSAGE_LENGTH = 2000
