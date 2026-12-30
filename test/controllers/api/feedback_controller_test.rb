@@ -142,6 +142,11 @@ module Api
       assert_equal FeedbackController::MAX_PER_IP, Feedback.count
     end
 
+    teardown do
+      ENV.delete("SETGAME_FEEDBACK_ALERT_EMAIL")
+      ResendMail.deliveries.clear
+    end
+
     test "emails an alert for feedback and name reports when an alert address is set" do
       ResendMail.deliveries.clear
       post "/api/feedback", params: { message: "No alert configured" }, as: :json
@@ -164,11 +169,17 @@ module Api
     end
 
     test "a failed alert does not break feedback" do
+      attempted = false
+      failing = lambda do |**|
+        attempted = true
+        raise "mail is down"
+      end
       with_alert_address do
-        ResendMail.stub(:deliver, ->(*) { raise "mail is down" }) do
+        ResendMail.stub(:deliver, failing) do
           post "/api/feedback", params: { message: "Saved anyway" }, as: :json
         end
       end
+      assert attempted
       assert_response :created
       assert_equal "Saved anyway", Feedback.sole.message
     end
@@ -189,9 +200,6 @@ module Api
     def with_alert_address
       ENV["SETGAME_FEEDBACK_ALERT_EMAIL"] = "owner@example.com"
       yield
-    ensure
-      ENV.delete("SETGAME_FEEDBACK_ALERT_EMAIL")
-      ResendMail.deliveries.clear
     end
   end
 end
