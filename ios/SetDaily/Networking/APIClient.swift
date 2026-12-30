@@ -38,8 +38,8 @@ public enum APIError: LocalizedError, Sendable {
         case "day_closed": return "Finished after 12:15 AM PT, when the day’s results were final."
         case "rate_limited": return "Too many requests. Please wait a moment and try again."
         case "invalid_email": return "Please enter a valid email address."
-        case "invalid_name": return "Please enter a valid display name."
-        case "invalid_code", "invalid_token", "expired_token": return "That code or link has expired or is invalid."
+        case "invalid_name": return "Use up to 20 letters, numbers, spaces, _ or -, and keep it friendly."
+        case "invalid_code", "invalid_token", "expired_token", "invalid_or_expired": return "That code or link has expired or is invalid."
         case "message_too_short": return "Please write at least 3 characters."
         case "message_too_long": return "Keep your note under 2,000 characters."
         case "not_signed_in": return "Sign in to sync this setting."
@@ -65,6 +65,10 @@ public actor APIClient {
     private var cachedPlayerKeyLoaded = false
     private var cachedAuthToken: String?
     private var cachedAuthTokenLoaded = false
+
+    // Bumped on each reset, so a reply to an earlier player's request can't bring that player back.
+    private var identityGeneration = 0
+    private var identityBootstrap: Task<Void, Error>?
 
     public static func makeOptimizedSession() -> URLSession {
         let config = URLSessionConfiguration.default
@@ -161,6 +165,7 @@ public actor APIClient {
     }
 
     public func resetAnonymousPlayer(id: String? = nil, key: String? = nil) {
+        identityGeneration += 1
         keychain.delete(.authToken)
         cachedAuthToken = nil
         cachedAuthTokenLoaded = true
@@ -294,7 +299,11 @@ public actor APIClient {
     }
 
     public func fetchArchiveDay(kind: DailyKind, number: Int) async throws -> ArchiveDayResponse {
-        try await request("GET", path: "/api/archive/\(kind.rawValue)/\(number)", query: [Self.archiveStatsQuery])
+        try await request(
+            "GET",
+            path: "/api/archive/\(kind.rawValue)/\(number)",
+            query: [Self.archiveStatsQuery, URLQueryItem(name: "details", value: "1")]
+        )
     }
 
     // MARK: - Settings, Reminders & Push Devices
@@ -378,6 +387,12 @@ public actor APIClient {
         resetAnonymousPlayer()
     }
 
+    /// Permanently deletes the signed-in account and its history.
+    public func deleteAccount() async throws {
+        try await requestNoContent("DELETE", path: "/api/me")
+        resetAnonymousPlayer()
+    }
+
     // MARK: - Feedback
 
     public func submitFeedback(_ payload: FeedbackRequest) async throws -> FeedbackResponse {
@@ -426,7 +441,31 @@ public actor APIClient {
         return req
     }
 
+    /// The server mints a new player for every request that has no player key, so a fresh
+    /// install asks for its identity once before its parallel requests go out.
+    private func ensurePlayerIdentity() async throws {
+        if let key = currentPlayerKey(), !key.isEmpty { return }
+        if let pending = identityBootstrap {
+            try await pending.value
+            return
+        }
+        let task = Task {
+            defer { self.identityBootstrap = nil }
+            do {
+                _ = try await self.send("GET", path: "/api/me", query: [], bodyData: nil)
+            } catch APIError.httpStatus(_, _) {}
+        }
+        identityBootstrap = task
+        try await task.value
+    }
+
+    private func send(_ method: String, path: String, query: [URLQueryItem], bodyData: Data?) async throws -> (Data, HTTPURLResponse) {
+        let req = try buildRequest(method, path: path, query: query, bodyData: bodyData)
+        return try await perform(req)
+    }
+
     private func perform(_ req: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        let generation = identityGeneration
         let data: Data
         let response: URLResponse
         do {
@@ -440,7 +479,7 @@ public actor APIClient {
 
         let echoedId = http.value(forHTTPHeaderField: "X-Player-Id")
         let echoedKey = http.value(forHTTPHeaderField: "X-Player-Key")
-        if echoedId != nil || echoedKey != nil {
+        if generation == identityGeneration, echoedId != nil || echoedKey != nil {
             adoptPlayer(id: echoedId, key: echoedKey)
         }
 
@@ -457,8 +496,8 @@ public actor APIClient {
         path: String,
         query: [URLQueryItem] = []
     ) async throws -> Response {
-        let req = try buildRequest(method, path: path, query: query)
-        let (data, _) = try await perform(req)
+        try await ensurePlayerIdentity()
+        let (data, _) = try await send(method, path: path, query: query, bodyData: nil)
         do {
             return try decoder.decode(Response.self, from: data)
         } catch {
@@ -473,8 +512,8 @@ public actor APIClient {
         body: Body
     ) async throws -> Response {
         let bodyData = try encoder.encode(body)
-        let req = try buildRequest(method, path: path, query: query, bodyData: bodyData)
-        let (data, _) = try await perform(req)
+        try await ensurePlayerIdentity()
+        let (data, _) = try await send(method, path: path, query: query, bodyData: bodyData)
         do {
             return try decoder.decode(Response.self, from: data)
         } catch {
@@ -487,8 +526,8 @@ public actor APIClient {
         path: String,
         query: [URLQueryItem] = []
     ) async throws {
-        let req = try buildRequest(method, path: path, query: query)
-        _ = try await perform(req)
+        try await ensurePlayerIdentity()
+        _ = try await send(method, path: path, query: query, bodyData: nil)
     }
 
     private func requestNoContent<Body: Encodable>(
@@ -498,7 +537,7 @@ public actor APIClient {
         body: Body
     ) async throws {
         let bodyData = try encoder.encode(body)
-        let req = try buildRequest(method, path: path, query: query, bodyData: bodyData)
-        _ = try await perform(req)
+        try await ensurePlayerIdentity()
+        _ = try await send(method, path: path, query: query, bodyData: bodyData)
     }
 }

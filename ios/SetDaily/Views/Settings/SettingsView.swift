@@ -8,6 +8,28 @@ public struct SettingsView: View {
     @State private var showingSignIn = false
     @State private var showingHowToPlay = false
     @State private var showingFeedback = false
+    @State private var showingDeleteConfirm = false
+    @State private var isDeletingAccount = false
+    @State private var deleteResult: DeleteResult?
+
+    private enum DeleteResult {
+        case deleted
+        case failed(String)
+
+        var title: String {
+            switch self {
+            case .deleted: return "Account Deleted"
+            case .failed: return "Couldn’t Delete Account"
+            }
+        }
+
+        var message: String {
+            switch self {
+            case .deleted: return "Your account and play history have been removed."
+            case .failed(let message): return message
+            }
+        }
+    }
 
     private static let halfHourOptions: [Int] = Array(stride(from: 0, to: 1440, by: 30))
     private static let shareURL = URL(string: "https://setdaily.app")!
@@ -44,6 +66,12 @@ public struct SettingsView: View {
 
                     Toggle("Sound", isOn: $state.soundEnabled)
                     Toggle("Haptics", isOn: $state.hapticsEnabled)
+
+                    if !appState.hiddenNames.isEmpty {
+                        Button("Show Hidden Player Names") {
+                            appState.showHiddenNames()
+                        }
+                    }
                 }
 
                 Section {
@@ -110,6 +138,20 @@ public struct SettingsView: View {
                         Button("Sign Out", role: .destructive) {
                             showingSignOutConfirm = true
                         }
+                        .disabled(isDeletingAccount)
+
+                        Button(role: .destructive) {
+                            showingDeleteConfirm = true
+                        } label: {
+                            HStack {
+                                Text("Delete Account")
+                                if isDeletingAccount {
+                                    Spacer()
+                                    ProgressView()
+                                }
+                            }
+                        }
+                        .disabled(isDeletingAccount)
                     } else {
                         Button("Sign In") {
                             showingSignIn = true
@@ -129,6 +171,8 @@ public struct SettingsView: View {
                         showingFeedback = true
                     }
                     ShareLink("Share Set Daily", item: Self.shareURL)
+                    Link("Privacy Policy", destination: appState.api.baseURL.appendingPathComponent("privacy"))
+                    Link("Support", destination: appState.api.baseURL.appendingPathComponent("support"))
                 } footer: {
                     Text("Version \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0")")
                 }
@@ -161,8 +205,36 @@ public struct SettingsView: View {
             } message: {
                 Text("Your scores remain saved to your account. This device will start fresh as an anonymous player.")
             }
+            .alert("Delete Account?", isPresented: $showingDeleteConfirm) {
+                Button("Delete Account", role: .destructive) {
+                    Task { await deleteAccount() }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("This permanently deletes your account, email address, streaks, and all of your results on every device. It can’t be undone.")
+            }
+            .alert(
+                deleteResult?.title ?? "",
+                isPresented: Binding(get: { deleteResult != nil }, set: { if !$0 { deleteResult = nil } }),
+                presenting: deleteResult
+            ) { _ in
+                Button("OK", role: .cancel) {}
+            } message: { result in
+                Text(result.message)
+            }
         }
         .scalesTextToCanvas()
+    }
+
+    private func deleteAccount() async {
+        isDeletingAccount = true
+        defer { isDeletingAccount = false }
+        do {
+            try await appState.deleteAccount()
+            deleteResult = .deleted
+        } catch {
+            deleteResult = .failed(error.localizedDescription)
+        }
     }
 
     private static func date(fromMinutes minutes: Int) -> Date {

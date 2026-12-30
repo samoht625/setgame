@@ -2,7 +2,7 @@
 
 # Apple App Site Association for iOS Universal Links (/.well-known/apple-app-site-association).
 class WellKnownController < ActionController::API
-  DEFAULT_TEAM_ID = "TEAM_ID_PLACEHOLDER"
+  DEFAULT_TEAM_ID = "9LTM5ZDPNS"
   DEFAULT_BUNDLE_ID = "app.setdaily.ios"
 
   def apple_app_site_association

@@ -17,5 +17,21 @@ module Api
         }
       }
     end
+
+    # Deletes the signed-in account and its history, and hands back a fresh
+    # anonymous player.
+    def destroy
+      account = current_account
+      return render json: { error: "not_signed_in" }, status: :unauthorized unless account
+
+      AccountDeletion.call(account)
+      @current_account_session = nil
+      cookies.delete(SESSION_COOKIE) unless bearer_token.present?
+      @player_id = SecureRandom.uuid
+      remember_player!(@player_id)
+      expose_player!(@player_id)
+      response.headers["Cache-Control"] = "no-store"
+      render json: { ok: true }
+    end
   end
 end

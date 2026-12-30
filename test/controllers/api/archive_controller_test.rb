@@ -236,6 +236,31 @@ module Api
       end
     end
 
+    test "with details=1 a closed day also gives its board, solution and leaderboard, as the iOS app asks for them" do
+      travel_to NOON do
+        create_puzzle_run(DAY, elapsed_ms: 20_000).update!(display_name: "MapleFox")
+        create_daily_score(DAY, elapsed_ms: 190_000)
+
+        get "/api/archive/puzzle/21", params: { stats: "1", details: "1" }, headers: @headers
+        assert_response :success
+        day = JSON.parse(response.body)
+        assert_equal ClassicPuzzle.new(DAY).cards, day.fetch("cards")
+        assert_equal 6, day.fetch("sets").size
+        assert_nil day.fetch("seed")
+        assert_equal 1, day.fetch("total")
+        assert_equal [ { "rank" => 1, "display_name" => "MapleFox", "elapsed_ms" => 20_000 } ], day.fetch("leaderboard")
+
+        get "/api/archive/daily/1", params: { stats: "1", details: "1" }, headers: @headers
+        day = JSON.parse(response.body)
+        assert_equal DailyPuzzle.new(DAY).seed, day.fetch("seed")
+        assert_equal SoloReplay::Simulator.new(day.fetch("seed")).board, day.fetch("cards")
+        assert_equal [ 190_000 ], day.fetch("leaderboard").map { |row| row.fetch("elapsed_ms") }
+
+        get "/api/archive/puzzle/22", params: { details: "1" }, headers: @headers
+        assert_response :not_found, "today's board stays hidden"
+      end
+    end
+
     test "a Puzzle run started before midnight can finish until 12:15 AM, and not after the day closes" do
       early, late = nil
       late_headers = { "X-Player-Id" => SecureRandom.uuid }

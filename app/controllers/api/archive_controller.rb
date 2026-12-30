@@ -30,6 +30,7 @@ module Api
 
       body = { kind: day.kind, number: day.number, date: day.date.iso8601, result: day.result_for(current_player_id) }
       body[:stats] = DailyStanding.serialize_distribution(day.distribution) if with_stats?
+      body.merge!(details(day)) if params[:details] == "1"
       render json: body
     end
 
@@ -37,6 +38,15 @@ module Api
 
     def with_stats?
       params[:stats] == "1"
+    end
+
+    # What the day's page shows everyone: its board (and a Daily Deal's seed),
+    # the solution and the final leaderboard. The iOS app asks with details=1.
+    def details(day)
+      {
+        cards: day.board, seed: day.seed, sets: day.sets, total: day.total,
+        leaderboard: day.leaderboard.map(&:to_h)
+      }
     end
 
     # This player's best ranked time on each of these rows' dates, by game.

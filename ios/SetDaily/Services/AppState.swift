@@ -93,6 +93,11 @@ public final class AppState {
     public var emailReminderEnabled: Bool = false
     public var emailReminderMinutes: Int = 480
 
+    /// Leaderboard names this device hides, lowercased.
+    public private(set) var hiddenNames: Set<String> {
+        didSet { UserDefaults.standard.set(Array(hiddenNames), forKey: DefaultsKey.hiddenNames) }
+    }
+
     public var isSignedIn: Bool {
         signedInEmail != nil
     }
@@ -109,6 +114,7 @@ public final class AppState {
         static let hapticsEnabled = "setdaily_haptics_enabled"
         static let pushEnabled = "setdaily_push_enabled"
         static let pushReminderMinutes = "setdaily_push_reminder_minutes"
+        static let hiddenNames = "setdaily_hidden_names"
     }
 
     private var toastTask: Task<Void, Never>?
@@ -142,6 +148,7 @@ public final class AppState {
         self.pushEnabled = defaults.bool(forKey: DefaultsKey.pushEnabled)
         let savedPushMin = defaults.object(forKey: DefaultsKey.pushReminderMinutes) as? Int
         self.pushReminderMinutes = savedPushMin ?? 480
+        self.hiddenNames = Set(defaults.stringArray(forKey: DefaultsKey.hiddenNames) ?? [])
 
         // Synchronous frame-0 hydration of player identity & cached account summary
         self.playerId = APIClient.resolvePlayerIdSynchronously()
@@ -369,6 +376,53 @@ public final class AppState {
         accountRevision += 1
         showToast("Signed out", style: .info)
     }
+
+    /// Deletes the account on the server, then starts this device over as a new anonymous player.
+    public func deleteAccount() async throws {
+        try await api.deleteAccount()
+        pushManager.forgetDevice()
+        pushEnabled = false
+        signedInEmail = nil
+        emailReminderEnabled = false
+        displayName = ""
+        playerId = await api.currentPlayerId()
+        cache.clearUserScopedCaches()
+        persistAccountProfile()
+        accountRevision += 1
+    }
+
+    // MARK: - Leaderboard names
+
+    public func isNameHidden(_ name: String) -> Bool {
+        hiddenNames.contains(name.lowercased())
+    }
+
+    public func hideName(_ name: String) {
+        hiddenNames.insert(name.lowercased())
+    }
+
+    public func showHiddenNames() {
+        hiddenNames.removeAll()
+    }
+
+    /// Sends a report of a leaderboard name to Set Daily and hides that name on this device.
+    public func reportName(_ name: String, playerId reportedId: String) async {
+        hideName(name)
+        let payload = FeedbackRequest(
+            message: "Reported leaderboard name: \(name) (\(reportedId.hasPrefix("archive ") ? reportedId : "player \(reportedId)"))",
+            contact: "",
+            path: "/ios/report-name",
+            mode: selectedTab.rawValue
+        )
+        do {
+            _ = try await api.submitFeedback(payload)
+            showToast("Thanks. We’ll review that name.", style: .success)
+        } catch {
+            showToast("Name hidden. Report it to \(Self.supportEmail).", style: .error)
+        }
+    }
+
+    public static let supportEmail = "deal@setdaily.app"
 
     /// Handles `setdaily://` custom URLs and Universal Links (`https://setdaily.app/...`).
     public func handleIncomingURL(_ url: URL) {

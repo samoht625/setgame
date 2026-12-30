@@ -38,7 +38,8 @@ module Api
       )
       return render json: { error: "rate_limited" }, status: :too_many_requests unless record
 
-      sent = SignInMailer.deliver(to: email, url: sign_in_url(token: token), code: code, results_email: record.results_email?)
+      sent = ReviewSignIn.for?(email) ||
+        SignInMailer.deliver(to: email, url: sign_in_url(token: token), code: code, results_email: record.results_email?)
       return render json: { error: "send_failed" }, status: :bad_gateway unless sent
 
       if record.capture_source == "finish" && record.capture_kind.present?
@@ -73,6 +74,7 @@ module Api
         signed_in_account: current_account,
         time_zone: time_zone
       )
+      account.update!(reminder_enabled: false) if ReviewSignIn.for?(account.email) && account.reminder_enabled?
 
       if record.results_email? && account.reminder_enabled?
         account.update!(

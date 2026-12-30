@@ -9,4 +9,7 @@ class PrivacyController < ApplicationController
 
   def show
   end
+
+  def support
+  end
 end

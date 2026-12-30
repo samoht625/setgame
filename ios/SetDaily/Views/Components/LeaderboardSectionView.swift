@@ -10,6 +10,7 @@ public struct LeaderboardRows: View {
     public let onEditName: (() -> Void)?
 
     @Environment(\.canvasClass) private var canvas
+    @Environment(AppState.self) private var appState: AppState?
 
     public init(
         entries: [DailyEntry],
@@ -27,6 +28,15 @@ public struct LeaderboardRows: View {
 
     private func name(for entry: DailyEntry) -> String {
         guard let displayName = entry.displayName, !displayName.isEmpty else { return "Anonymous" }
+        if entry.playerId != currentPlayerId, appState?.isNameHidden(displayName) == true { return "Hidden player" }
+        return displayName
+    }
+
+    /// Another player's chosen name, which can be reported or hidden.
+    private func moderatableName(for entry: DailyEntry) -> String? {
+        guard let appState, entry.playerId != currentPlayerId,
+              let displayName = entry.displayName, !displayName.isEmpty,
+              !appState.isNameHidden(displayName) else { return nil }
         return displayName
     }
 
@@ -51,16 +61,28 @@ public struct LeaderboardRows: View {
         } else {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
-                    if isComparable(entry), let onCompare {
-                        Button {
-                            onCompare(entry)
-                        } label: {
+                    Group {
+                        if isComparable(entry), let onCompare {
+                            Button {
+                                onCompare(entry)
+                            } label: {
+                                row(rank: index + 1, entry: entry)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityHint("Compares this run with yours")
+                        } else {
                             row(rank: index + 1, entry: entry)
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityHint("Compares this run with yours")
-                    } else {
-                        row(rank: index + 1, entry: entry)
+                    }
+                    .contextMenu {
+                        if let appState, let reported = moderatableName(for: entry) {
+                            Button("Report Name", systemImage: "flag", role: .destructive) {
+                                Task { await appState.reportName(reported, playerId: entry.playerId) }
+                            }
+                            Button("Hide Name", systemImage: "eye.slash") {
+                                appState.hideName(reported)
+                            }
+                        }
                     }
                 }
 
