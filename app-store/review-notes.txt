@@ -1,0 +1,9 @@
+Set Daily is a daily card puzzle. No account is needed to play: tap Start Puzzle on the first screen. Tap three cards to claim a set. The rules are under the ? button at the top right.
+
+Each daily game can be played once per day. A new day starts at midnight Pacific Time. To play again, use the Practice tab or open a past day from the Archive button at the top.
+
+Optional sign-in: open Settings (gear icon) and tap Sign In. Enter the demo email, tap Send Sign-In Code, then enter the 6-digit demo code and tap Verify & Sign In. Sign-in only syncs streaks and results with our website.
+
+Account deletion: while signed in, open Settings and tap Delete Account. The demo email and code continue to work after deletion.
+
+Leaderboard names: offensive names are refused. Touch and hold another player's name on a leaderboard to report or hide it. Reports reach the developer immediately by email. Players can contact us through the contact form on our Support page (https://setdaily.app/support), linked in Settings, or with Send Feedback in Settings.

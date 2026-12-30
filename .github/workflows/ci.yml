@@ -46,6 +46,8 @@ jobs:
           yarn test:cards
           yarn test:demo
           yarn test:two-card
+      - name: App Store Connect script
+        run: python3 app-store/test_asc.py
 
   lint:
     runs-on: ubuntu-latest

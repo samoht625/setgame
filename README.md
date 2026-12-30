@@ -76,5 +76,6 @@ Production is one Linux host. Puma runs as a user systemd service on a loopback 
 | `script/` | Development and test tooling, plus the share image renderer |
 | `scripts/`, `deploy/` | Production host scripts and systemd units |
 | `test/` | Rails tests, and Playwright specs in `test/browser` |
+| `app-store/` | App Store listing, screenshots and the script behind the App Store Connect workflow |
 
 [CARD_MAPPING.md](CARD_MAPPING.md) explains how card ids map to number, color, shape and shading. [SECURITY.md](SECURITY.md) lists what must never be committed.

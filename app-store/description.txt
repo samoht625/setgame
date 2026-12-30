@@ -1,0 +1,29 @@
+Set Daily is a quick card puzzle that everyone plays on the same board each day.
+
+Every card has four features: number, shape, color and shading. Three cards make a set when each feature is either all the same or all different across them. Spot the sets before the clock runs on.
+
+PUZZLE
+Twelve cards, six sets. Find them all as fast as you can. You get one try each day.
+
+DAILY DEAL
+The full 81-card deck, dealt the same way for every player. Clear the deck against the clock.
+
+PRACTICE
+Play as many full decks as you like and chase your best times for the day, week and month.
+
+SEE HOW YOU DID
+- Your rank on the daily leaderboard
+- An Easy, Medium or Hard rating for each day, based on how players did
+- A streak that grows with every day you play
+- Share your result with friends
+- Compare your Daily Deal run with other players
+
+ARCHIVE
+Go back to earlier days to replay them, see the solution and check the leaderboard.
+
+MADE FOR IPHONE AND IPAD
+- Play right away without an account
+- Optional email sign-in keeps your streaks in sync with setdaily.app
+- Optional daily reminders
+- Two-Card Mode: pick two cards and the game fills in the third
+- No ads and no in-app purchases
