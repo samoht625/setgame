@@ -18,6 +18,7 @@
 		A1B2C3D4E5F60718293A4B11 /* LocalCacheStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B01 /* LocalCacheStore.swift */; };
 		65F5D6619AC2FF745C34E81B /* AppState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B36BA615DDC3CD550F10E12 /* AppState.swift */; };
 		C0436BAFECC3E2C8D6D7BAB5 /* FeedbackEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81D2F4221BEB56C96086CDBB /* FeedbackEngine.swift */; };
+		7A1C0DE5B2F4A9E3C6D80112 /* HapticPatterns.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0DE5B2F4A9E3C6D80111 /* HapticPatterns.swift */; };
 		5539AA22033685B7352446EE /* PushNotificationManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9FD1B4E9834A8F182EA7F622 /* PushNotificationManager.swift */; };
 		DB1B04036ECFD34299FBEEA0 /* SetDailyApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8965335443663EAE242667A5 /* SetDailyApp.swift */; };
 		E40266D2A24867177D62D7C3 /* ArchiveDayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A64BD99CAE7479A0A179B850 /* ArchiveDayView.swift */; };
@@ -51,6 +52,7 @@
 		99B2250A6A1C6C618359070D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = F206BBC0B5D19C9491DECEA7 /* Assets.xcassets */; };
 		527BA046559FAEFA8F466F98 /* APIDecodingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2DE7E737239974F26FA6F21 /* APIDecodingTests.swift */; };
 		A43A6A42825B29E46E872491 /* SetRulesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4209C9E8302D471E842942B4 /* SetRulesTests.swift */; };
+		7A1C0DE5B2F4A9E3C6D80114 /* HapticsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0DE5B2F4A9E3C6D80113 /* HapticsTests.swift */; };
 		26A90BD4B131CF48A47786D4 /* SoloRngTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6DF7EDA9B3F79118A8968BA8 /* SoloRngTests.swift */; };
 		A1B2C3D4E5F60718293A4B13 /* LocalCacheStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B03 /* LocalCacheStoreTests.swift */; };
 /* End PBXBuildFile section */
@@ -79,6 +81,7 @@
 		A1B2C3D4E5F60718293A4B01 /* LocalCacheStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalCacheStore.swift; sourceTree = "<group>"; };
 		1B36BA615DDC3CD550F10E12 /* AppState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppState.swift; sourceTree = "<group>"; };
 		81D2F4221BEB56C96086CDBB /* FeedbackEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedbackEngine.swift; sourceTree = "<group>"; };
+		7A1C0DE5B2F4A9E3C6D80111 /* HapticPatterns.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HapticPatterns.swift; sourceTree = "<group>"; };
 		9FD1B4E9834A8F182EA7F622 /* PushNotificationManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushNotificationManager.swift; sourceTree = "<group>"; };
 		8965335443663EAE242667A5 /* SetDailyApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetDailyApp.swift; sourceTree = "<group>"; };
 		A64BD99CAE7479A0A179B850 /* ArchiveDayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArchiveDayView.swift; sourceTree = "<group>"; };
@@ -111,6 +114,7 @@
 		7D2F8B31E5C94A0BAF4D7E01 /* TypeScale.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TypeScale.swift; sourceTree = "<group>"; };
 		A2DE7E737239974F26FA6F21 /* APIDecodingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIDecodingTests.swift; sourceTree = "<group>"; };
 		4209C9E8302D471E842942B4 /* SetRulesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetRulesTests.swift; sourceTree = "<group>"; };
+		7A1C0DE5B2F4A9E3C6D80113 /* HapticsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HapticsTests.swift; sourceTree = "<group>"; };
 		6DF7EDA9B3F79118A8968BA8 /* SoloRngTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoloRngTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60718293A4B03 /* LocalCacheStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalCacheStoreTests.swift; sourceTree = "<group>"; };
 		F206BBC0B5D19C9491DECEA7 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -197,6 +201,7 @@
 			children = (
 				1B36BA615DDC3CD550F10E12 /* AppState.swift */,
 				81D2F4221BEB56C96086CDBB /* FeedbackEngine.swift */,
+				7A1C0DE5B2F4A9E3C6D80111 /* HapticPatterns.swift */,
 				9FD1B4E9834A8F182EA7F622 /* PushNotificationManager.swift */,
 			);
 			path = Services;
@@ -291,6 +296,7 @@
 				A2DE7E737239974F26FA6F21 /* APIDecodingTests.swift */,
 				A1B2C3D4E5F60718293A4B03 /* LocalCacheStoreTests.swift */,
 				4209C9E8302D471E842942B4 /* SetRulesTests.swift */,
+				7A1C0DE5B2F4A9E3C6D80113 /* HapticsTests.swift */,
 				6DF7EDA9B3F79118A8968BA8 /* SoloRngTests.swift */,
 			);
 			path = SetDailyTests;
@@ -406,6 +412,7 @@
 				A1B2C3D4E5F60718293A4B11 /* LocalCacheStore.swift in Sources */,
 				65F5D6619AC2FF745C34E81B /* AppState.swift in Sources */,
 				C0436BAFECC3E2C8D6D7BAB5 /* FeedbackEngine.swift in Sources */,
+				7A1C0DE5B2F4A9E3C6D80112 /* HapticPatterns.swift in Sources */,
 				5539AA22033685B7352446EE /* PushNotificationManager.swift in Sources */,
 				DB1B04036ECFD34299FBEEA0 /* SetDailyApp.swift in Sources */,
 				E40266D2A24867177D62D7C3 /* ArchiveDayView.swift in Sources */,
@@ -446,6 +453,7 @@
 				527BA046559FAEFA8F466F98 /* APIDecodingTests.swift in Sources */,
 				A1B2C3D4E5F60718293A4B13 /* LocalCacheStoreTests.swift in Sources */,
 				A43A6A42825B29E46E872491 /* SetRulesTests.swift in Sources */,
+				7A1C0DE5B2F4A9E3C6D80114 /* HapticsTests.swift in Sources */,
 				26A90BD4B131CF48A47786D4 /* SoloRngTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

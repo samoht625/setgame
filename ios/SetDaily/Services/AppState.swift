@@ -73,7 +73,12 @@ public final class AppState {
         didSet { UserDefaults.standard.set(soundEnabled, forKey: DefaultsKey.soundEnabled) }
     }
     public var hapticsEnabled: Bool {
-        didSet { UserDefaults.standard.set(hapticsEnabled, forKey: DefaultsKey.hapticsEnabled) }
+        didSet {
+            UserDefaults.standard.set(hapticsEnabled, forKey: DefaultsKey.hapticsEnabled)
+            if hapticsEnabled != oldValue {
+                FeedbackEngine.shared.hapticsSettingChanged(enabled: hapticsEnabled)
+            }
+        }
     }
 
     // Push reminder preferences (default 8:00 AM = 480 minutes)

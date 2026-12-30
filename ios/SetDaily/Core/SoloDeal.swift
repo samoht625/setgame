@@ -46,6 +46,12 @@ public struct SoloDeal: Sendable, Equatable {
         deck.isEmpty && !SetRules.setExists(in: board)
     }
 
+    /// Whether a claim grew the board or reshuffled it because no set was left.
+    public func dealtExtraCards(since previous: SoloDeal?) -> Bool {
+        guard let previous else { return false }
+        return board.count > previous.board.count || rng != previous.rng
+    }
+
     public mutating func applyClaim(_ cardIds: [Int]) -> Result<Void, ClaimError> {
         guard cardIds.count == 3 else { return .failure(.mustSelectThree) }
         if cardIds[0] == cardIds[1] || cardIds[0] == cardIds[2] || cardIds[1] == cardIds[2] {

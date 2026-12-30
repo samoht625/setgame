@@ -102,6 +102,7 @@ struct FocusedGameplayView: View {
     @Environment(\.canvasClass) private var canvas
 
     @State private var hasInteracted = false
+    @State private var hapticsWarm = false
     @State private var showingLocalHelp = false
     @State private var showingLocalSettings = false
 
@@ -135,12 +136,27 @@ struct FocusedGameplayView: View {
                 stacked(size: proxy.size, mode: mode)
             }
         }
+        .onAppear {
+            setHapticsWarm(appState.hapticsEnabled)
+        }
+        .onDisappear {
+            setHapticsWarm(false)
+        }
+        .onChange(of: appState.hapticsEnabled) { _, enabled in
+            setHapticsWarm(enabled)
+        }
         .sheet(isPresented: $showingLocalHelp) {
             HowToPlaySheet()
         }
         .sheet(isPresented: $showingLocalSettings) {
             SettingsView()
         }
+    }
+
+    private func setHapticsWarm(_ warm: Bool) {
+        guard warm != hapticsWarm else { return }
+        hapticsWarm = warm
+        FeedbackEngine.shared.setGameplayActive(warm)
     }
 
     private var hudHeight: CGFloat { FocusedGameplayLayout.hudHeight(on: canvas) }
