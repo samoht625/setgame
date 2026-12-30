@@ -156,6 +156,7 @@ public final class PracticeViewModel {
 
         self.runStartDate = Date()
         self.phase = .playing
+        FeedbackEngine.shared.playGameStart(hapticsEnabled: appState.hapticsEnabled)
         startTimer()
 
         // Silently warm the next ranked seed for the following round
@@ -201,7 +202,13 @@ public final class PracticeViewModel {
 
         let pick = SetRules.autoCompletePick(picked: picked, board: currentDeal.board, enabled: appState.twoCardMode)
         if pick.cards.count > selectedCards.count && pick.cards.count < 3 && !pick.missing {
-            FeedbackEngine.shared.playSelection(soundEnabled: appState.soundEnabled, hapticsEnabled: appState.hapticsEnabled)
+            FeedbackEngine.shared.playSelection(
+                soundEnabled: appState.soundEnabled,
+                hapticsEnabled: appState.hapticsEnabled,
+                selectedCount: pick.cards.count
+            )
+        } else if pick.cards.count < selectedCards.count {
+            FeedbackEngine.shared.playDeselection(hapticsEnabled: appState.hapticsEnabled)
         }
 
         selectedCards = pick.cards
@@ -242,13 +249,19 @@ public final class PracticeViewModel {
             return
 
         case .success:
+            let dealsExtraCards = currentDeal.dealtExtraCards(since: deal)
             self.deal = currentDeal
             let prevT = events.last?.tMs ?? -200
             let tMs = max(atMs, prevT + 200)
             events.append(ClaimEvent(cards: claimCards, tMs: tMs))
             elapsedMs = tMs
 
-            FeedbackEngine.shared.playSetFound(soundEnabled: appState.soundEnabled, hapticsEnabled: appState.hapticsEnabled)
+            FeedbackEngine.shared.playSetFound(
+                soundEnabled: appState.soundEnabled,
+                hapticsEnabled: appState.hapticsEnabled,
+                finishesGame: currentDeal.isRoundOver,
+                dealsExtraCards: dealsExtraCards
+            )
 
             if currentDeal.isRoundOver {
                 stopTimer()

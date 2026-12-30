@@ -247,6 +247,7 @@ public final class ClassicPuzzleViewModel {
             }
             self.elapsedMs = max(0, Int(Date().timeIntervalSince(startedAt) * 1000))
             self.phase = .playing
+            FeedbackEngine.shared.playGameStart(hapticsEnabled: appState.hapticsEnabled)
             persistActiveRun(immediately: true)
             startTimer()
         } catch let error as APIError where error.statusCode == 409 {
@@ -258,7 +259,7 @@ public final class ClassicPuzzleViewModel {
         }
     }
 
-    public func startOfflinePractice() {
+    public func startOfflinePractice(hapticsEnabled: Bool = false) {
         isOfflinePractice = true
         gameId = nil
         cards = SetRules.generateLocalPuzzleBoard()
@@ -271,6 +272,7 @@ public final class ClassicPuzzleViewModel {
         startedAt = Date()
         elapsedMs = 0
         phase = .playing
+        FeedbackEngine.shared.playGameStart(hapticsEnabled: hapticsEnabled)
         startTimer()
     }
 
@@ -289,7 +291,13 @@ public final class ClassicPuzzleViewModel {
         let pick = SetRules.autoCompletePick(picked: picked, board: cards, enabled: appState.twoCardMode)
 
         if pick.cards.count > selectedCards.count && pick.cards.count < 3 && !pick.missing {
-            FeedbackEngine.shared.playSelection(soundEnabled: appState.soundEnabled, hapticsEnabled: appState.hapticsEnabled)
+            FeedbackEngine.shared.playSelection(
+                soundEnabled: appState.soundEnabled,
+                hapticsEnabled: appState.hapticsEnabled,
+                selectedCount: pick.cards.count
+            )
+        } else if pick.cards.count < selectedCards.count {
+            FeedbackEngine.shared.playDeselection(hapticsEnabled: appState.hapticsEnabled)
         }
 
         selectedCards = pick.cards
@@ -298,7 +306,7 @@ public final class ClassicPuzzleViewModel {
             let sorted = pick.cards.sorted()
             if found.contains(where: { $0.cards.sorted() == sorted }) {
                 selectedCards = []
-                FeedbackEngine.shared.playInvalidSet(hapticsEnabled: appState.hapticsEnabled)
+                FeedbackEngine.shared.playAlreadyFound(hapticsEnabled: appState.hapticsEnabled)
                 appState.showToast("Already found", style: .error)
                 flashRejection(pick.cards)
                 return
@@ -335,7 +343,7 @@ public final class ClassicPuzzleViewModel {
         }
 
         if found.contains(where: { $0.cards.sorted() == sorted }) {
-            FeedbackEngine.shared.playInvalidSet(hapticsEnabled: appState.hapticsEnabled)
+            FeedbackEngine.shared.playAlreadyFound(hapticsEnabled: appState.hapticsEnabled)
             appState.showToast("Already found", style: .error)
             flashRejection(claimCards)
             return
@@ -348,7 +356,11 @@ public final class ClassicPuzzleViewModel {
         attempts.append("h")
         elapsedMs = tMs
 
-        FeedbackEngine.shared.playSetFound(soundEnabled: appState.soundEnabled, hapticsEnabled: appState.hapticsEnabled)
+        FeedbackEngine.shared.playSetFound(
+            soundEnabled: appState.soundEnabled,
+            hapticsEnabled: appState.hapticsEnabled,
+            finishesGame: found.count >= Self.totalSets
+        )
 
         if found.count < Self.totalSets {
             persistActiveRun(immediately: true)

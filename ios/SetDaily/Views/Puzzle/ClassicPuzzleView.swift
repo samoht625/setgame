@@ -114,7 +114,7 @@ public struct ClassicPuzzleView: View {
                     .tint(SetDailyTheme.setPurple)
 
                     Button("Practice Offline") {
-                        viewModel.startOfflinePractice()
+                        viewModel.startOfflinePractice(hapticsEnabled: appState.hapticsEnabled)
                     }
                     .buttonStyle(.bordered)
                 }
@@ -239,7 +239,7 @@ public struct ClassicPuzzleView: View {
 
                         if viewModel.isOfflinePractice {
                             Button("Play Another Board") {
-                                viewModel.startOfflinePractice()
+                                viewModel.startOfflinePractice(hapticsEnabled: appState.hapticsEnabled)
                             }
                             .secondaryActionStyle()
                         } else {

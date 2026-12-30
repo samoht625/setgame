@@ -264,6 +264,7 @@ public final class DailyDealViewModel {
             }
             self.elapsedMs = max(0, Int(Date().timeIntervalSince(startedAt) * 1000))
             self.phase = .playing
+            FeedbackEngine.shared.playGameStart(hapticsEnabled: appState.hapticsEnabled)
             persistActiveRun(immediately: true)
             startTimer()
         } catch let error as APIError where error.statusCode == 409 {
@@ -290,7 +291,13 @@ public final class DailyDealViewModel {
         let pick = SetRules.autoCompletePick(picked: picked, board: currentDeal.board, enabled: appState.twoCardMode)
 
         if pick.cards.count > selectedCards.count && pick.cards.count < 3 && !pick.missing {
-            FeedbackEngine.shared.playSelection(soundEnabled: appState.soundEnabled, hapticsEnabled: appState.hapticsEnabled)
+            FeedbackEngine.shared.playSelection(
+                soundEnabled: appState.soundEnabled,
+                hapticsEnabled: appState.hapticsEnabled,
+                selectedCount: pick.cards.count
+            )
+        } else if pick.cards.count < selectedCards.count {
+            FeedbackEngine.shared.playDeselection(hapticsEnabled: appState.hapticsEnabled)
         }
 
         selectedCards = pick.cards
@@ -333,6 +340,7 @@ public final class DailyDealViewModel {
             return
 
         case .success:
+            let dealsExtraCards = currentDeal.dealtExtraCards(since: deal)
             self.deal = currentDeal
             // SoloReplay::Verifier enforces >= 200ms between consecutive claims
             let prevT = events.last?.tMs ?? -200
@@ -340,7 +348,12 @@ public final class DailyDealViewModel {
             events.append(ClaimEvent(cards: claimCards, tMs: tMs))
             elapsedMs = tMs
 
-            FeedbackEngine.shared.playSetFound(soundEnabled: appState.soundEnabled, hapticsEnabled: appState.hapticsEnabled)
+            FeedbackEngine.shared.playSetFound(
+                soundEnabled: appState.soundEnabled,
+                hapticsEnabled: appState.hapticsEnabled,
+                finishesGame: currentDeal.isRoundOver,
+                dealsExtraCards: dealsExtraCards
+            )
 
             if currentDeal.isRoundOver {
                 stopTimer()

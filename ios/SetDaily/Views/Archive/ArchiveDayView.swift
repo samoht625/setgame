@@ -266,6 +266,7 @@ public struct ArchiveDayView: View {
         }
 
         isPlaying = true
+        FeedbackEngine.shared.playGameStart(hapticsEnabled: appState.hapticsEnabled)
         timerTask?.cancel()
         timerTask = Task {
             while !Task.isCancelled && isPlaying {
@@ -290,7 +291,13 @@ public struct ArchiveDayView: View {
 
         let pick = SetRules.autoCompletePick(picked: picked, board: board, enabled: appState.twoCardMode)
         if pick.cards.count > selectedCards.count && pick.cards.count < 3 && !pick.missing {
-            FeedbackEngine.shared.playSelection(soundEnabled: appState.soundEnabled, hapticsEnabled: appState.hapticsEnabled)
+            FeedbackEngine.shared.playSelection(
+                soundEnabled: appState.soundEnabled,
+                hapticsEnabled: appState.hapticsEnabled,
+                selectedCount: pick.cards.count
+            )
+        } else if pick.cards.count < selectedCards.count {
+            FeedbackEngine.shared.playDeselection(hapticsEnabled: appState.hapticsEnabled)
         }
 
         selectedCards = pick.cards
@@ -300,7 +307,7 @@ public struct ArchiveDayView: View {
                 let sorted = pick.cards.sorted()
                 if foundPuzzleSets.contains(where: { $0.cards.sorted() == sorted }) {
                     selectedCards = []
-                    FeedbackEngine.shared.playInvalidSet(hapticsEnabled: appState.hapticsEnabled)
+                    FeedbackEngine.shared.playAlreadyFound(hapticsEnabled: appState.hapticsEnabled)
                     appState.showToast("Already found", style: .error)
                     flashRejection(pick.cards)
                     return
@@ -340,13 +347,17 @@ public struct ArchiveDayView: View {
                 return
             }
             if foundPuzzleSets.contains(where: { $0.cards.sorted() == sorted }) {
-                FeedbackEngine.shared.playInvalidSet(hapticsEnabled: appState.hapticsEnabled)
+                FeedbackEngine.shared.playAlreadyFound(hapticsEnabled: appState.hapticsEnabled)
                 appState.showToast("Already found", style: .error)
                 flashRejection(cards)
                 return
             }
             foundPuzzleSets.append(PuzzleClaim(cards: sorted, tMs: tMs))
-            FeedbackEngine.shared.playSetFound(soundEnabled: appState.soundEnabled, hapticsEnabled: appState.hapticsEnabled)
+            FeedbackEngine.shared.playSetFound(
+                soundEnabled: appState.soundEnabled,
+                hapticsEnabled: appState.hapticsEnabled,
+                finishesGame: foundPuzzleSets.count == 6
+            )
             if foundPuzzleSets.count == 6 {
                 timerTask?.cancel()
                 practiceFinishedMs = tMs
@@ -360,9 +371,15 @@ public struct ArchiveDayView: View {
                 appState.showToast(err.message, style: .error)
                 flashRejection(cards)
             case .success:
+                let dealsExtraCards = deal.dealtExtraCards(since: dailyDeal)
                 dailyDeal = deal
                 dailySetsFound += 1
-                FeedbackEngine.shared.playSetFound(soundEnabled: appState.soundEnabled, hapticsEnabled: appState.hapticsEnabled)
+                FeedbackEngine.shared.playSetFound(
+                    soundEnabled: appState.soundEnabled,
+                    hapticsEnabled: appState.hapticsEnabled,
+                    finishesGame: deal.isRoundOver,
+                    dealsExtraCards: dealsExtraCards
+                )
                 if deal.isRoundOver {
                     timerTask?.cancel()
                     practiceFinishedMs = tMs
