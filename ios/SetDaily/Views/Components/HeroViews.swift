@@ -190,9 +190,12 @@ struct StartHero: View {
     }
 }
 
-/// Top of every results screen: what was played, the time, and the result grid.
+/// Top of every results screen: what was played and how the day rated, the time,
+/// and the result grid.
 struct ResultHeader: View {
     let title: String
+    var stats: DayTimeStats? = nil
+    var kind: DailyKind = .puzzle
     let elapsedMs: Int
     var marks: String? = nil
     var largeMarks: Bool = false
@@ -201,9 +204,14 @@ struct ResultHeader: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            Text(title)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(SetDailyTheme.secondaryText)
+            HStack(spacing: 8) {
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(SetDailyTheme.secondaryText)
+                if let stats {
+                    DifficultyPillView(stats: stats, kind: kind, title: title)
+                }
+            }
 
             Text(TimeFormatting.formatTime(elapsedMs))
                 .font(.system(size: TypeScale.resultTimeSize(on: canvas), weight: .bold, design: .rounded).monospacedDigit())

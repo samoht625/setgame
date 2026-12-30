@@ -1,7 +1,38 @@
 import SwiftUI
+import UIKit
 
-/// Easy / Medium / Hard difficulty pill matching the web DifficultyBadge.
-/// Tapping opens a native sheet with finisher count, pace description, Best, Median, and Q1–Q3.
+/// The day's Easy / Medium / Hard rating as the website draws it (`.difficulty-pill`):
+/// a neutral capsule whose three-bar meter carries the colour. This one only shows
+/// the rating, for rows that are already a button; `DifficultyPillView` opens the times.
+public struct DifficultyBadgeView: View {
+    public let difficulty: DayDifficulty
+
+    @Environment(\.canvasClass) private var canvas
+
+    public init(difficulty: DayDifficulty) {
+        self.difficulty = difficulty
+    }
+
+    public var body: some View {
+        HStack(spacing: canvas == .roomy ? 6 : 5) {
+            DifficultyMeterIcon(difficulty: difficulty)
+            Text(difficulty.label)
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(SetDailyTheme.difficultyPillText)
+        }
+        .padding(.leading, canvas == .roomy ? 10 : 8)
+        .padding(.trailing, canvas == .roomy ? 12 : 10)
+        .padding(.vertical, canvas == .roomy ? 5 : 4)
+        .background(Capsule().fill(SetDailyTheme.difficultyPillFill))
+        .overlay(Capsule().strokeBorder(SetDailyTheme.difficultyPillBorder, lineWidth: 1))
+        .fixedSize()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(difficulty.label) difficulty")
+    }
+}
+
+/// The rating beside a day's name. Tapping opens a native sheet with the finisher
+/// count, pace description, Best, Median, and Q1–Q3, like the website's popover.
 public struct DifficultyPillView: View {
     public let stats: DayTimeStats
     public let kind: DailyKind
@@ -22,20 +53,15 @@ public struct DifficultyPillView: View {
             Button {
                 showingSheet = true
             } label: {
-                HStack(spacing: 5) {
-                    DifficultyMeterIcon(difficulty: difficulty)
-                    Text(difficulty.label)
-                        .font(.footnote.weight(.semibold))
-                }
-                .foregroundStyle(SetDailyTheme.difficultyColor(difficulty))
-                .padding(.horizontal, canvas == .roomy ? 12 : 9)
-                .padding(.vertical, canvas == .roomy ? 5 : 4)
-                .background(
-                    Capsule()
-                        .fill(SetDailyTheme.difficultyColor(difficulty).opacity(0.12))
-                )
+                DifficultyBadgeView(difficulty: difficulty)
+                    // A finger-sized target around a pill that is only a line of text tall.
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 10)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .padding(.horizontal, -6)
+            .padding(.vertical, -10)
             .accessibilityLabel("\(difficulty.label) difficulty, median \(TimeFormatting.formatTime(stats.medianMs))")
             .sheet(isPresented: $showingSheet) {
                 DifficultyDetailSheet(stats: stats, difficulty: difficulty, kind: kind, title: title)
@@ -46,12 +72,21 @@ public struct DifficultyPillView: View {
     }
 }
 
+/// Three rising bars, as `.difficulty-meter` on the website: one lit for Easy,
+/// two for Medium, three for Hard. As tall as the capitals of the text beside it,
+/// whatever size that text is drawn at.
 public struct DifficultyMeterIcon: View {
     public let difficulty: DayDifficulty
+    public let textStyle: UIFont.TextStyle
 
-    @Environment(\.canvasClass) private var canvas
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    private var activeBars: Int {
+    public init(difficulty: DayDifficulty, besideText textStyle: UIFont.TextStyle = .footnote) {
+        self.difficulty = difficulty
+        self.textStyle = textStyle
+    }
+
+    private var litBars: Int {
         switch difficulty {
         case .easy: return 1
         case .medium: return 2
@@ -59,14 +94,19 @@ public struct DifficultyMeterIcon: View {
         }
     }
 
-    public var body: some View {
-        let scale: CGFloat = canvas == .roomy ? 1.3 : 1
+    private var height: CGFloat {
+        let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(dynamicTypeSize))
+        return UIFont.preferredFont(forTextStyle: textStyle, compatibleWith: traits).capHeight * 1.05
+    }
 
-        HStack(alignment: .bottom, spacing: 1.5 * scale) {
+    public var body: some View {
+        // The website's proportions: bars 2 wide, 1 apart, and 4, 6 and 8 tall.
+        let height = height
+        HStack(alignment: .bottom, spacing: height / 8) {
             ForEach(1...3, id: \.self) { level in
-                RoundedRectangle(cornerRadius: scale)
-                    .fill(level <= activeBars ? SetDailyTheme.difficultyColor(difficulty) : SetDailyTheme.difficultyColor(difficulty).opacity(0.25))
-                    .frame(width: 2.5 * scale, height: (4.0 + CGFloat(level) * 2.5) * scale)
+                RoundedRectangle(cornerRadius: height / 16)
+                    .fill(level <= litBars ? SetDailyTheme.difficultyColor(difficulty) : SetDailyTheme.difficultyMeterOff)
+                    .frame(width: height / 4, height: height * CGFloat(level + 1) / 4)
             }
         }
         .accessibilityHidden(true)
@@ -85,14 +125,14 @@ private struct DifficultyDetailSheet: View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .firstTextBaseline) {
-                    HStack(spacing: 7) {
-                        DifficultyMeterIcon(difficulty: difficulty)
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        DifficultyMeterIcon(difficulty: difficulty, besideText: .headline)
                         Text(difficulty.label)
                             .font(.headline)
-                            .foregroundStyle(SetDailyTheme.difficultyColor(difficulty))
+                            .foregroundStyle(SetDailyTheme.primaryText)
                     }
                     Spacer()
-                    Text("\(stats.count) \(stats.count == 1 ? "finisher" : "finishers")")
+                    Text(stats.finishersLabel)
                         .font(.subheadline.monospacedDigit())
                         .foregroundStyle(SetDailyTheme.secondaryText)
                 }

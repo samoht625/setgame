@@ -57,6 +57,8 @@ public struct DailyDealView: View {
                     ScrollView {
                         LeaderboardSectionView(
                             title: "Daily Deal #\(viewModel.dealNumber)",
+                            stats: viewModel.status?.stats,
+                            kind: .daily,
                             entries: viewModel.status?.leaderboard ?? [],
                             currentPlayerId: appState.playerId
                         )
@@ -176,6 +178,8 @@ public struct DailyDealView: View {
                 if let result {
                     ResultHeader(
                         title: "Daily Deal #\(viewModel.dealNumber)",
+                        stats: viewModel.status?.stats,
+                        kind: .daily,
                         elapsedMs: result.elapsedMs,
                         marks: result.marks
                     )
@@ -228,9 +232,14 @@ public struct DailyDealView: View {
                         StreakFootnote(streak: streak)
                     }
                 } else {
-                    Text("Daily Deal #\(viewModel.dealNumber)")
-                        .font(TypeScale.screenTitle(on: canvas))
-                        .foregroundStyle(SetDailyTheme.primaryText)
+                    HStack(spacing: 10) {
+                        Text("Daily Deal #\(viewModel.dealNumber)")
+                            .font(TypeScale.screenTitle(on: canvas))
+                            .foregroundStyle(SetDailyTheme.primaryText)
+                        if let stats = viewModel.status?.stats {
+                            DifficultyPillView(stats: stats, kind: .daily, title: "Daily Deal #\(viewModel.dealNumber)")
+                        }
+                    }
                     Text("You’ve used today’s try. It wasn’t finished, so it isn’t on the leaderboard.")
                         .font(.body)
                         .foregroundStyle(SetDailyTheme.secondaryText)

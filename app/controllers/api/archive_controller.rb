@@ -4,6 +4,10 @@ module Api
   # What this player did on closed days, for the archive: their ranked
   # results from the days themselves. Read-only. A practice run of an
   # archived day is played and kept in the browser and never sent anywhere.
+  #
+  # The website's pages carry each day's Easy / Medium / Hard rating in their
+  # HTML. The iOS app has no page to read it from, so it asks with stats=1 and
+  # gets each closed day's public times (DailyStanding) alongside.
   class ArchiveController < BaseController
     # The days on one page of /archive that this player finished when they
     # were live, by game and day number, each with their time. The page's
@@ -13,24 +17,38 @@ module Api
       page = index.page_number(params[:page])
       return render json: { error: "not_found" }, status: :not_found unless page
 
-      render json: { page: page }.merge(played_on(index.rows(page)))
+      rows = index.rows(page)
+      times = played_times(rows)
+      body = { page: page }
+      body.merge!(pages: index.pages, rows: rated_rows(rows, times)) if with_stats?
+      render json: body.merge(played_on(rows, times))
     end
 
     def show
       day = ArchivedDay.find(params[:kind], params[:number])
       return render json: { error: "not_found" }, status: :not_found unless day
 
-      render json: { kind: day.kind, number: day.number, date: day.date.iso8601, result: day.result_for(current_player_id) }
+      body = { kind: day.kind, number: day.number, date: day.date.iso8601, result: day.result_for(current_player_id) }
+      body[:stats] = DailyStanding.serialize_distribution(day.distribution) if with_stats?
+      render json: body
     end
 
     private
 
-    def played_on(rows)
+    def with_stats?
+      params[:stats] == "1"
+    end
+
+    # This player's best ranked time on each of these rows' dates, by game.
+    def played_times(rows)
       dates = rows.map(&:date)
-      times = {
+      {
         "daily" => SoloScore.where(player_id: current_player_id, daily_on: dates).group(:daily_on).minimum(:elapsed_ms),
         "puzzle" => PuzzleRun.finished.where(player_id: current_player_id, puzzle_on: dates).group(:puzzle_on).minimum(:elapsed_ms)
       }.transform_values { |by_date| by_date.transform_keys(&:to_date) }
+    end
+
+    def played_on(rows, times)
       DailyArchive::KINDS.to_h do |kind|
         played = rows.filter_map do |row|
           day = row.days[kind]
@@ -38,6 +56,26 @@ module Api
           [day.number.to_s, { elapsed_ms: elapsed_ms }] if elapsed_ms
         end
         [kind, played.to_h]
+      end
+    end
+
+    # The page's dates, newest first: each game's day with its rating and times
+    # (nil under DailyStanding::MIN_MEDIAN_COUNT finishers) and this player's time.
+    def rated_rows(rows, times)
+      dates = rows.map(&:date)
+      stats = DailyArchive::KINDS.index_with { |kind| DailyStanding.day_stats(kind, dates) }
+      rows.map do |row|
+        days = DailyArchive::KINDS.index_with do |kind|
+          day = row.days[kind]
+          next unless day
+
+          {
+            kind: kind, number: day.number, date: day.date.iso8601,
+            stats: DailyStanding.serialize_distribution(stats.fetch(kind)[day.date]),
+            played_elapsed_ms: times.fetch(kind)[day.date]
+          }
+        end
+        { date: row.date.iso8601 }.merge(days)
       end
     end
   end

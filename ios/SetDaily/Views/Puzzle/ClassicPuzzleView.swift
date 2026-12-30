@@ -46,6 +46,8 @@ public struct ClassicPuzzleView: View {
                     ScrollView {
                         LeaderboardSectionView(
                             title: "Puzzle #\(viewModel.puzzleNumber)",
+                            stats: viewModel.status?.stats,
+                            kind: .puzzle,
                             entries: viewModel.status?.leaderboard ?? [],
                             currentPlayerId: appState.playerId
                         )
@@ -188,6 +190,8 @@ public struct ClassicPuzzleView: View {
                 if let result {
                     ResultHeader(
                         title: viewModel.isOfflinePractice ? "Offline Practice" : "Puzzle #\(viewModel.puzzleNumber)",
+                        stats: viewModel.isOfflinePractice ? nil : viewModel.status?.stats,
+                        kind: .puzzle,
                         elapsedMs: result.elapsedMs,
                         marks: result.marks,
                         largeMarks: true

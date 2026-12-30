@@ -65,12 +65,37 @@ public enum SetDailyTheme {
         }
     }
 
+    // Difficulty rating — exact match to .difficulty-meter and .difficulty-pill in
+    // application.tailwind.css: a neutral pill whose meter carries the colour.
     public static func difficultyColor(_ difficulty: DayDifficulty) -> Color {
         switch difficulty {
-        case .easy: return Color(hex: 0x15803D)
-        case .medium: return Color(hex: 0xB45309)
-        case .hard: return Color(hex: 0xBE123C)
+        case .easy: return adaptive(light: UIColor(hex: 0x059669), dark: UIColor(hex: 0x34D399))
+        case .medium: return adaptive(light: UIColor(hex: 0xD97706), dark: UIColor(hex: 0xFBBF24))
+        case .hard: return adaptive(light: UIColor(hex: 0xE11D48), dark: UIColor(hex: 0xFB7185))
         }
+    }
+
+    public static let difficultyMeterOff = adaptive(
+        light: UIColor(hex: 0x171717, alpha: 0.16),
+        dark: UIColor(white: 1.0, alpha: 0.22)
+    )
+
+    public static let difficultyPillText = adaptive(light: UIColor(hex: 0x404040), dark: UIColor(hex: 0xE5E5E5))
+
+    public static let difficultyPillBorder = adaptive(
+        light: UIColor(hex: 0x171717, alpha: 0.12),
+        dark: UIColor(white: 1.0, alpha: 0.18)
+    )
+
+    public static let difficultyPillFill = adaptive(
+        light: UIColor(white: 1.0, alpha: 0.7),
+        dark: UIColor(white: 1.0, alpha: 0.06)
+    )
+
+    private static func adaptive(light: UIColor, dark: UIColor) -> Color {
+        Color(UIColor { traits in
+            traits.userInterfaceStyle == .dark ? dark : light
+        })
     }
 }
 
