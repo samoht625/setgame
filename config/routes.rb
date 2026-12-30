@@ -32,6 +32,7 @@ Rails.application.routes.draw do
     delete "sign_in", to: "sign_in#destroy"
     delete "session", to: "sessions#destroy"
     get "me", to: "me#show"
+    delete "me", to: "me#destroy"
     resources :devices, only: [ :create, :update, :destroy ]
     get "reminder", to: "reminders#show"
     patch "reminder", to: "reminders#update"
@@ -50,6 +51,7 @@ Rails.application.routes.draw do
 
   # Privacy policy (web and App Store Connect)
   get '/privacy' => 'privacy#show', as: :privacy
+  get '/support' => 'privacy#support', as: :support
 
   # Reminder email links: Play opens the game (offering to sign in); one-click unsubscribe.
   get '/play' => 'reminders#play', as: :reminder_play

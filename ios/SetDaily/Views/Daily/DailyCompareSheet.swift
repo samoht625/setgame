@@ -140,7 +140,8 @@ public struct DailyCompareSheet: View {
     @State private var playbackTask: Task<Void, Never>?
 
     private var opponentName: String {
-        opponent.displayName?.isEmpty == false ? opponent.displayName! : "Anonymous"
+        guard let name = opponent.displayName, !name.isEmpty else { return "Anonymous" }
+        return appState.isNameHidden(name) ? "Hidden player" : name
     }
 
     private var endMs: Double {

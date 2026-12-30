@@ -91,6 +91,12 @@ public final class PushNotificationManager: NSObject, UNUserNotificationCenterDe
         keychain.delete(.deviceId)
     }
 
+    /// Drops this device's registration locally once the server has already deleted it.
+    public func forgetDevice() {
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [localReminderIdentifier])
+        keychain.delete(.deviceId)
+    }
+
     private func scheduleLocalFallbackIfNeeded(minutes: Int) async {
         // Only schedule a local notification fallback when APNs has not yet issued a remote token
         // (for example on iOS Simulator or before push registration completes).

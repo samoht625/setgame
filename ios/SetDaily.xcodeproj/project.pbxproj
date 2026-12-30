@@ -53,6 +53,7 @@
 		A43A6A42825B29E46E872491 /* SetRulesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4209C9E8302D471E842942B4 /* SetRulesTests.swift */; };
 		26A90BD4B131CF48A47786D4 /* SoloRngTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6DF7EDA9B3F79118A8968BA8 /* SoloRngTests.swift */; };
 		A1B2C3D4E5F60718293A4B13 /* LocalCacheStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B03 /* LocalCacheStoreTests.swift */; };
+		C0FFEE000000000000000001 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = C0FFEE000000000000000002 /* PrivacyInfo.xcprivacy */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -116,6 +117,7 @@
 		F206BBC0B5D19C9491DECEA7 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		2FA42D44903E845C7B2F3975 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		DF5D5102979D49081EE4A3A9 /* SetDaily.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = SetDaily.entitlements; sourceTree = "<group>"; };
+		C0FFEE000000000000000002 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -163,6 +165,7 @@
 				8AB9FF0345F2EE3EE7ECE709 /* Views */,
 				F206BBC0B5D19C9491DECEA7 /* Assets.xcassets */,
 				2FA42D44903E845C7B2F3975 /* Info.plist */,
+				C0FFEE000000000000000002 /* PrivacyInfo.xcprivacy */,
 				DF5D5102979D49081EE4A3A9 /* SetDaily.entitlements */,
 				8965335443663EAE242667A5 /* SetDailyApp.swift */,
 			);
@@ -378,6 +381,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				99B2250A6A1C6C618359070D /* Assets.xcassets in Resources */,
+				C0FFEE000000000000000001 /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

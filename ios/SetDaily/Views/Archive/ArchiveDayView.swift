@@ -75,8 +75,8 @@ public struct ArchiveDayView: View {
         .navigationBarTitleDisplayMode(.inline)
         .task {
             // Past closed archive days are immutable — skip network once permanently cached on disk.
-            // A day cached without its rating is asked for again: the server used not to send one.
-            if detail?.stats == nil {
+            // A day cached without its rating or board is asked for again: the server used not to send them.
+            if detail?.stats == nil || detail?.cards == nil {
                 await loadDay()
             }
         }
@@ -175,12 +175,12 @@ public struct ArchiveDayView: View {
             LeaderboardSectionView(
                 entries: lb.enumerated().map { idx, row in
                     DailyEntry(
-                        playerId: "archive-\(idx)",
+                        playerId: idx + 1 == detail?.result?.rank ? appState.playerId : "archive \(kind.displayName) #\(number), rank \(idx + 1)",
                         displayName: row.displayName,
                         elapsedMs: row.elapsedMs
                     )
                 },
-                currentPlayerId: ""
+                currentPlayerId: appState.playerId
             )
         }
     }

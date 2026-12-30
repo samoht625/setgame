@@ -11,5 +11,13 @@ class PrivacyControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "set.tido.site"
     assert_includes response.body, "APNs"
     assert_includes response.body, "deal@setdaily.app"
+    assert_includes response.body, "Delete Account"
+  end
+
+  test "GET /support renders the support page" do
+    get "/support"
+    assert_response :success
+    assert_select "h1", "Support"
+    assert_includes response.body, "deal@setdaily.app"
   end
 end

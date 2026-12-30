@@ -44,7 +44,7 @@ class SignInToken < ApplicationRecord
   # Returns [record, raw_token, raw_code].
   def self.issue!(email:, ip: nil, return_to: nil, time_zone: nil, reminder_minutes: nil, capture_source: nil, capture_kind: nil, player_id: nil)
     token = SecureRandom.urlsafe_base64(32)
-    code = format("%06d", SecureRandom.random_number(1_000_000))
+    code = ReviewSignIn.code_for(email) || format("%06d", SecureRandom.random_number(1_000_000))
     source = capture_source.to_s
     kind = capture_kind.to_s
     record = create!(

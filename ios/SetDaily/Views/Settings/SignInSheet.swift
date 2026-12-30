@@ -110,6 +110,12 @@ public struct SignInSheet: View {
                     }
                 }
 
+                Section {
+                    Link("Privacy Policy", destination: appState.api.baseURL.appendingPathComponent("privacy"))
+                } footer: {
+                    Text("New accounts get a daily results email. You can turn it off in Settings.")
+                }
+
                 if let errorMessage {
                     Section {
                         Text(errorMessage)

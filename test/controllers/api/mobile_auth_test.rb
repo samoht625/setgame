@@ -166,7 +166,7 @@ module Api
       assert_nil me.dig("reminder", "on_since")
     end
 
-    test "GET /.well-known/apple-app-site-association serves valid AASA JSON with placeholder or APPLE_TEAM_ID" do
+    test "GET /.well-known/apple-app-site-association serves valid AASA JSON with the default team or APPLE_TEAM_ID" do
       old_team = ENV["APPLE_TEAM_ID"]
       old_apns_team = ENV["APNS_TEAM_ID"]
       ENV.delete("APPLE_TEAM_ID")
@@ -177,8 +177,8 @@ module Api
       assert_includes response.content_type, "application/json"
       body = JSON.parse(response.body)
       detail = body.dig("applinks", "details", 0)
-      assert_equal "TEAM_ID_PLACEHOLDER.app.setdaily.ios", detail["appID"]
-      assert_equal [ "TEAM_ID_PLACEHOLDER.app.setdaily.ios" ], detail["appIDs"]
+      assert_equal "9LTM5ZDPNS.app.setdaily.ios", detail["appID"]
+      assert_equal [ "9LTM5ZDPNS.app.setdaily.ios" ], detail["appIDs"]
       assert_equal [ "/signin*" ], detail["paths"]
       assert_equal "/signin*", detail.dig("components", 0, "/")
 
