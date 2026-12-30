@@ -10,7 +10,8 @@ class PrivacyControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "setdaily.app"
     assert_includes response.body, "set.tido.site"
     assert_includes response.body, "APNs"
-    assert_includes response.body, "deal@setdaily.app"
+    assert_select "a[href='/support#contact']"
+    assert_not_includes response.body, "deal@setdaily.app"
     assert_includes response.body, "Delete Account"
   end
 
@@ -18,6 +19,11 @@ class PrivacyControllerTest < ActionDispatch::IntegrationTest
     get "/support"
     assert_response :success
     assert_select "h1", "Support"
-    assert_includes response.body, "deal@setdaily.app"
+    assert_select "form#support-form[action='/api/feedback']" do
+      assert_select "textarea[name=message]"
+      assert_select "input[name=contact]"
+      assert_select "input[name=website]"
+    end
+    assert_not_includes response.body, "deal@setdaily.app"
   end
 end

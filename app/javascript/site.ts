@@ -11,6 +11,7 @@ import { captureFirstTouch } from './lib/source'
 import { listenForInstall } from './lib/install'
 import { initDifficultyPopovers } from './lib/difficulty_popover'
 import { initStatsDayCharts } from './lib/stats_chart'
+import { initSupportForm } from './lib/support_form'
 
 listenForInstall()
 
@@ -21,6 +22,7 @@ document.addEventListener('DOMContentLoaded', () => {
   captureFirstTouch()
   initDifficultyPopovers()
   initStatsDayCharts()
+  initSupportForm()
   const headerElement = document.getElementById('site-header')
   if (!headerElement) return
   // A past day's page also gets that day to play again, where the page left room for it.

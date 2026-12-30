@@ -1,7 +1,23 @@
 <% content_for :title, "Support" %>
 <% content_for :description, "Help and contact for Set Daily on setdaily.app and the Set Daily iOS app." %>
 <% content_for :site_page, "privacy" %>
-<% content_for :head, render("blog/styles") %>
+<% content_for :head do %>
+  <%= render "blog/styles" %>
+  <style>
+    .prose h2#contact{margin-top:0;scroll-margin-top:24px}
+    .support-form{display:grid;gap:14px;margin-top:18px;padding:18px}
+    .support-form label{display:grid;gap:6px;font-size:14px;font-weight:600}
+    .support-form label span{color:var(--muted);font-weight:400}
+    .support-form textarea,.support-form input{box-sizing:border-box;width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--text);font:inherit;font-size:16px;font-weight:400}
+    .support-form textarea{min-height:120px;resize:vertical}
+    .support-form textarea:focus,.support-form input:focus{outline:2px solid var(--ink);outline-offset:1px}
+    .support-form .actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px}
+    .support-form .btn{border:0;font-family:inherit;cursor:pointer}
+    .support-form .btn:disabled{opacity:.5;cursor:default}
+    .support-form [data-support-status]{margin:0;color:var(--players);font-size:14.5px;overflow-wrap:anywhere}
+    .support-form [data-support-status][data-failed]{color:var(--chance)}
+  </style>
+<% end %>
 <main class="blog">
   <header class="top">
     <h1>Support</h1>
@@ -9,8 +25,24 @@
   </header>
 
   <article class="prose">
-    <h2>Contact us</h2>
-    <p>Email <a href="mailto:deal@setdaily.app">deal@setdaily.app</a>. In the iOS app you can also open Settings and choose Send Feedback.</p>
+    <h2 id="contact">Contact us</h2>
+    <p>Send us a message with this form. Leave your email address if you’d like a reply. In the iOS app you can also open Settings and choose Send Feedback.</p>
+    <form id="support-form" class="card support-form" method="post" action="/api/feedback">
+      <label>Message
+        <textarea name="message" required minlength="<%= Feedback::MIN_MESSAGE_LENGTH %>" maxlength="<%= Feedback::MAX_MESSAGE_LENGTH %>"></textarea>
+      </label>
+      <label><div>Email <span>(optional, for a reply)</span></div>
+        <input type="email" name="contact" autocomplete="email" maxlength="<%= Feedback::MAX_CONTACT_LENGTH %>" value="<%= @account_email %>">
+      </label>
+      <div class="sr" aria-hidden="true">
+        <label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label>
+      </div>
+      <div class="actions">
+        <button type="submit" class="btn" disabled>Send message</button>
+        <p data-support-status role="status"></p>
+      </div>
+      <noscript>Turn on JavaScript to send this form, or use Send Feedback in the iOS app’s Settings.</noscript>
+    </form>
 
     <h2>Signing in</h2>
     <p>An account is optional. To sign in, enter your email and use the 6-digit code or the link we send you. If the email doesn’t arrive, check your spam folder and ask for a new code.</p>
@@ -19,10 +51,10 @@
     <p>Turn daily push reminders and the daily results email on or off in Settings. Every results email also has an unsubscribe link.</p>
 
     <h2>Leaderboard names</h2>
-    <p>Offensive names are refused. In the iOS app, touch and hold a name on a leaderboard to report or hide it. You can also report a name by email.</p>
+    <p>Offensive names are refused. In the iOS app, touch and hold a name on a leaderboard to report or hide it. You can also report a name with the <a href="#contact">contact form</a> on this page.</p>
 
     <h2>Deleting your account</h2>
-    <p>In the iOS app, sign in, open Settings, and choose Delete Account. This permanently removes your account and play history. You can also ask us by email. See our <a href="/privacy">Privacy Policy</a> for details.</p>
+    <p>In the iOS app, sign in, open Settings, and choose Delete Account. This permanently removes your account and play history. You can also ask us through the <a href="#contact">contact form</a>, including the email address on your account. See our <a href="/privacy">Privacy Policy</a> for details.</p>
 
     <p class="back"><a href="/">← Back to today’s Puzzle</a></p>
   </article>
