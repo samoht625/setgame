@@ -75,7 +75,8 @@ public struct ArchiveDayView: View {
         .navigationBarTitleDisplayMode(.inline)
         .task {
             // Past closed archive days are immutable — skip network once permanently cached on disk.
-            if detail == nil {
+            // A day cached without its rating is asked for again: the server used not to send one.
+            if detail?.stats == nil {
                 await loadDay()
             }
         }

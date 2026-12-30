@@ -190,6 +190,52 @@ module Api
       end
     end
 
+    test "with stats=1 the archive also gives each closed day's rating and times, as the iOS app asks for them" do
+      travel_to NOON do
+        # Five rated days, medians 60s down to 20s, so the newest are the hard ones.
+        5.times do |back|
+          median = (6 - back) * 10_000
+          create_puzzle_run(DAY - back, elapsed_ms: median - 5_000)
+          create_puzzle_run(DAY - back, elapsed_ms: median, player_id: back.zero? ? @player_id : SecureRandom.uuid)
+          create_puzzle_run(DAY - back, elapsed_ms: median + 9_000)
+        end
+        create_puzzle_run(DAY - 5, elapsed_ms: 25_000)
+        before = snapshot
+
+        get "/api/archive", params: { stats: "1" }, headers: @headers
+        assert_response :success
+        body = JSON.parse(response.body)
+        assert_equal [1, 1, { "21" => { "elapsed_ms" => 60_000 } }, {}], body.values_at("page", "pages", "puzzle", "daily")
+        rows = body.fetch("rows")
+        every_closed_day = (Date.new(2026, 10, 25)..DAY).map(&:iso8601).reverse
+        assert_equal every_closed_day, rows.map { |row| row.fetch("date") }
+        assert_equal(
+          {
+            "date" => "2026-11-14", "daily" => nil,
+            "puzzle" => {
+              "kind" => "puzzle", "number" => 21, "date" => "2026-11-14", "played_elapsed_ms" => 60_000,
+              "stats" => { "count" => 3, "best_ms" => 55_000, "median_ms" => 60_000, "p25_ms" => nil, "p75_ms" => nil, "difficulty" => "hard" }
+            }
+          },
+          rows.first
+        )
+        assert_equal ["hard", "hard", "medium", "easy", "easy", nil], rows.first(6).map { |row| row.dig("puzzle", "stats", "difficulty") }
+        assert_nil rows[5].fetch("puzzle").fetch("stats"), "one finisher is not enough for a rating"
+        assert_nil rows[1].fetch("puzzle").fetch("played_elapsed_ms")
+
+        get "/api/archive/puzzle/19", params: { stats: "1" }, headers: @headers
+        assert_response :success
+        day = JSON.parse(response.body)
+        assert_equal %w[date kind number result stats], day.keys.sort, "still no seed, cards or sets"
+        assert_equal({ "count" => 3, "best_ms" => 35_000, "median_ms" => 40_000, "p25_ms" => nil, "p75_ms" => nil, "difficulty" => "medium" }, day.fetch("stats"))
+
+        get "/api/archive/puzzle/16", params: { stats: "1" }, headers: @headers
+        assert_nil JSON.parse(response.body).fetch("stats")
+
+        assert_equal before, snapshot, "asking writes nothing"
+      end
+    end
+
     test "a Puzzle run started before midnight can finish until 12:15 AM, and not after the day closes" do
       early, late = nil
       late_headers = { "X-Player-Id" => SecureRandom.uuid }

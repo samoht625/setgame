@@ -68,6 +68,11 @@ public struct DayTimeStats: Codable, Sendable, Equatable, Identifiable {
         self.p75Ms = p75Ms
         self.difficulty = difficulty
     }
+
+    /// How many ranked times the day has: "1 finisher", "12 finishers".
+    public var finishersLabel: String {
+        "\(count) \(count == 1 ? "finisher" : "finishers")"
+    }
 }
 
 public struct DailyEntry: Codable, Sendable, Equatable, Identifiable {

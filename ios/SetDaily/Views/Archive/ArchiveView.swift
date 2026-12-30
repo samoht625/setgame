@@ -112,7 +112,7 @@ public struct ArchiveView: View {
         }
     }
 
-    /// One archived game: its name, then the player's time or the day's difficulty.
+    /// One archived game: its name, then how the day rated and the player's time.
     private func dayRow(_ summary: ArchiveDaySummary) -> some View {
         Button {
             selectedDay = ArchiveDaySelection(kind: summary.kind, number: summary.number, date: summary.date)
@@ -125,14 +125,14 @@ public struct ArchiveView: View {
 
                 Spacer(minLength: 8)
 
+                if let difficulty = summary.stats?.difficulty {
+                    DifficultyBadgeView(difficulty: difficulty)
+                }
+
                 if let elapsed = summary.playedElapsedMs {
                     Text(TimeFormatting.formatTime(elapsed))
                         .font(.body.weight(.medium).monospacedDigit())
                         .foregroundStyle(SetDailyTheme.primaryText)
-                } else if let difficulty = summary.stats?.difficulty {
-                    Text(difficulty.label)
-                        .font(.subheadline)
-                        .foregroundStyle(SetDailyTheme.difficultyColor(difficulty))
                 }
 
                 Image(systemName: "chevron.right")

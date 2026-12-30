@@ -113,9 +113,12 @@ public struct LeaderboardRows: View {
     }
 }
 
-/// Titled leaderboard on a plain surface.
+/// Titled leaderboard on a plain surface. Given the day's `stats`, the heading
+/// carries its rating and finisher count, as the website's leaderboard does.
 public struct LeaderboardSectionView: View {
     public let title: String
+    public let stats: DayTimeStats?
+    public let kind: DailyKind
     public let entries: [DailyEntry]
     public let currentPlayerId: String
     public let emptyText: String
@@ -124,6 +127,8 @@ public struct LeaderboardSectionView: View {
 
     public init(
         title: String = "Leaderboard",
+        stats: DayTimeStats? = nil,
+        kind: DailyKind = .puzzle,
         entries: [DailyEntry],
         currentPlayerId: String,
         emptyText: String = "No times yet.",
@@ -131,6 +136,8 @@ public struct LeaderboardSectionView: View {
         onEditName: (() -> Void)? = nil
     ) {
         self.title = title
+        self.stats = stats
+        self.kind = kind
         self.entries = entries
         self.currentPlayerId = currentPlayerId
         self.emptyText = emptyText
@@ -140,11 +147,21 @@ public struct LeaderboardSectionView: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(title)
-                .font(.headline)
-                .foregroundStyle(SetDailyTheme.primaryText)
-                .padding(.horizontal, 10)
-                .padding(.top, 8)
+            HStack(spacing: 8) {
+                Text(title)
+                    .font(.headline)
+                    .foregroundStyle(SetDailyTheme.primaryText)
+                if let stats {
+                    DifficultyPillView(stats: stats, kind: kind, title: title)
+                    Spacer(minLength: 8)
+                    Text(stats.finishersLabel)
+                        .font(.footnote.monospacedDigit())
+                        .foregroundStyle(SetDailyTheme.secondaryText)
+                        .lineLimit(1)
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.top, 8)
 
             LeaderboardRows(
                 entries: entries,

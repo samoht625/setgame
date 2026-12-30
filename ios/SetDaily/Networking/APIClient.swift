@@ -281,16 +281,20 @@ public actor APIClient {
 
     // MARK: - Archive
 
+    /// `stats=1` asks for each closed day's rating and times, which the website
+    /// reads from its pages' HTML instead.
+    private static let archiveStatsQuery = URLQueryItem(name: "stats", value: "1")
+
     public func fetchArchiveIndex(page: Int = 1) async throws -> ArchiveIndexResponse {
         try await request(
             "GET",
             path: "/api/archive",
-            query: [URLQueryItem(name: "page", value: String(page))]
+            query: [URLQueryItem(name: "page", value: String(page)), Self.archiveStatsQuery]
         )
     }
 
     public func fetchArchiveDay(kind: DailyKind, number: Int) async throws -> ArchiveDayResponse {
-        try await request("GET", path: "/api/archive/\(kind.rawValue)/\(number)")
+        try await request("GET", path: "/api/archive/\(kind.rawValue)/\(number)", query: [Self.archiveStatsQuery])
     }
 
     // MARK: - Settings, Reminders & Push Devices

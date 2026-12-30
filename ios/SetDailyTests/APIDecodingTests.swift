@@ -147,6 +147,76 @@ final class APIDecodingTests: XCTestCase {
         XCTAssertEqual(rich.rows[0].puzzle?.playedElapsedMs, 54100)
     }
 
+    /// `/api/archive?stats=1` as the server writes it: every closed day with its
+    /// rating, beside the played maps the website reads.
+    func testDecodeArchiveIndexWithRatings() throws {
+        let json = """
+        {
+          "page": 1,
+          "pages": 3,
+          "rows": [
+            {
+              "date": "2026-12-28",
+              "puzzle": {
+                "kind": "puzzle", "number": 65, "date": "2026-12-28",
+                "stats": { "count": 14, "best_ms": 28141, "median_ms": 69756, "p25_ms": 59123, "p75_ms": 85173, "difficulty": "easy" },
+                "played_elapsed_ms": 117000
+              },
+              "daily": {
+                "kind": "daily", "number": 65, "date": "2026-12-28",
+                "stats": { "count": 3, "best_ms": 225722, "median_ms": 313555, "p25_ms": null, "p75_ms": null, "difficulty": "hard" },
+                "played_elapsed_ms": null
+              }
+            },
+            {
+              "date": "2026-12-27",
+              "puzzle": { "kind": "puzzle", "number": 64, "date": "2026-12-27", "stats": null, "played_elapsed_ms": null },
+              "daily": null
+            }
+          ],
+          "puzzle": { "65": { "elapsed_ms": 117000 } },
+          "daily": {}
+        }
+        """
+        let index = try decoder.decode(ArchiveIndexResponse.self, from: Data(json.utf8))
+        XCTAssertEqual(index.pages, 3)
+        XCTAssertEqual(index.rows.map(\.date), ["2026-12-28", "2026-12-27"])
+
+        let puzzle = try XCTUnwrap(index.rows[0].puzzle)
+        XCTAssertEqual(puzzle.stats?.difficulty, .easy)
+        XCTAssertEqual(puzzle.stats?.finishersLabel, "14 finishers")
+        XCTAssertEqual(puzzle.playedElapsedMs, 117_000)
+
+        let daily = try XCTUnwrap(index.rows[0].daily)
+        XCTAssertEqual(daily.stats?.difficulty, .hard)
+        XCTAssertNil(daily.stats?.p25Ms)
+        XCTAssertNil(daily.playedElapsedMs)
+
+        XCTAssertNil(index.rows[1].puzzle?.stats, "too few finishers for a rating")
+        XCTAssertNil(index.rows[1].daily)
+        XCTAssertEqual(index.playedPuzzle["65"]?.elapsedMs, 117_000)
+    }
+
+    /// `/api/archive/:kind/:number?stats=1`: the player's result and the day's rating.
+    func testDecodeArchiveDayWithRating() throws {
+        let json = """
+        {
+          "kind": "daily", "number": 65, "date": "2026-12-28", "result": null,
+          "stats": { "count": 1, "best_ms": 225722, "median_ms": 225722, "p25_ms": null, "p75_ms": null, "difficulty": "medium" }
+        }
+        """
+        let day = try decoder.decode(ArchiveDayResponse.self, from: Data(json.utf8))
+        XCTAssertEqual(day.stats?.difficulty, .medium)
+        XCTAssertEqual(day.stats?.finishersLabel, "1 finisher")
+        XCTAssertNil(day.result)
+
+        let unrated = try decoder.decode(
+            ArchiveDayResponse.self,
+            from: Data(#"{"kind":"puzzle","number":3,"date":"2026-10-27","result":null,"stats":null}"#.utf8)
+        )
+        XCTAssertNil(unrated.stats)
+    }
+
     func testDecodeMeSignInRedeemAndDeviceRegistration() throws {
         let meJson = """
         {
