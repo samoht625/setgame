@@ -1,0 +1,57 @@
+name: App Store Connect
+
+# Fills in the App Store listing from app-store/ and submits it for review.
+# See app-store/README.md. Logs and summaries of this workflow are public.
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "fill: update the listing. submit: send it to App Review. fill-and-submit: both."
+        type: choice
+        options: [fill, submit, fill-and-submit]
+        default: fill
+      build_number:
+        description: "Build to attach (8 or later). Empty picks the newest processed build."
+        type: string
+        required: false
+        default: ""
+      wait_minutes:
+        description: "Minutes to wait for a build to finish processing (0-60)"
+        type: string
+        required: false
+        default: "0"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-store-connect
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: ${{ inputs.mode }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Check metadata
+        run: python3 app-store/asc.py check
+
+      - name: Run ${{ inputs.mode }}
+        env:
+          MODE: ${{ inputs.mode }}
+          BUILD_NUMBER: ${{ inputs.build_number }}
+          WAIT_MINUTES: ${{ inputs.wait_minutes }}
+          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
+          ASC_API_KEY_P8_BASE64: ${{ secrets.ASC_API_KEY_P8_BASE64 }}
+          ASC_REVIEW_EMAIL: ${{ secrets.ASC_REVIEW_EMAIL }}
+          ASC_REVIEW_PHONE: ${{ secrets.ASC_REVIEW_PHONE }}
+          ASC_DEMO_EMAIL: ${{ secrets.ASC_DEMO_EMAIL }}
+          ASC_DEMO_CODE: ${{ secrets.ASC_DEMO_CODE }}
+        run: python3 app-store/asc.py "$MODE" --build "$BUILD_NUMBER" --wait-minutes "${WAIT_MINUTES:-0}"

@@ -1,0 +1,88 @@
+{
+  "appId": "6853543057",
+  "bundleId": "app.setdaily.ios",
+  "platform": "IOS",
+  "version": "1.0.0",
+  "minimumBuild": 8,
+  "earliestBuildUpload": "2026-12-30T03:40:00Z",
+  "app": {
+    "contentRightsDeclaration": "DOES_NOT_USE_THIRD_PARTY_CONTENT"
+  },
+  "appStoreVersion": {
+    "copyright": "2026 Thomas Carriero",
+    "releaseType": "AFTER_APPROVAL"
+  },
+  "categories": {
+    "primaryCategory": "GAMES",
+    "primarySubcategoryOne": "GAMES_PUZZLE",
+    "primarySubcategoryTwo": "GAMES_CARD",
+    "secondaryCategory": "ENTERTAINMENT"
+  },
+  "appInfoLocalization": {
+    "name": "Set Daily",
+    "subtitle": "A new card puzzle every day",
+    "privacyPolicyUrl": "https://setdaily.app/privacy"
+  },
+  "versionLocalization": {
+    "promotionalText": "Find every set in today's puzzle, then see how your time ranks. A new board arrives each day, and everyone plays the same one.",
+    "keywords": "puzzle,card,logic,pattern,matching,brain,solitaire,leaderboard,streak,shapes,match3,timed,mind",
+    "supportUrl": "https://setdaily.app/support",
+    "marketingUrl": "https://setdaily.app"
+  },
+  "ageRating": {
+    "parentalControls": false,
+    "ageAssurance": false,
+    "unrestrictedWebAccess": false,
+    "socialMedia": false,
+    "socialMediaAgeRestricted": false,
+    "messagingAndChat": false,
+    "advertising": false,
+    "sharedLocation": false,
+    "datingAndRelationships": false,
+    "healthOrWellnessTopics": false,
+    "gambling": false,
+    "lootBox": false,
+    "userGeneratedContent": true,
+    "profanityOrCrudeHumor": "NONE",
+    "horrorOrFearThemes": "NONE",
+    "alcoholTobaccoOrDrugUseOrReferences": "NONE",
+    "medicalOrTreatmentInformation": "NONE",
+    "matureOrSuggestiveThemes": "NONE",
+    "sexualContentOrNudity": "NONE",
+    "sexualContentGraphicAndNudity": "NONE",
+    "violenceCartoonOrFantasy": "NONE",
+    "violenceRealistic": "NONE",
+    "violenceRealisticProlongedGraphicOrSadistic": "NONE",
+    "gunsOrOtherWeapons": "NONE",
+    "gamblingSimulated": "NONE",
+    "contests": "INFREQUENT"
+  },
+  "price": {
+    "baseTerritory": "USA",
+    "customerPrice": 0
+  },
+  "availability": {
+    "excludedTerritories": [
+      "CHN"
+    ],
+    "availableInNewTerritories": true
+  },
+  "review": {
+    "contactFirstName": "Thomas",
+    "contactLastName": "Carriero"
+  },
+  "screenshots": [
+    {
+      "displayType": "APP_IPHONE_61",
+      "directory": "screenshots/iphone-6.3",
+      "width": 1206,
+      "height": 2622
+    },
+    {
+      "displayType": "APP_IPAD_PRO_3GEN_129",
+      "directory": "screenshots/ipad-13",
+      "width": 2048,
+      "height": 2732
+    }
+  ]
+}
