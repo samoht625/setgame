@@ -6,6 +6,7 @@ public struct ArchiveView: View {
     @Environment(\.dismiss) private var dismiss
     private let viewModel: ArchiveViewModel
     @State private var selectedDay: ArchiveDaySelection?
+    @State private var listWidth: CGFloat = 0
 
     public init(viewModel: ArchiveViewModel) {
         self.viewModel = viewModel
@@ -35,6 +36,8 @@ public struct ArchiveView: View {
                     }
                     .padding(28)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if PadDevice.isPad {
+                    padList
                 } else {
                     ScrollView {
                         LazyVStack(spacing: 20) {
@@ -43,17 +46,7 @@ public struct ArchiveView: View {
                             }
 
                             if viewModel.hasMorePages {
-                                Button {
-                                    Task { await viewModel.loadNextPage(appState: appState) }
-                                } label: {
-                                    if viewModel.isLoadingMore {
-                                        ProgressView()
-                                    } else {
-                                        Text("Load Older Days")
-                                    }
-                                }
-                                .secondaryActionStyle()
-                                .padding(.vertical, 8)
+                                loadMoreButton
                             }
                         }
                         .readableColumn()
@@ -70,7 +63,7 @@ public struct ArchiveView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Done") { dismiss() }
+                    Button("Done") { dismiss() }.padDismissShortcut()
                 }
             }
             .navigationDestination(item: $selectedDay) { selection in
@@ -84,9 +77,54 @@ public struct ArchiveView: View {
                 if !viewModel.rows.isEmpty {
                     viewModel.prefetchRecentDays(appState: appState, rowCount: 5)
                 }
+                #if DEBUG
+                if ScreenshotLaunch.has("-ScreenshotArchivePlay"), selectedDay == nil, let day = viewModel.rows.first?.puzzle {
+                    selectedDay = ArchiveDaySelection(kind: day.kind, number: day.number, date: day.date)
+                }
+                #endif
             }
         }
         .scalesTextToCanvas()
+    }
+
+    private var loadMoreButton: some View {
+        Button {
+            Task { await viewModel.loadNextPage(appState: appState) }
+        } label: {
+            if viewModel.isLoadingMore {
+                ProgressView()
+            } else {
+                Text("Load Older Days")
+            }
+        }
+        .secondaryActionStyle()
+        .padding(.vertical, 8)
+    }
+
+    /// Two columns of days when the iPad sheet is wide enough for them.
+    private var padList: some View {
+        let columns = ScreenLayout.archiveColumns(forWidth: listWidth)
+        let grid = Array(repeating: GridItem(.flexible(), spacing: 24, alignment: .top), count: columns)
+
+        return ScrollView {
+            VStack(spacing: 24) {
+                LazyVGrid(columns: grid, alignment: .center, spacing: 24) {
+                    ForEach(viewModel.rows) { row in
+                        archiveDaySection(row)
+                    }
+                }
+                if viewModel.hasMorePages {
+                    loadMoreButton
+                }
+            }
+            .readableColumn(maxWidth: columns == 2 ? 1120 : 640)
+            .padding(.horizontal, 28)
+            .padding(.vertical, 20)
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { listWidth = $0 }
+        .refreshable {
+            await viewModel.loadFirstPage(appState: appState)
+        }
     }
 
     private func archiveDaySection(_ row: ArchiveRowItem) -> some View {
@@ -144,6 +182,7 @@ public struct ArchiveView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .padHover(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 }
 

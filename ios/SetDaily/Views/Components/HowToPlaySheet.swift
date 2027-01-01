@@ -46,6 +46,18 @@ public struct HowToPlaySheet: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .surface()
+
+                    if PadDevice.isPad {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Keyboard")
+                                .font(.headline)
+                                .foregroundStyle(SetDailyTheme.primaryText)
+                            modeRow(icon: "keyboard", name: "Pick cards", detail: "Press a number or letter key to show each card’s key, then type three keys to claim a set. Esc clears your picks.")
+                            modeRow(icon: "command", name: "Get around", detail: "Return starts a game. ⌘1, ⌘2 and ⌘3 switch modes, ⇧⌘A opens the Archive, and ⌘, opens Settings.")
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .surface()
+                    }
                 }
                 .readableColumn()
                 .padding(20)
@@ -55,7 +67,7 @@ public struct HowToPlaySheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Done") { dismiss() }
+                    Button("Done") { dismiss() }.padDismissShortcut()
                 }
             }
         }

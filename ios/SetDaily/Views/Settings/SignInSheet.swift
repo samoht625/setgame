@@ -42,6 +42,10 @@ public struct SignInSheet: View {
                         TextField("you@example.com", text: $email)
                             .textContentType(.emailAddress)
                             .keyboardType(.emailAddress)
+                            .onSubmit {
+                                guard PadDevice.isPad, !isBusy, email.contains("@") else { return }
+                                Task { await sendEmail() }
+                            }
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
 
@@ -61,7 +65,7 @@ public struct SignInSheet: View {
                     } header: {
                         Text("Step 1 · Email")
                     } footer: {
-                        Text("We’ll email a 6-digit sign-in code and a one-tap link. Tapping the link on this iPhone opens Set Daily automatically.")
+                        Text("We’ll email a 6-digit sign-in code and a one-tap link. Tapping the link on this \(PadDevice.name) opens Set Daily automatically.")
                     }
 
                     if codeSent {
@@ -70,6 +74,11 @@ public struct SignInSheet: View {
                                 .keyboardType(.numberPad)
                                 .textContentType(.oneTimeCode)
                                 .font(.title3.monospacedDigit())
+                                .onSubmit {
+                                    guard PadDevice.isPad, !isBusy,
+                                          code.trimmingCharacters(in: .whitespacesAndNewlines).count >= 6 else { return }
+                                    Task { await verifyCode() }
+                                }
 
                             Button {
                                 Task { await verifyCode() }
@@ -89,6 +98,11 @@ public struct SignInSheet: View {
                 } else {
                     Section {
                         TextField("Paste sign-in link or token", text: $pastedToken)
+                            .onSubmit {
+                                guard PadDevice.isPad, !isBusy,
+                                      !pastedToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+                                Task { await verifyToken() }
+                            }
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
 
@@ -128,7 +142,7 @@ public struct SignInSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button("Cancel") { dismiss() }
+                    Button("Cancel") { dismiss() }.padDismissShortcut()
                 }
             }
         }

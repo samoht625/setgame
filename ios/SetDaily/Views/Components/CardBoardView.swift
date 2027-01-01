@@ -150,6 +150,9 @@ public struct CardBoardView: View {
     /// When set, card sizing uses this container instead of the view's own bounds,
     /// so the board can be framed tightly without changing its column count.
     var layoutContainer: CGSize? = nil
+    /// Geometry chosen by the iPad gameplay layout.
+    var padMetrics: CardBoardMetrics? = nil
+    var showsKeyHints = false
 
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
@@ -184,7 +187,7 @@ public struct CardBoardView: View {
     public var body: some View {
         GeometryReader { proxy in
             let displayedCount = showPlaceholders ? 12 : max(cards.count, 1)
-            let metrics = CardBoardLayout.metrics(
+            let metrics = padMetrics ?? CardBoardLayout.metrics(
                 for: layoutContainer ?? proxy.size,
                 cardCount: displayedCount,
                 horizontalSizeClass: horizontalSizeClass
@@ -208,13 +211,7 @@ public struct CardBoardView: View {
                         }
                     } else {
                         ForEach(cards, id: \.self) { cardId in
-                            SetCardButton(
-                                cardId: cardId,
-                                highlight: highlightState(for: cardId),
-                                isDisabled: isInteractionLocked,
-                                cornerRadius: metrics.cornerRadius,
-                                onTap: { onCardTap(cardId) }
-                            )
+                            cardButton(cardId, metrics: metrics)
                             .frame(width: metrics.cardWidth, height: metrics.cardHeight)
                             .transition(.asymmetric(
                                 insertion: .scale(scale: 0.94).combined(with: .opacity),
@@ -228,6 +225,24 @@ public struct CardBoardView: View {
                 .animation(.spring(response: 0.28, dampingFraction: 0.82), value: cards)
             }
         }
+    }
+
+    private func cardButton(_ cardId: Int, metrics: CardBoardMetrics) -> SetCardButton {
+        var button = SetCardButton(
+            cardId: cardId,
+            highlight: highlightState(for: cardId),
+            isDisabled: isInteractionLocked,
+            cornerRadius: metrics.cornerRadius,
+            onTap: { onCardTap(cardId) }
+        )
+        if padMetrics != nil {
+            button.showsHover = true
+            button.ringScale = PadGameplayLayout.clamp(metrics.cardWidth / 200, 1, 1.5)
+            if showsKeyHints, let index = cards.firstIndex(of: cardId) {
+                button.keyHint = PadCardKeys.key(at: index, columns: metrics.columns)
+            }
+        }
+        return button
     }
 
     private func highlightState(for cardId: Int) -> CardHighlightState {

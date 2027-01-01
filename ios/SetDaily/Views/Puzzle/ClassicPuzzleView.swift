@@ -59,7 +59,7 @@ public struct ClassicPuzzleView: View {
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         ToolbarItem(placement: .topBarTrailing) {
-                            Button("Done") { showingLeaderboardSheet = false }
+                            Button("Done") { showingLeaderboardSheet = false }.padDismissShortcut()
                         }
                     }
                 }
@@ -86,6 +86,9 @@ public struct ClassicPuzzleView: View {
                 await viewModel.loadStatus(appState: appState)
                 if args.contains("-AutoStartPuzzle") && viewModel.phase == .ready {
                     await viewModel.startGame(appState: appState)
+                    #if DEBUG
+                    viewModel.selectedCards = ScreenshotLaunch.picks(board: viewModel.cards, found: viewModel.found.map(\.cards))
+                    #endif
                 }
             }
         }

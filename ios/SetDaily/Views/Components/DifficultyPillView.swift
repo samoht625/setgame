@@ -54,6 +54,7 @@ public struct DifficultyPillView: View {
                 showingSheet = true
             } label: {
                 DifficultyBadgeView(difficulty: difficulty)
+                    .padHover(Capsule())
                     // A finger-sized target around a pill that is only a line of text tall.
                     .padding(.horizontal, 6)
                     .padding(.vertical, 10)
@@ -63,9 +64,32 @@ public struct DifficultyPillView: View {
             .padding(.horizontal, -6)
             .padding(.vertical, -10)
             .accessibilityLabel("\(difficulty.label) difficulty, median \(TimeFormatting.formatTime(stats.medianMs))")
-            .sheet(isPresented: $showingSheet) {
+            .modifier(DifficultyPresentation(isPresented: $showingSheet, canvas: canvas) {
                 DifficultyDetailSheet(stats: stats, difficulty: difficulty, kind: kind, title: title)
-                    .presentationDetents([.height(canvas == .roomy ? 330 : 275), .medium])
+            })
+        }
+    }
+}
+
+/// A sheet on iPhone and a popover beside the pill on iPad. In a narrow iPad
+/// window the popover becomes a sheet again.
+private struct DifficultyPresentation<Detail: View>: ViewModifier {
+    @Binding var isPresented: Bool
+    let canvas: CanvasClass
+    @ViewBuilder let detail: () -> Detail
+
+    func body(content: Content) -> some View {
+        let detents: Set<PresentationDetent> = [.height(canvas == .roomy ? 330 : 275), .medium]
+        if PadDevice.isPad {
+            content.popover(isPresented: $isPresented) {
+                detail()
+                    .frame(idealWidth: 420, idealHeight: 310)
+                    .presentationDetents(detents)
+            }
+        } else {
+            content.sheet(isPresented: $isPresented) {
+                detail()
+                    .presentationDetents(detents)
                     .presentationDragIndicator(.visible)
             }
         }
@@ -161,7 +185,7 @@ private struct DifficultyDetailSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Done") { dismiss() }
+                    Button("Done") { dismiss() }.padDismissShortcut()
                 }
             }
         }

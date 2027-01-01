@@ -6,6 +6,8 @@ The listing for the Set Daily iOS app, and the script that copies it to App Stor
 - `description.txt` and `review-notes.txt`
 - `screenshots/`: uploaded in file name order. `APP_IPHONE_61` is the 1206×2622 iPhone size and `APP_IPAD_PRO_3GEN_129` the 13-inch iPad size.
 
+`ios/scripts/capture_screenshots.py` captures a fresh set from a simulator; see `ios/README.md`.
+
 ## Running it
 
 Run the **App Store Connect** workflow from the Actions tab, or:

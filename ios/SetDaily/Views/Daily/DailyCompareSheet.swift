@@ -79,29 +79,56 @@ struct CompareFrame<Header: View, Board: View, Controls: View>: View {
     @ViewBuilder let board: (_ index: Int, _ layout: CompareBoardLayout) -> Board
     @ViewBuilder let controls: () -> Controls
 
+    /// Width the boards take together, so the scoreboard and controls line up with them on iPad.
+    @State private var boardsWidth: CGFloat = 0
+
+    private var chromeWidth: CGFloat? {
+        PadDevice.isPad && boardsWidth > 0 ? max(boardsWidth, 560) : nil
+    }
+
+    /// The gap between the boards, wider on the large iPad sheet.
+    private func boardGap(in size: CGSize) -> CGFloat {
+        guard PadDevice.isPad else { return CompareBoardLayout.boardSpacing }
+        return PadGameplayLayout.clamp((min(size.width, size.height) * 0.05).rounded(), CompareBoardLayout.boardSpacing, 40)
+    }
+
+    private func boardLayout(in size: CGSize) -> CompareBoardLayout {
+        let extra = boardGap(in: size) - CompareBoardLayout.boardSpacing
+        return CompareBoardLayout.fitting(
+            CGSize(width: size.width - extra, height: size.height - extra), cardCount: cardCount
+        )
+    }
+
     var body: some View {
         GeometryReader { proxy in
             ScrollView {
                 VStack(spacing: 20) {
                     header()
+                        .frame(maxWidth: chromeWidth)
 
                     GeometryReader { area in
-                        let layout = CompareBoardLayout.fitting(area.size, cardCount: cardCount)
+                        let layout = boardLayout(in: area.size)
+                        let gap = boardGap(in: area.size)
                         let stack = layout.isStacked
-                            ? AnyLayout(VStackLayout(spacing: CompareBoardLayout.boardSpacing))
-                            : AnyLayout(HStackLayout(alignment: .top, spacing: CompareBoardLayout.boardSpacing))
+                            ? AnyLayout(VStackLayout(spacing: gap))
+                            : AnyLayout(HStackLayout(alignment: .top, spacing: gap))
                         let boardHeight = layout.boardHeight(cardCount: cardCount)
+                        let width = layout.isStacked ? layout.boardWidth : layout.boardWidth * 2 + gap
 
                         stack {
                             board(0, layout).frame(width: layout.boardWidth, height: boardHeight, alignment: .top)
                             board(1, layout).frame(width: layout.boardWidth, height: boardHeight, alignment: .top)
                         }
                         .frame(width: area.size.width, height: area.size.height)
+                        .onChange(of: width, initial: true) { _, width in
+                            if PadDevice.isPad { boardsWidth = width }
+                        }
                     }
 
                     controls()
+                        .frame(maxWidth: chromeWidth)
                 }
-                .readableColumn(maxWidth: DailyCompareSheet.contentWidth)
+                .readableColumn(maxWidth: PadDevice.isPad ? 1280 : DailyCompareSheet.contentWidth)
                 .padding(.horizontal, 20)
                 .padding(.vertical, 16)
                 .frame(height: max(proxy.size.height, CompareBoardLayout.minimumContentHeight))
@@ -199,7 +226,7 @@ public struct DailyCompareSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Done") { dismiss() }
+                    Button("Done") { dismiss() }.padDismissShortcut()
                 }
             }
             .task {
@@ -309,6 +336,7 @@ public struct DailyCompareSheet: View {
                     .buttonStyle(.borderedProminent)
                     .tint(SetDailyTheme.setPurple)
                     .clipShape(Circle())
+                    .padShortcut(.space, inSheet: true)
                     .accessibilityLabel(isPlaying ? "Pause" : "Play")
 
                     Spacer()
@@ -359,9 +387,11 @@ public struct DailyCompareSheet: View {
             repeating: GridItem(.fixed(grid.cardWidth), spacing: CompareBoardLayout.cardSpacing),
             count: grid.columns
         )
+        let radius: CGFloat = PadDevice.isPad ? PadGameplayLayout.clamp(grid.cardWidth * 0.08, 5, 14) : 5
         return VStack(alignment: .leading, spacing: 0) {
             if layout.isStacked {
                 CompareBoardCaption(name: name, color: accent)
+                    .padding(.leading, PadDevice.isPad ? max(0, (layout.boardWidth - grid.boardWidth) / 2) : 0)
             }
 
             ZStack {
@@ -370,9 +400,9 @@ public struct DailyCompareSheet: View {
                         let isHighlighted = frame.found?.contains(cardId) == true
                         CardFaceView(cardId: cardId, decorative: true)
                             .frame(width: grid.cardWidth, height: grid.cardHeight)
-                            .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                            .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
                             .overlay(
-                                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                RoundedRectangle(cornerRadius: radius, style: .continuous)
                                     .strokeBorder(isHighlighted ? accent : SetDailyTheme.cardBorder, lineWidth: isHighlighted ? 2.5 : 0.75)
                             )
                             .opacity(frame.found != nil && !isHighlighted ? 0.45 : 1.0)

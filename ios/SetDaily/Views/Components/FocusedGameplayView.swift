@@ -100,11 +100,15 @@ struct FocusedGameplayView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.canvasClass) private var canvas
+    @Environment(\.usesPadLayout) private var usesPadLayout
+    @Environment(\.gameplayTab) private var gameplayTab
 
     @State private var hasInteracted = false
     @State private var hapticsWarm = false
     @State private var showingLocalHelp = false
     @State private var showingLocalSettings = false
+    @State private var showsKeyHints = false
+    @State private var isHoveringSwitcher = false
 
     init(
         title: String,
@@ -130,12 +134,15 @@ struct FocusedGameplayView: View {
         GeometryReader { proxy in
             let mode = CardBoardLayout.presentationMode(for: proxy.size, horizontalSizeClass: horizontalSizeClass)
 
-            if let tray, case .sideBySide(let railWidth, let columns) = mode {
+            if usesPadLayout {
+                padLayout(proxy)
+            } else if let tray, case .sideBySide(let railWidth, let columns) = mode {
                 sideBySide(size: proxy.size, tray: tray, railWidth: railWidth, columns: columns)
             } else {
                 stacked(size: proxy.size, mode: mode)
             }
         }
+        .padIgnoresKeyboard()
         .onAppear {
             setHapticsWarm(appState.hapticsEnabled)
         }
@@ -159,9 +166,69 @@ struct FocusedGameplayView: View {
         FeedbackEngine.shared.setGameplayActive(warm)
     }
 
-    private var hudHeight: CGFloat { FocusedGameplayLayout.hudHeight(on: canvas) }
-    private var switcherHeight: CGFloat { FocusedGameplayLayout.switcherHeight(on: canvas) }
-    private var iconWidth: CGFloat { FocusedGameplayLayout.iconWidth(on: canvas) }
+    private var hudHeight: CGFloat {
+        usesPadLayout ? PadGameplayLayout.hudHeight(on: canvas) : FocusedGameplayLayout.hudHeight(on: canvas)
+    }
+    private var switcherHeight: CGFloat {
+        usesPadLayout ? PadGameplayLayout.switcherHeight(on: canvas) : FocusedGameplayLayout.switcherHeight(on: canvas)
+    }
+    private var iconWidth: CGFloat {
+        usesPadLayout ? PadGameplayLayout.iconWidth(on: canvas) : FocusedGameplayLayout.iconWidth(on: canvas)
+    }
+
+    // MARK: - iPad
+
+    /// One set of views for every arrangement, so rotating or resizing the
+    /// window only moves them.
+    private func padLayout(_ proxy: GeometryProxy) -> some View {
+        let layout = PadGameplayLayout.make(
+            size: proxy.size,
+            cardCount: board.cards.count,
+            trayTotal: tray?.total,
+            canvas: canvas,
+            windowControls: PadGameplayLayout.windowControls(in: proxy)
+        )
+        var cards = boardView(container: layout.board.size)
+        cards.padMetrics = layout.metrics
+        cards.showsKeyHints = showsKeyHints
+        let isFrontmost = onExitArchive != nil
+            ? !showingLocalHelp && !showingLocalSettings
+            : !appState.isPresentingSheet && (gameplayTab == nil || gameplayTab == appState.selectedTab)
+
+        return ZStack(alignment: .topLeading) {
+            Color.clear
+
+            hud(inlineSwitcher: false, compact: true, reserve: layout.switcherReserve)
+                .placed(in: layout.hud)
+
+            cards
+                .placed(in: layout.board)
+
+            if let tray {
+                FoundSetsGridView(found: tray.found, total: tray.total, columns: layout.trayColumns, compact: layout.compactTray)
+                    .placed(in: layout.tray)
+            }
+
+            modeSwitcher
+                .placed(in: layout.switcher)
+
+            PadCardShortcuts(
+                cards: board.cards,
+                columns: layout.metrics.columns,
+                selected: board.selectedCards,
+                isEnabled: isFrontmost && !board.isInteractionLocked,
+                inSheet: onExitArchive != nil,
+                onCard: { card in
+                    showsKeyHints = true
+                    cards.onCardTap(card)
+                },
+                onEscape: {
+                    if board.selectedCards.isEmpty { showsKeyHints = false }
+                }
+            )
+        }
+        .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
+    }
 
     // MARK: - Layouts
 
@@ -306,7 +373,7 @@ struct FocusedGameplayView: View {
 
     // MARK: - HUD
 
-    private func hud(inlineSwitcher: Bool, compact: Bool = false) -> some View {
+    private func hud(inlineSwitcher: Bool, compact: Bool = false, reserve: CGFloat = 0) -> some View {
         HStack(spacing: compact ? 6 : 10) {
             if let onExitArchive {
                 Button(action: onExitArchive) {
@@ -317,6 +384,7 @@ struct FocusedGameplayView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .padHover(Circle())
                 .accessibilityLabel("Stop Practice")
             }
 
@@ -340,6 +408,10 @@ struct FocusedGameplayView: View {
 
             if inlineSwitcher {
                 modeSwitcher
+            }
+
+            if reserve > 0 {
+                Color.clear.frame(width: reserve, height: 1)
             }
 
             menu
@@ -396,6 +468,7 @@ struct FocusedGameplayView: View {
                 .contentShape(Rectangle())
         }
         .tint(SetDailyTheme.secondaryText)
+        .padHover(Circle())
         .accessibilityLabel("Game menu")
     }
 
@@ -416,11 +489,13 @@ struct FocusedGameplayView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .padHover(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .accessibilityLabel(tab.title)
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
-        .opacity(hasInteracted ? 0.4 : 0.75)
+        .opacity(hasInteracted && !isHoveringSwitcher ? 0.4 : 0.75)
+        .onHover { if usesPadLayout { isHoveringSwitcher = $0 } }
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 }

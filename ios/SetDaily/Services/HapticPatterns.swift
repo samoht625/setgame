@@ -168,7 +168,8 @@ struct HapticPattern: Equatable, Sendable {
 /// never waits on the haptic engine. Every player is built ahead of time.
 final class HapticPlayer: @unchecked Sendable {
     private let queue = DispatchQueue(label: "app.setdaily.haptics", qos: .userInteractive)
-    private let supportsHaptics = CHHapticEngine.capabilitiesForHardware().supportsHaptics
+    static let hardwareSupportsHaptics = CHHapticEngine.capabilitiesForHardware().supportsHaptics
+    private let supportsHaptics = HapticPlayer.hardwareSupportsHaptics
     private var engine: CHHapticEngine?
     private var isRunning = false
     private var players: [HapticMoment: CHHapticPatternPlayer] = [:]

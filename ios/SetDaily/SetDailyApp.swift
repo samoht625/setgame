@@ -52,6 +52,14 @@ public struct SetDailyApp: App {
                 .onOpenURL { url in
                     appState.handleIncomingURL(url)
                 }
+                #if DEBUG
+                .modifier(ScreenshotFrame())
+                #endif
+        }
+        .commands {
+            if PadDevice.isPad {
+                PadCommands(appState: appState)
+            }
         }
     }
 }

@@ -58,7 +58,7 @@ public struct FeedbackSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button("Cancel") { dismiss() }
+                    Button("Cancel") { dismiss() }.padDismissShortcut()
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
@@ -70,6 +70,7 @@ public struct FeedbackSheet: View {
                             Text("Send").fontWeight(.semibold)
                         }
                     }
+                    .padShortcut(.return, modifiers: .command, inSheet: true)
                     .disabled(isSending || trimmedMessage.count < minLength || trimmedMessage.count > maxLength)
                 }
             }

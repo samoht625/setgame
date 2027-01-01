@@ -50,7 +50,7 @@ public struct DailyDealView: View {
                     number: viewModel.status?.number ?? viewModel.dealNumber,
                     opponent: opponent
                 )
-                .pageSizedSheet()
+                .boardSheet()
             }
             .sheet(isPresented: $showingLeaderboardSheet) {
                 NavigationStack {
@@ -70,7 +70,7 @@ public struct DailyDealView: View {
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         ToolbarItem(placement: .topBarTrailing) {
-                            Button("Done") { showingLeaderboardSheet = false }
+                            Button("Done") { showingLeaderboardSheet = false }.padDismissShortcut()
                         }
                     }
                 }
@@ -88,6 +88,15 @@ public struct DailyDealView: View {
             }
             .task {
                 await viewModel.loadStatus(appState: appState)
+                #if DEBUG
+                if ScreenshotLaunch.has("-AutoStartDaily") && viewModel.phase == .ready {
+                    await viewModel.startGame(appState: appState)
+                    viewModel.selectedCards = ScreenshotLaunch.picks(board: viewModel.deal?.board ?? [])
+                }
+                if ScreenshotLaunch.has("-ScreenshotCompare") {
+                    comparingOpponent = viewModel.status?.leaderboard.first
+                }
+                #endif
             }
         }
     }

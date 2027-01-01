@@ -69,6 +69,7 @@ public struct LeaderboardRows: View {
                                 row(rank: index + 1, entry: entry)
                             }
                             .buttonStyle(.plain)
+                            .padHover(RoundedRectangle(cornerRadius: 10, style: .continuous))
                             .accessibilityHint("Compares this run with yours")
                         } else {
                             row(rank: index + 1, entry: entry)
