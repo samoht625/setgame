@@ -87,16 +87,52 @@ class PerformanceBoardTest < ActiveSupport::TestCase
     assert_equal 12, seen[:total]
     assert_equal [*(1..10), 12], seen[:rows].map { |r| r[:rank] }
     assert_equal [12], seen[:rows].select { |r| r[:mine] }.map { |r| r[:rank] }
-    assert seen[:rows].none? { |r| r.key?(:player_id) }
+    assert seen[:rows].none? { |r| r.key?(:group) }
 
     anon = PerformanceBoard.for_viewer(nil, DailyPuzzle.closes_at(THROUGH))["recent"]["puzzle"]
     assert_equal 10, anon[:rows].length
   end
 
+  test "split ids that share a name count as one player, with their best finish each day" do
+    5.times do |i|
+      day = THROUGH - i
+      puzzle(day, "rose-#{i}", 10, i.even? ? "Rose" : " rose ")
+      puzzle(day, "bo", 20, "Bo")
+      puzzle(day, "anon-#{i}", 30)
+      puzzle(day, "cy", 40)
+    end
+    puzzle(THROUGH, "rose-again", 50, "ROSE")
+
+    rows = board("recent", "puzzle")[:rows]
+    assert_equal [["rose", 100.0, 5, 5], ["bo", 66.7, 5, 0], ["cy", 0.0, 5, 0]],
+      rows.map { |r| [r[:group].sub(/rose.*/, "rose"), *r.values_at(:score, :days, :wins)] }
+    assert_equal "rose", rows.first[:name].downcase
+    assert_equal({ "puzzle" => 4 }, board("recent", "puzzle")[:needed]["anon-0"], "unnamed ids stay apart")
+
+    seen = PerformanceBoard.for_viewer("rose-3", DailyPuzzle.closes_at(THROUGH))["recent"]["puzzle"]
+    assert_equal [1], seen[:rows].select { |r| r[:mine] }.map { |r| r[:rank] }
+  end
+
+  test "ids tied to an account count together, and loose ids of the same name join them" do
+    account = Account.create!(email: "rose@example.com", player_id: SecureRandom.uuid)
+    other = Account.create!(email: "other@example.com", player_id: SecureRandom.uuid)
+    PlayerMerge.create!(account: account, from_player_id: "merged", to_player_id: account.player_id)
+    ids = [account.player_id, "merged", "loose-1", "loose-2", account.player_id]
+    ids.each_with_index do |id, i|
+      puzzle(THROUGH - i, id, 10, id == "merged" ? nil : "Rose")
+      puzzle(THROUGH - i, other.player_id, 20, "Rose")
+      puzzle(THROUGH - i, "bo", 30, "Bo")
+    end
+
+    rows = board("recent", "puzzle")[:rows]
+    assert_equal [account.player_id, other.player_id, "bo"], rows.map { |r| r[:group] }, "two accounts stay apart"
+    assert_equal 5, rows.first[:days]
+  end
+
   private
 
   def board(window, mode)
-    PerformanceBoard.new(THROUGH).compute[window][mode]
+    PerformanceBoard.new(THROUGH).compute[:boards][window][mode]
   end
 
   def field(kind, day)
