@@ -2,7 +2,7 @@
   "appId": "6853543057",
   "bundleId": "app.setdaily.ios",
   "platform": "IOS",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "minimumBuild": 8,
   "earliestBuildUpload": "2026-12-30T03:40:00Z",
   "app": {
@@ -27,7 +27,8 @@
     "promotionalText": "Find every set in today's puzzle, then see how your time ranks. A new board arrives each day, and everyone plays the same one.",
     "keywords": "puzzle,card,logic,pattern,matching,brain,solitaire,leaderboard,streak,shapes,match3,timed,mind",
     "supportUrl": "https://setdaily.app/support",
-    "marketingUrl": "https://setdaily.app"
+    "marketingUrl": "https://setdaily.app",
+    "whatsNew": "iPad support and a hidden stats page for leaderboard fans."
   },
   "ageRating": {
     "parentalControls": false,

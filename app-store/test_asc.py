@@ -260,7 +260,7 @@ class AscTest(unittest.TestCase):
         code, text = self.run_mode("fill")
         self.assertEqual(code, 0, text)
         db = self.store.db
-        self.assertEqual(db["v1"]["attributes"]["versionString"], "1.0.0")
+        self.assertEqual(db["v1"]["attributes"]["versionString"], asc.load()["version"])
         self.assertEqual(db["v1"]["attributes"]["releaseType"], "AFTER_APPROVAL")
         self.assertEqual(db["a1"]["attributes"]["contests"], "INFREQUENT")
         self.assertIn("NINE_PLUS", text)
