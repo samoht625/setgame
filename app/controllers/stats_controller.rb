@@ -9,5 +9,6 @@ class StatsController < ApplicationController
 
   def show
     @stats = SetStats.cached
+    @performance = PerformanceBoard.for_viewer(@known_player_new ? nil : @known_player_id)
   end
 end

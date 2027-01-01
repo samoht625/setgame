@@ -431,6 +431,50 @@ class StatsControllerTest < ActionDispatch::IntegrationTest
     assert_select ".kind-iqr.clipped", 0
   end
 
+  test "top players ranks finishers by public name and marks the signed-in viewer's row" do
+    reset_games
+    travel_to pacific(2026, 12, 20, 12, 0) do
+      account = Account.create!(email: "viewer@example.com", player_id: SecureRandom.uuid)
+      rival = Account.create!(email: "rival@example.com", player_id: SecureRandom.uuid)
+      ids = [rival.player_id, *Array.new(10) { SecureRandom.uuid }, account.player_id]
+      (1..5).each do |back|
+        at = back.days.ago
+        ids.each_with_index do |id, i|
+          PuzzleRun.create!(id: SecureRandom.uuid, player_id: id, puzzle_on: at.to_date, cards: [], started_at: at - 2.minutes,
+                            completed_at: at, elapsed_ms: 30_000 + i * 1000, display_name: i == 1 ? nil : "Player #{i + 1}")
+        end
+      end
+      finish_daily(1.day.ago, account.player_id)
+      2.times { finish_daily(1.day.ago, SecureRandom.uuid) }
+      _session, token = AccountSession.start!(account)
+
+      get "/stats", headers: { "Authorization" => "Bearer #{token}" }
+      assert_response :success
+      assert_select "h2#h-perf", "Top players"
+      assert_select "input#perf-m-puzzle[checked]", 1, "opens on the first board with anyone on it"
+      assert_select "input#perf-w-recent[checked]", 1
+      section = css_select("section.perf").to_html
+      refute_includes section, "@example.com"
+      ids.each { |id| refute_includes section, id }
+      refute_includes response.body, "rival@example.com"
+
+      assert_select "[data-window=recent][data-mode=puzzle]" do
+        assert_select "tbody tr[role=row]", 11
+        assert_select "tbody tr:first-child .p-name", "Player 1"
+        assert_select "tbody tr:first-child .p-score", "100.0%"
+        assert_select "tbody tr:nth-child(2) .p-name", "Anonymous"
+        assert_select "tr.p-gap", 1
+        assert_select "tbody tr.p-mine:last-child .badge", "12"
+        assert_select "tr.p-mine .p-you", "You"
+      end
+      assert_select "[data-window=recent][data-mode=daily] .perf-needed", "Finish 4 more days of the Daily Deal to join this board."
+
+      get "/stats"
+      assert_select "[data-window=recent][data-mode=puzzle] tbody tr", 10
+      assert_select "tr.p-mine", 0
+    end
+  end
+
   test "does not expose results email metrics on public stats" do
     reset_games
     EmailCaptureEvent.delete_all

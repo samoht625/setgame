@@ -188,6 +188,103 @@
       @media (hover:hover){.players tbody tr:hover{background:var(--hover)}}
       .players tbody tr:last-child{border-radius:0 0 15px 15px}
 
+      /* Top players: two radio groups pick one of the boards */
+      .perf{position:relative;--perf:var(--ink);--mine:#f2f2f2}
+      @media (prefers-color-scheme:dark){.perf{--mine:#262626}}
+      .perf>input{position:absolute;top:0;left:0;opacity:0;pointer-events:none}
+      .perf-head{display:grid;grid-template-columns:minmax(0,1fr) auto auto;grid-template-areas:"title modes windows" "about about about";align-items:center;gap:8px 10px}
+      .perf-head h2{grid-area:title}
+      .perf-head p{grid-area:about;margin:0}
+      .perf-modes{grid-area:modes}
+      .perf-windows{grid-area:windows}
+      .perf .seg label{justify-content:center;gap:6px;white-space:nowrap}
+      .perf-dot{width:8px;height:8px;border-radius:2px;flex:none}
+      .perf-dot.daily{background:var(--set-purple)}
+      .perf-dot.puzzle{background:var(--set-green)}
+      #perf-m-combined:checked~.perf-head [for=perf-m-combined],#perf-m-puzzle:checked~.perf-head [for=perf-m-puzzle],#perf-m-daily:checked~.perf-head [for=perf-m-daily],
+      #perf-w-recent:checked~.perf-head [for=perf-w-recent],#perf-w-all:checked~.perf-head [for=perf-w-all]{background:var(--seg-on);color:var(--seg-on-text);font-weight:500;box-shadow:0 1px 2px rgb(0 0 0 / .08)}
+      #perf-m-combined:focus-visible~.perf-head [for=perf-m-combined],#perf-m-puzzle:focus-visible~.perf-head [for=perf-m-puzzle],#perf-m-daily:focus-visible~.perf-head [for=perf-m-daily],
+      #perf-w-recent:focus-visible~.perf-head [for=perf-w-recent],#perf-w-all:focus-visible~.perf-head [for=perf-w-all]{outline:2px solid currentColor;outline-offset:2px}
+      .perf-board{display:none}
+      .perf-board[data-mode=puzzle]{--perf:var(--set-green)}
+      .perf-board[data-mode=daily]{--perf:var(--set-purple)}
+      #perf-m-combined:checked~#perf-w-recent:checked~[data-window=recent][data-mode=combined],
+      #perf-m-puzzle:checked~#perf-w-recent:checked~[data-window=recent][data-mode=puzzle],
+      #perf-m-daily:checked~#perf-w-recent:checked~[data-window=recent][data-mode=daily],
+      #perf-m-combined:checked~#perf-w-all:checked~[data-window=all][data-mode=combined],
+      #perf-m-puzzle:checked~#perf-w-all:checked~[data-window=all][data-mode=puzzle],
+      #perf-m-daily:checked~#perf-w-all:checked~[data-window=all][data-mode=daily]{display:block;animation:act-in .25s ease-out}
+      .perf-card{overflow:hidden}
+      .perf-table,.perf-table thead,.perf-table tbody{display:block}
+      .perf-table tr{display:grid;grid-template-columns:28px minmax(0,1fr) 88px 52px 52px 150px;column-gap:12px;align-items:center;padding:0 20px}
+      .perf-combined tr{grid-template-columns:28px minmax(0,1fr) 88px 44px 56px 78px 140px;column-gap:10px}
+      .perf-table th,.perf-table td{padding:0;font-weight:400;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+      .perf-table thead th{padding:11px 0 9px;color:var(--muted);font-size:11px;font-weight:500;letter-spacing:.05em;text-transform:uppercase;line-height:1.25}
+      .perf-table tbody tr{min-height:42px;border-top:1px solid var(--hair);font-size:14px}
+      .perf-table .p-rk{text-align:center}
+      .perf-table .p-who{display:flex;align-items:center;gap:7px;min-width:0;text-align:left}
+      .perf-table tbody .p-who{font-weight:500}
+      .p-name{overflow:hidden;text-overflow:ellipsis}
+      .p-anon{color:var(--muted);font-weight:400}
+      .p-you{flex:none;padding:1px 7px;border-radius:999px;background:var(--text);color:var(--surface);font-size:11px;font-weight:600;line-height:16px}
+      .perf-table tbody .p-days,.perf-table tbody .p-a,.perf-table tbody .p-b{color:var(--muted)}
+      .perf-bars{display:inline-flex;align-items:flex-end;justify-content:flex-end;gap:2px;height:18px;vertical-align:middle}
+      .perf-bars i{width:5px;border-radius:1.5px;background:var(--perf);opacity:.7}
+      .perf-table tbody .p-score{display:flex;align-items:center;justify-content:flex-end;gap:10px}
+      .p-score b{flex:none;min-width:50px;font-weight:650}
+      .p-meter{flex:1;height:6px;border-radius:3px;background:var(--track);overflow:hidden}
+      .p-meter i{display:block;height:100%;border-radius:3px;background:var(--perf)}
+      @media (hover:hover){.perf-table tbody tr:hover{background:var(--hover)}}
+      .perf-table tbody tr.p-mine{background:var(--mine);box-shadow:inset 3px 0 0 var(--text)}
+      .perf-table tbody tr.p-gap{display:block;min-height:0;padding:0;color:var(--faint);font-size:12px;line-height:14px;background:none}
+      .perf-table .p-gap td{display:block;text-align:center}
+      .perf-empty{margin:0;padding:18px 16px;color:var(--muted);font-size:13.5px}
+      .perf-needed{margin:0;padding:11px 20px;border-top:1px solid var(--hair);background:var(--mine);font-size:13px;font-weight:500}
+      .perf-note{margin:8px 2px 0;color:var(--faint);font-size:12px;line-height:1.45}
+      @media (min-width:1000px){
+        .perf-table tr{grid-template-columns:28px minmax(0,1fr) 110px 72px 72px 220px;column-gap:20px}
+        .perf-combined tr{grid-template-columns:28px minmax(0,1fr) 110px 60px 72px 90px 200px;column-gap:16px}
+        .perf-bars i{width:7px}
+      }
+      @media (min-width:640px) and (max-height:720px){
+        .perf-table tbody tr{min-height:38px}
+      }
+      @media (max-width:719px){
+        .perf-head{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"title windows" "about about" "modes modes"}
+        .perf .seg label{padding:0 11px}
+        .perf-modes label{flex:1}
+        .perf-table tr,.perf-combined tr{grid-template-columns:24px max-content max-content minmax(0,1fr) 60px 54px;column-gap:6px;padding:0 12px}
+        .perf-table thead th{font-size:10px;letter-spacing:.03em;padding:9px 0 8px}
+        .perf-table thead .p-form,.perf-table thead .p-days,.perf-table thead .p-a,.perf-table thead .p-b{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%)}
+        .perf-table thead .p-score{grid-column:5 / 7}
+        .perf-table tbody tr{row-gap:1px;padding-top:8px;padding-bottom:9px;min-height:0}
+        .perf-table .p-rk{grid-area:1 / 1}
+        .perf-table .p-who{grid-area:1 / 2 / auto / span 3}
+        .perf-table .p-form{grid-area:1 / 5}
+        .perf-table .p-score{grid-area:1 / 6}
+        .perf-bars{gap:1.5px;height:16px}
+        .perf-bars i{width:4px}
+        .p-meter{display:none}
+        .perf-table tbody .p-days{grid-area:2 / 2}
+        .perf-table tbody .p-a{grid-area:2 / 3}
+        .perf-table tbody .p-b{grid-area:2 / 4 / auto / -1}
+        .perf-table tbody .p-days,.perf-table tbody .p-a,.perf-table tbody .p-b{font-size:12px;text-align:left}
+        .perf-table tbody .p-a .nil{color:inherit}
+        .perf-table tbody .p-days::after{content:" days"}
+        .perf-table tbody .p-a::before,.perf-table tbody .p-b::before{content:"· "}
+        .perf-table tbody .p-a[data-unit]::after{content:" " attr(data-unit)}
+        .perf-combined tbody .p-a::before{content:"· Puzzle "}
+        .perf-combined tbody .p-b::before{content:"· Daily "}
+        .perf-needed{padding:11px 12px}
+      }
+      @media (max-width:359px){
+        .perf .seg label{padding:0 8px;font-size:12px}
+        .perf-table tr,.perf-combined tr{grid-template-columns:22px max-content max-content minmax(0,1fr) 48px 52px;column-gap:5px;padding:0 10px}
+        .perf-bars{gap:1px}
+        .perf-bars i{width:3.5px}
+        .perf-table tbody .p-days,.perf-table tbody .p-a,.perf-table tbody .p-b{font-size:11.5px}
+      }
+
       /* How fast: every row shares one scale */
       .kinds{padding:4px 16px 6px}
       .kinds ol,.sets{list-style:none;margin:0;padding:0}

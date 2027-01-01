@@ -24,6 +24,8 @@
     </div>
   <% else %>
 
+  <%= render "stats/performance", boards: @performance %>
+
   <% days = s[:activity_by_day] %>
   <section class="sec activity" aria-labelledby="h-activity">
     <input type="radio" name="activity" id="act-games" value="games" checked>

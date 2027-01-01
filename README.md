@@ -10,7 +10,7 @@ Set Daily is the card game Set, for phones and desktops. No signup and no downlo
 | Daily Deal | `/daily` | Everyone gets the same deal. Clear the whole deck as fast as you can. One ranked try a day, a new deal at midnight Pacific, streaks, and a result you can share and compare. |
 | Practice | `/practice` | Timed games against the clock, as many as you like, with daily, weekly and monthly leaderboards. |
 | Multiplayer | `/m` | One shared live table. Whoever finds the most sets wins the round. |
-| Stats | `/stats` | Site-wide numbers: sets found, games per day, how fast each kind of set is found, and the most active named players. |
+| Stats | `/stats` | The top players of the Puzzle and Daily Deal, by the average share of each day's field they beat, over the last 30 days or all time. Then site-wide numbers: sets found, games per day, how fast each kind of set is found, and the most active named players. |
 | Archive | `/archive`, `/puzzle/21`, `/daily/21` | A page for every past Puzzle and Daily Deal, numbered like its share links: the board, the final leaderboard and the solution, and the day to play again as unranked practice. A day joins at 12:15 AM Pacific, 15 minutes after it ends: the same moment its results are final and the results email goes out. |
 
 Players are anonymous by default. Signing in is optional: enter an email, tap the link it sends, and your history follows you to other browsers. An account can also get each day's final results by email, at 12:15 AM Pacific. Each player can switch on two-card sets, where you pick two cards and the game picks the third.
