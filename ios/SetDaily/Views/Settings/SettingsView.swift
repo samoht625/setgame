@@ -65,7 +65,9 @@ public struct SettingsView: View {
                     }
 
                     Toggle("Sound", isOn: $state.soundEnabled)
-                    Toggle("Haptics", isOn: $state.hapticsEnabled)
+                    if PadDevice.offersHaptics(isPad: PadDevice.isPad, supportsHaptics: HapticPlayer.hardwareSupportsHaptics) {
+                        Toggle("Haptics", isOn: $state.hapticsEnabled)
+                    }
 
                     if !appState.hiddenNames.isEmpty {
                         Button("Show Hidden Player Names") {
@@ -139,6 +141,8 @@ public struct SettingsView: View {
                             showingSignOutConfirm = true
                         }
                         .disabled(isDeletingAccount)
+                        // iPad draws the confirmation as a popover pointing at this row.
+                        .modifier(SignOutConfirmation(isPresented: $showingSignOutConfirm, isAttached: PadDevice.isPad, appState: appState))
 
                         Button(role: .destructive) {
                             showingDeleteConfirm = true
@@ -182,7 +186,7 @@ public struct SettingsView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Done") { dismiss() }
+                    Button("Done") { dismiss() }.padDismissShortcut()
                 }
             }
             .sheet(isPresented: $showingSignIn) {
@@ -194,17 +198,7 @@ public struct SettingsView: View {
             .sheet(isPresented: $showingFeedback) {
                 FeedbackSheet()
             }
-            .confirmationDialog("Sign Out", isPresented: $showingSignOutConfirm, titleVisibility: .visible) {
-                Button("Sign Out This Device", role: .destructive) {
-                    Task { await appState.signOut(everywhere: false) }
-                }
-                Button("Sign Out Everywhere", role: .destructive) {
-                    Task { await appState.signOut(everywhere: true) }
-                }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("Your scores remain saved to your account. This device will start fresh as an anonymous player.")
-            }
+            .modifier(SignOutConfirmation(isPresented: $showingSignOutConfirm, isAttached: !PadDevice.isPad, appState: appState))
             .alert("Delete Account?", isPresented: $showingDeleteConfirm) {
                 Button("Delete Account", role: .destructive) {
                     Task { await deleteAccount() }
@@ -248,5 +242,30 @@ public struct SettingsView: View {
     private static func minutes(from date: Date) -> Int {
         let comps = Calendar.current.dateComponents([.hour, .minute], from: date)
         return (comps.hour ?? 8) * 60 + (comps.minute ?? 0)
+    }
+}
+
+private struct SignOutConfirmation: ViewModifier {
+    @Binding var isPresented: Bool
+    let isAttached: Bool
+    let appState: AppState
+
+    func body(content: Content) -> some View {
+        if isAttached {
+            content
+                .confirmationDialog("Sign Out", isPresented: $isPresented, titleVisibility: .visible) {
+                    Button("Sign Out This Device", role: .destructive) {
+                        Task { await appState.signOut(everywhere: false) }
+                    }
+                    Button("Sign Out Everywhere", role: .destructive) {
+                        Task { await appState.signOut(everywhere: true) }
+                    }
+                    Button("Cancel", role: .cancel) {}
+                } message: {
+                    Text("Your scores remain saved to your account. This device will start fresh as an anonymous player.")
+                }
+        } else {
+            content
+        }
     }
 }

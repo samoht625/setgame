@@ -112,6 +112,7 @@ public struct PracticeView: View {
                     PrimaryActionLabel(title: "Resume")
                 }
                 .primaryActionStyle()
+                .padShortcut(.return)
 
                 Button("New Deal") {
                     viewModel.startNewGame(appState: appState)
@@ -145,6 +146,7 @@ public struct PracticeView: View {
                     PrimaryActionLabel(title: "Play Again")
                 }
                 .primaryActionStyle()
+                .padShortcut(.return)
             }
             .padding(.vertical, 12)
         } secondary: {
@@ -247,7 +249,7 @@ public struct PracticeView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Done") { showingLeaderboard = false }
+                    Button("Done") { showingLeaderboard = false }.padDismissShortcut()
                 }
             }
         }

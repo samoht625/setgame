@@ -162,7 +162,14 @@ public struct SetCardButton: View {
     public let cornerRadius: CGFloat
     public let onTap: () -> Void
 
+    /// Thicker rings for the large cards of an iPad board.
+    var ringScale: CGFloat = 1
+    var showsHover = false
+    var keyHint: Character? = nil
+
     @State private var shakeTrigger: CGFloat = 0
+    @State private var isHovered = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     public init(
         cardId: Int,
@@ -186,12 +193,26 @@ public struct SetCardButton: View {
                     RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                         .strokeBorder(borderColor, lineWidth: borderWidth)
                 )
+                .overlay(alignment: .topLeading) {
+                    if let keyHint {
+                        Text(String(keyHint).uppercased())
+                            .font(.system(size: max(12, cornerRadius * 0.65), weight: .semibold, design: .rounded))
+                            .foregroundStyle(Color(white: 0.35))
+                            .padding(.leading, cornerRadius * 0.6 + 2)
+                            .padding(.top, cornerRadius * 0.4 + 1)
+                            .accessibilityHidden(true)
+                    }
+                }
                 .shadow(color: shadowColor, radius: shadowRadius, x: 0, y: highlight == .completed ? 0 : 2)
-                .scaleEffect(highlight == .completed ? 1.03 : 1.0)
+                .scaleEffect(highlight == .completed ? 1.03 : (isHovering && !reduceMotion ? 1.02 : 1.0))
                 .modifier(ShakeEffect(animatableData: shakeTrigger))
         }
         .buttonStyle(CardPressButtonStyle())
         .disabled(isDisabled)
+        .onHover { hovering in
+            guard showsHover else { return }
+            withAnimation(.easeOut(duration: 0.12)) { isHovered = hovering }
+        }
         .accessibilityLabel(SetRules.describeCard(cardId))
         .accessibilityAddTraits(highlight == .selected ? .isSelected : [])
         .onChange(of: highlight) { _, newValue in
@@ -203,9 +224,11 @@ public struct SetCardButton: View {
         }
     }
 
+    private var isHovering: Bool { showsHover && isHovered && !isDisabled }
+
     private var borderColor: Color {
         switch highlight {
-        case .normal: return SetDailyTheme.cardBorder
+        case .normal: return isHovering ? SetDailyTheme.selectionRing.opacity(0.45) : SetDailyTheme.cardBorder
         case .selected: return SetDailyTheme.selectionRing
         case .completed: return SetDailyTheme.autoCompleteRing
         case .found: return SetDailyTheme.foundRing
@@ -215,11 +238,11 @@ public struct SetCardButton: View {
 
     private var borderWidth: CGFloat {
         switch highlight {
-        case .normal: return 1
-        case .selected: return 3
-        case .completed: return 3.5
-        case .found: return 3
-        case .rejected: return 3
+        case .normal: return isHovering ? 2 : 1
+        case .selected: return 3 * ringScale
+        case .completed: return 3.5 * ringScale
+        case .found: return 3 * ringScale
+        case .rejected: return 3 * ringScale
         }
     }
 
@@ -227,7 +250,7 @@ public struct SetCardButton: View {
         switch highlight {
         case .completed: return SetDailyTheme.autoCompleteRing.opacity(0.45)
         case .selected: return Color.black.opacity(0.12)
-        default: return Color.black.opacity(0.05)
+        default: return Color.black.opacity(isHovering ? 0.14 : 0.05)
         }
     }
 
@@ -235,7 +258,7 @@ public struct SetCardButton: View {
         switch highlight {
         case .completed: return 8
         case .selected: return 4
-        default: return 2
+        default: return isHovering ? 6 : 2
         }
     }
 }

@@ -20,6 +20,7 @@ public struct ContentView: View {
         ZStack(alignment: .bottom) {
             TabView(selection: $state.selectedTab) {
                 ClassicPuzzleView(viewModel: puzzleViewModel)
+                    .environment(\.gameplayTab, .puzzle)
                     .scalesTextToCanvas()
                     .tabItem {
                         tabLabel(for: .puzzle, selected: state.selectedTab == .puzzle)
@@ -27,6 +28,7 @@ public struct ContentView: View {
                     .tag(AppTab.puzzle)
 
                 DailyDealView(viewModel: dailyViewModel)
+                    .environment(\.gameplayTab, .daily)
                     .scalesTextToCanvas()
                     .tabItem {
                         tabLabel(for: .daily, selected: state.selectedTab == .daily)
@@ -34,6 +36,7 @@ public struct ContentView: View {
                     .tag(AppTab.daily)
 
                 PracticeView(viewModel: practiceViewModel)
+                    .environment(\.gameplayTab, .practice)
                     .scalesTextToCanvas()
                     .tabItem {
                         tabLabel(for: .practice, selected: state.selectedTab == .practice)
@@ -47,13 +50,14 @@ public struct ContentView: View {
                 toastPill(toast)
                     .scalesTextToCanvas()
                     .padding(.bottom, 64)
+                    .allowsHitTesting(!PadDevice.isPad)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                     .zIndex(10)
             }
         }
         .sheet(isPresented: $state.showingArchiveSheet) {
             ArchiveView(viewModel: archiveViewModel)
-                .pageSizedSheet()
+                .boardSheet()
         }
         .sheet(isPresented: $state.showingSettingsSheet) {
             SettingsView()

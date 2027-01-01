@@ -44,6 +44,7 @@ struct PrimaryActionLabel: View {
     var isBusy: Bool = false
 
     @Environment(\.canvasClass) private var canvas
+    @Environment(\.padScale) private var padScale
 
     var body: some View {
         HStack(spacing: 8) {
@@ -57,20 +58,21 @@ struct PrimaryActionLabel: View {
         }
         .font(.headline)
         .frame(maxWidth: .infinity)
-        .padding(.vertical, canvas == .roomy ? 16 : 13)
+        .padding(.vertical, padScale == .expansive ? 18 : (canvas == .roomy ? 16 : 13))
     }
 }
 
 /// Purple full-width capsule used for the one prominent action on a screen.
 private struct PrimaryActionStyle: ViewModifier {
     @Environment(\.canvasClass) private var canvas
+    @Environment(\.padScale) private var padScale
 
     func body(content: Content) -> some View {
         content
             .buttonStyle(.borderedProminent)
             .tint(SetDailyTheme.setPurple)
             .clipShape(Capsule())
-            .frame(maxWidth: canvas == .roomy ? 440 : 360)
+            .frame(maxWidth: padScale == .expansive ? 480 : (canvas == .roomy ? 440 : 360))
     }
 }
 
@@ -92,19 +94,21 @@ struct SampleCardsRow: View {
     let cards: [Int]
 
     @Environment(\.canvasClass) private var canvas
+    @Environment(\.padScale) private var padScale
 
     var body: some View {
-        HStack(spacing: 12) {
+        let radius: CGFloat = padScale.value(10, regular: 13, expansive: 16)
+        HStack(spacing: padScale.value(12, regular: 14, expansive: 18)) {
             ForEach(cards, id: \.self) { cardId in
                 CardFaceView(cardId: cardId, decorative: true)
-                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        RoundedRectangle(cornerRadius: radius, style: .continuous)
                             .strokeBorder(SetDailyTheme.cardBorder, lineWidth: 1)
                     )
             }
         }
-        .frame(maxWidth: canvas == .roomy ? 420 : 340)
+        .frame(maxWidth: padScale.value(canvas == .roomy ? 420 : 340, regular: 480, expansive: 600))
         .accessibilityHidden(true)
     }
 }
@@ -157,12 +161,13 @@ struct StartHero: View {
     let action: () -> Void
 
     @Environment(\.canvasClass) private var canvas
+    @Environment(\.padScale) private var padScale
 
     var body: some View {
-        VStack(spacing: canvas == .roomy ? 28 : 24) {
+        VStack(spacing: padScale == .expansive ? 32 : (canvas == .roomy ? 28 : 24)) {
             HStack(spacing: 10) {
                 Text(title)
-                    .font(TypeScale.screenTitle(on: canvas))
+                    .font(padScale == .expansive ? Font.largeTitle.weight(.bold) : TypeScale.screenTitle(on: canvas))
                     .foregroundStyle(SetDailyTheme.primaryText)
                 if let stats {
                     DifficultyPillView(stats: stats, kind: kind, title: title)
@@ -181,6 +186,7 @@ struct StartHero: View {
                     PrimaryActionLabel(title: actionTitle, isBusy: isBusy)
                 }
                 .primaryActionStyle()
+                .padShortcut(.return)
                 .disabled(isBusy)
 
                 StreakFootnote(streak: streak, detail: detail)
@@ -201,6 +207,7 @@ struct ResultHeader: View {
     var largeMarks: Bool = false
 
     @Environment(\.canvasClass) private var canvas
+    @Environment(\.padScale) private var padScale
 
     var body: some View {
         VStack(spacing: 10) {
@@ -214,7 +221,7 @@ struct ResultHeader: View {
             }
 
             Text(TimeFormatting.formatTime(elapsedMs))
-                .font(.system(size: TypeScale.resultTimeSize(on: canvas), weight: .bold, design: .rounded).monospacedDigit())
+                .font(.system(size: padScale == .expansive ? 96 : TypeScale.resultTimeSize(on: canvas), weight: .bold, design: .rounded).monospacedDigit())
                 .foregroundStyle(SetDailyTheme.primaryText)
 
             if let marks, !marks.isEmpty {

@@ -8,6 +8,8 @@ public struct CardBoardSkeletonView: View {
     public let badgeLabel: String
 
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.usesPadLayout) private var usesPadLayout
+    @Environment(\.canvasClass) private var canvas
     @State private var pulse = false
 
     public init(showFoundSets: Bool = true, badgeLabel: String = "Puzzle") {
@@ -16,6 +18,25 @@ public struct CardBoardSkeletonView: View {
     }
 
     public var body: some View {
+        Group {
+            if usesPadLayout {
+                GeometryReader { proxy in
+                    padSkeleton(size: proxy.size)
+                }
+            } else {
+                standardSkeleton
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Loading \(badgeLabel)")
+        .onAppear {
+            withAnimation(.easeInOut(duration: 1.05).repeatForever(autoreverses: true)) {
+                pulse = true
+            }
+        }
+    }
+
+    private var standardSkeleton: some View {
         GeometryReader { proxy in
             let mode = CardBoardLayout.presentationMode(
                 for: proxy.size,
@@ -99,13 +120,31 @@ public struct CardBoardSkeletonView: View {
                 }
             }
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Loading \(badgeLabel)")
-        .onAppear {
-            withAnimation(.easeInOut(duration: 1.05).repeatForever(autoreverses: true)) {
-                pulse = true
+    }
+
+    private func padSkeleton(size: CGSize) -> some View {
+        let layout = PadGameplayLayout.make(size: size, cardCount: 12, trayTotal: showFoundSets ? 6 : nil, canvas: canvas)
+        let columns = Array(
+            repeating: GridItem(.fixed(layout.metrics.cardWidth), spacing: layout.metrics.spacing),
+            count: layout.metrics.columns
+        )
+        return ZStack(alignment: .topLeading) {
+            Color.clear
+            skeletonHudRow.placed(in: layout.hud)
+            if layout.metrics.cardWidth > 0 {
+                LazyVGrid(columns: columns, spacing: layout.metrics.spacing) {
+                    ForEach(0..<12, id: \.self) { index in
+                        skeletonCard(metrics: layout.metrics, index: index)
+                    }
+                }
+                .placed(in: layout.board)
+            }
+            if showFoundSets {
+                skeletonFoundSets(columns: layout.trayColumns, compact: layout.compactTray)
+                    .placed(in: layout.tray)
             }
         }
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
     }
 
     private var skeletonHudRow: some View {

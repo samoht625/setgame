@@ -79,6 +79,17 @@ public struct ArchiveDayView: View {
             if detail?.stats == nil || detail?.cards == nil {
                 await loadDay()
             }
+            #if DEBUG
+            if ScreenshotLaunch.has("-ScreenshotArchivePlay"), !isPlaying, practiceFinishedMs == nil {
+                startPractice()
+            }
+            #endif
+        }
+        .onAppear {
+            // The clock picks up again if the view was only briefly off screen.
+            if PadDevice.isPad, isPlaying, timerTask?.isCancelled ?? true {
+                startTimer()
+            }
         }
         .onDisappear {
             timerTask?.cancel()
@@ -130,6 +141,7 @@ public struct ArchiveDayView: View {
                             PrimaryActionLabel(title: practiceFinishedMs != nil ? "Play Again" : "Play")
                         }
                         .primaryActionStyle()
+                        .padShortcut(.return, inSheet: true)
                     }
 
                     if let sets = resolvedSets, !sets.isEmpty {
@@ -267,6 +279,10 @@ public struct ArchiveDayView: View {
 
         isPlaying = true
         FeedbackEngine.shared.playGameStart(hapticsEnabled: appState.hapticsEnabled)
+        startTimer()
+    }
+
+    private func startTimer() {
         timerTask?.cancel()
         timerTask = Task {
             while !Task.isCancelled && isPlaying {

@@ -39,6 +39,13 @@ public enum TypeScale {
         dynamicTypeSize(size, steppedUpBy: canvas == .roomy ? roomyDynamicTypeSteps : 0)
     }
 
+    /// A 13-inch iPad adds one more step, without crossing into the accessibility sizes for it.
+    static func dynamicTypeSize(_ size: DynamicTypeSize, on canvas: CanvasClass, padScale: PadScale) -> DynamicTypeSize {
+        let scaled = dynamicTypeSize(size, on: canvas)
+        guard padScale == .expansive, canvas == .roomy, scaled < .xxxLarge else { return scaled }
+        return dynamicTypeSize(scaled, steppedUpBy: 1)
+    }
+
     public static func dynamicTypeSize(_ size: DynamicTypeSize, steppedUpBy steps: Int) -> DynamicTypeSize {
         guard steps > 0, !size.isAccessibilitySize else { return size }
         let sizes = DynamicTypeSize.allCases
@@ -136,6 +143,7 @@ public extension EnvironmentValues {
 private struct CanvasReading: Equatable {
     var canvas: CanvasClass = .compact
     var tabBarSteps = 0
+    var padScale = PadScale.none
 }
 
 /// Measures the whole window, safe areas included, and hands its canvas class
@@ -147,6 +155,7 @@ private struct CanvasMeasuring: ViewModifier {
         content
             .environment(\.canvasClass, reading.canvas)
             .environment(\.tabBarDynamicTypeSteps, reading.tabBarSteps)
+            .environment(\.padScale, reading.padScale)
             .onGeometryChange(for: CanvasReading.self) { proxy in
                 let insets = proxy.safeAreaInsets
                 let window = CGSize(
@@ -155,7 +164,8 @@ private struct CanvasMeasuring: ViewModifier {
                 )
                 return CanvasReading(
                     canvas: TypeScale.canvasClass(for: window),
-                    tabBarSteps: TypeScale.tabBarDynamicTypeSteps(for: window)
+                    tabBarSteps: TypeScale.tabBarDynamicTypeSteps(for: window),
+                    padScale: PadScale.scale(for: window, isPad: PadDevice.isPad)
                 )
             } action: { next in
                 TypeScale.styleSegmentedControls(for: next.canvas)
@@ -168,13 +178,14 @@ private struct CanvasTextScaling: ViewModifier {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.playerDynamicTypeSize) private var playerSize
     @Environment(\.canvasClass) private var canvas
+    @Environment(\.padScale) private var padScale
 
     func body(content: Content) -> some View {
         // Starting from the player's own size keeps a screen that is scaled twice,
         // such as a sheet opened from a scaled screen, from stepping up twice.
         let base = playerSize ?? dynamicTypeSize
         content
-            .dynamicTypeSize(TypeScale.dynamicTypeSize(base, on: canvas))
+            .dynamicTypeSize(TypeScale.dynamicTypeSize(base, on: canvas, padScale: padScale))
             .environment(\.playerDynamicTypeSize, base)
     }
 }

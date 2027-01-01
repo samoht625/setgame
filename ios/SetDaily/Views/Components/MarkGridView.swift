@@ -7,6 +7,7 @@ public struct MarkGridView: View {
     public let large: Bool
 
     @Environment(\.canvasClass) private var canvas
+    @Environment(\.padScale) private var padScale
 
     public init(marks: String, large: Bool = false) {
         self.marks = marks
@@ -19,7 +20,7 @@ public struct MarkGridView: View {
             let rows = stride(from: 0, to: chars.count, by: 9).map {
                 Array(chars[$0..<min($0 + 9, chars.count)])
             }
-            let tileSize = TypeScale.markTileSize(large: large, on: canvas)
+            let tileSize = TypeScale.markTileSize(large: large, on: canvas) + (padScale == .expansive ? (large ? 6 : 4) : 0)
 
             VStack(spacing: large ? 6 : 4) {
                 ForEach(Array(rows.enumerated()), id: \.offset) { _, row in

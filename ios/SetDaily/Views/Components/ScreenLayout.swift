@@ -30,6 +30,23 @@ public enum ScreenLayout {
         let available = max(0, size.width - horizontalPadding(for: size) * 2)
         return min(available, usesTwoColumns(for: size) ? twoColumnWidth : readableWidth)
     }
+
+    static func maxContentWidth(twoColumns: Bool, padScale: PadScale) -> CGFloat {
+        twoColumns
+            ? padScale.value(twoColumnWidth, regular: 1120, expansive: 1200)
+            : padScale.value(readableWidth, regular: 600, expansive: 680)
+    }
+
+    static func spacing(twoColumns: Bool, padScale: PadScale) -> CGFloat {
+        twoColumns
+            ? padScale.value(columnSpacing, regular: 48, expansive: 72)
+            : padScale.value(sectionSpacing, regular: 32, expansive: 40)
+    }
+
+    /// Columns of days in the Archive list on iPad.
+    static func archiveColumns(forWidth width: CGFloat) -> Int {
+        width >= 860 ? 2 : 1
+    }
 }
 
 /// Scrolling screen with a primary block (title, action) and a secondary block
@@ -39,6 +56,8 @@ struct AdaptiveScreen<Primary: View, Secondary: View>: View {
     private let clearsTabBar: Bool
     private let primary: Primary
     private let secondary: Secondary
+
+    @Environment(\.padScale) private var padScale
 
     /// - Parameter clearsTabBar: Keeps rows from showing through the floating tab
     ///   bar. Pass `false` inside sheets, which have no tab bar.
@@ -55,9 +74,10 @@ struct AdaptiveScreen<Primary: View, Secondary: View>: View {
     var body: some View {
         GeometryReader { proxy in
             let twoColumns = ScreenLayout.usesTwoColumns(for: proxy.size)
+            let spacing = ScreenLayout.spacing(twoColumns: twoColumns, padScale: padScale)
             let layout = twoColumns
-                ? AnyLayout(HStackLayout(alignment: .center, spacing: ScreenLayout.columnSpacing))
-                : AnyLayout(VStackLayout(spacing: ScreenLayout.sectionSpacing))
+                ? AnyLayout(HStackLayout(alignment: .center, spacing: spacing))
+                : AnyLayout(VStackLayout(spacing: spacing))
             let verticalPadding = ScreenLayout.topPadding + ScreenLayout.bottomPadding
 
             ZStack(alignment: .bottom) {
@@ -66,7 +86,7 @@ struct AdaptiveScreen<Primary: View, Secondary: View>: View {
                         primary.frame(maxWidth: .infinity)
                         secondary.frame(maxWidth: .infinity)
                     }
-                    .frame(maxWidth: twoColumns ? ScreenLayout.twoColumnWidth : ScreenLayout.readableWidth)
+                    .frame(maxWidth: ScreenLayout.maxContentWidth(twoColumns: twoColumns, padScale: padScale))
                     .frame(
                         maxWidth: .infinity,
                         minHeight: ScreenLayout.centersVertically(for: proxy.size)
@@ -83,6 +103,7 @@ struct AdaptiveScreen<Primary: View, Secondary: View>: View {
                 }
             }
         }
+        .padIgnoresKeyboard()
     }
 }
 
