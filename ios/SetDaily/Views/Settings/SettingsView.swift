@@ -1,3 +1,4 @@
+import SafariServices
 import SwiftUI
 
 /// Settings, Notifications, Email Reminders, Account Sign-In, and Feedback screen.
@@ -11,6 +12,7 @@ public struct SettingsView: View {
     @State private var showingDeleteConfirm = false
     @State private var isDeletingAccount = false
     @State private var deleteResult: DeleteResult?
+    @State private var showingStats = false
 
     private enum DeleteResult {
         case deleted
@@ -178,7 +180,14 @@ public struct SettingsView: View {
                     Link("Privacy Policy", destination: appState.api.baseURL.appendingPathComponent("privacy"))
                     Link("Support", destination: appState.api.baseURL.appendingPathComponent("support"))
                 } footer: {
+                    // Hidden door to the setdaily.app/stats leaderboard: press and hold the version.
                     Text("Version \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0")")
+                        .contentShape(Rectangle())
+                        .onLongPressGesture(minimumDuration: 0.6) {
+                            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                            showingStats = true
+                        }
+                        .accessibilityAction(named: "Open Stats") { showingStats = true }
                 }
             }
             .tint(SetDailyTheme.setPurple)
@@ -197,6 +206,10 @@ public struct SettingsView: View {
             }
             .sheet(isPresented: $showingFeedback) {
                 FeedbackSheet()
+            }
+            .fullScreenCover(isPresented: $showingStats) {
+                StatsSafariView(url: appState.api.baseURL.appendingPathComponent("stats"))
+                    .ignoresSafeArea()
             }
             .modifier(SignOutConfirmation(isPresented: $showingSignOutConfirm, isAttached: !PadDevice.isPad, appState: appState))
             .alert("Delete Account?", isPresented: $showingDeleteConfirm) {
@@ -268,4 +281,20 @@ private struct SignOutConfirmation: ViewModifier {
             content
         }
     }
+}
+
+/// The web /stats leaderboard in an in-app Safari view, with Safari's own Done button to come back.
+private struct StatsSafariView: UIViewControllerRepresentable {
+    let url: URL
+
+    func makeUIViewController(context: Context) -> SFSafariViewController {
+        let config = SFSafariViewController.Configuration()
+        config.barCollapsingEnabled = true
+        let controller = SFSafariViewController(url: url, configuration: config)
+        controller.dismissButtonStyle = .done
+        controller.preferredControlTintColor = UIColor(SetDailyTheme.setPurple)
+        return controller
+    }
+
+    func updateUIViewController(_ controller: SFSafariViewController, context: Context) {}
 }
