@@ -176,18 +176,14 @@ public struct SettingsView: View {
                     Button("Send Feedback") {
                         showingFeedback = true
                     }
+                    Button("Stats") {
+                        showingStats = true
+                    }
                     ShareLink("Share Set Daily", item: Self.shareURL)
                     Link("Privacy Policy", destination: appState.api.baseURL.appendingPathComponent("privacy"))
                     Link("Support", destination: appState.api.baseURL.appendingPathComponent("support"))
                 } footer: {
-                    // Hidden door to the setdaily.app/stats leaderboard: press and hold the version.
                     Text("Version \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0")")
-                        .contentShape(Rectangle())
-                        .onLongPressGesture(minimumDuration: 0.6) {
-                            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                            showingStats = true
-                        }
-                        .accessibilityAction(named: "Open Stats") { showingStats = true }
                 }
             }
             .tint(SetDailyTheme.setPurple)
