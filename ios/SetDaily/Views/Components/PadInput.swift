@@ -173,7 +173,7 @@ struct PadCardShortcuts: View {
         .frame(width: 0, height: 0)
         .opacity(0)
         .allowsHitTesting(false)
-        .accessibilityHidden(true)
+        .accessibilityRepresentation { Color.clear.accessibilityHidden(true) }
     }
 }
 

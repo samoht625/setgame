@@ -84,6 +84,8 @@ private struct DifficultyPresentation<Detail: View>: ViewModifier {
             content.popover(isPresented: $isPresented) {
                 detail()
                     .frame(idealWidth: 420, idealHeight: 310)
+                    // Keeps the Start button from showing through the glass.
+                    .presentationBackground(SetDailyTheme.surfaceBackground)
                     .presentationDetents(detents)
             }
         } else {

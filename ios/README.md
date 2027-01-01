@@ -52,9 +52,9 @@ Native SwiftUI iOS 17+ client for [Set Daily](https://setdaily.app), sharing ver
 
 iPad layouts apply only when the device idiom is `.pad` (`PadDevice.isPad`), so iPhone and iPhone Duo keep their own.
 
-- `SetDaily/Views/Components/PadLayout.swift` picks the grid that gives the largest cards for the current window (3×4 in portrait, 4×3 in landscape) and centres the clock, board and found sets as one group. `FocusedGameplayView` moves the same views between arrangements, so rotating or resizing a window keeps the game and its clock. Windows narrower than 600 pt, such as Slide Over, use the compact sizes.
+- `SetDaily/Views/Components/PadLayout.swift` picks the grid that gives the largest cards for the current window (3×4 in portrait, and 3×4, 4×3 or 5×3 in landscape) and centres the clock, board and found sets as one group. `FocusedGameplayView` moves the same views between arrangements, so rotating or resizing a window keeps the game and its clock. Windows narrower than 600 pt, such as Slide Over, use the compact sizes.
 - On 13-inch iPads (both sides at least 960 pt) text goes up one more Dynamic Type step, stopping at `.xxxLarge`, and columns and titles grow a little.
-- `SetDaily/Views/Components/PadInput.swift` holds pointer and Apple Pencil hover, the larger Archive and compare sheets, and keyboard shortcuts: Return starts a game, the keys under each card pick it, Esc clears or closes, ⌘1–⌘3 switch modes, ⇧⌘A opens the Archive, ⌘, opens Settings and ⌘/ opens How to Play.
+- `SetDaily/Views/Components/PadInput.swift` holds pointer and Apple Pencil hover, the larger Archive and compare sheets, and keyboard shortcuts: Return starts a game, number and letter keys laid out like the grid pick cards, Esc clears or closes, ⌘1–⌘3 switch modes, ⇧⌘A opens the Archive, ⌘, opens Settings and ⌘/ opens How to Play.
 - The Haptics switch is hidden on iPads without haptic hardware.
 - CI runs `SetDailyTests/PadLayoutTests.swift` on an iPad simulator as well as an iPhone.
 
