@@ -1,0 +1,71 @@
+<% open_window, open_mode = performance_default(boards) %>
+<section class="sec perf" aria-labelledby="h-perf">
+  <% PerformanceBoard::MODE_NAMES.each_key do |mode| %>
+    <input type="radio" name="perf-mode" id="perf-m-<%= mode %>"<%= " checked" if mode == open_mode %>>
+  <% end %>
+  <% PerformanceBoard::WINDOWS.each do |window, (label, _)| %>
+    <input type="radio" name="perf-window" id="perf-w-<%= window %>"<%= " checked" if window == open_window %>>
+  <% end %>
+  <div class="sec-head perf-head">
+    <h2 id="h-perf">Top players</h2>
+    <div class="seg perf-modes" role="radiogroup" aria-label="Game">
+      <% PerformanceBoard::MODE_NAMES.each do |mode, label| %><label for="perf-m-<%= mode %>"><% if mode != "combined" %><i class="perf-dot <%= mode %>" aria-hidden="true"></i><% end %><%= label %></label><% end %>
+    </div>
+    <div class="seg perf-windows" role="radiogroup" aria-label="Time span">
+      <% PerformanceBoard::WINDOWS.each do |window, (label, _)| %><label for="perf-w-<%= window %>"><%= label %></label><% end %>
+    </div>
+    <p id="d-perf">Ranked by the average share of each day’s other finishers a player beat. Winning every day scores 100%; the middle of the pack scores 50%.</p>
+  </div>
+
+  <% boards.each do |window, by_mode| %>
+    <% by_mode.each do |mode, board| combined = mode == "combined"; id = "perf-#{window}-#{mode}" %>
+      <div class="perf-board" data-window="<%= window %>" data-mode="<%= mode %>">
+        <div class="card perf-card">
+          <% if board[:rows].any? %>
+            <table class="perf-table<%= " perf-combined" if combined %>" role="table" aria-label="<%= PerformanceBoard::MODE_NAMES[mode] %>, <%= PerformanceBoard::WINDOWS[window].first.downcase %>" aria-describedby="d-perf <%= id %>">
+              <thead role="rowgroup">
+                <tr role="row">
+                  <th role="columnheader" scope="col" class="p-rk"><span class="sr">Rank</span></th>
+                  <th role="columnheader" scope="col" class="p-who">Player</th>
+                  <th role="columnheader" scope="col" class="p-form">Recent</th>
+                  <th role="columnheader" scope="col" class="p-days">Days</th>
+                  <% if combined %>
+                    <th role="columnheader" scope="col" class="p-a" title="Average share beaten in the Puzzle">Puzzle</th>
+                    <th role="columnheader" scope="col" class="p-b" title="Average share beaten in the Daily Deal">Daily Deal</th>
+                  <% else %>
+                    <th role="columnheader" scope="col" class="p-a" title="First-place finishes">Wins</th>
+                  <% end %>
+                  <th role="columnheader" scope="col" class="p-score">Avg beaten</th>
+                </tr>
+              </thead>
+              <tbody role="rowgroup">
+                <% board[:rows].each_with_index do |row, i| %>
+                  <% if i.positive? && row[:rank] > board[:rows][i - 1][:rank] + 1 %>
+                    <tr class="p-gap" aria-hidden="true"><td>⋯</td></tr>
+                  <% end %>
+                  <tr role="row"<% if row[:mine] %> class="p-mine" aria-current="true"<% end %>>
+                    <td role="cell" class="p-rk"><span class="badge<%= " top#{row[:rank]}" if row[:rank] <= 3 %>"><%= row[:rank] %></span></td>
+                    <th role="rowheader" scope="row" class="p-who" title="<%= row[:name] || "Anonymous" %>"><span class="p-name<%= " p-anon" unless row[:name] %>"><%= row[:name] || "Anonymous" %></span><% if row[:mine] %> <span class="p-you">You</span><% end %></th>
+                    <td role="cell" class="p-form"><%= performance_form(row[:form]) %></td>
+                    <td role="cell" class="p-days"><%= num(row[:days]) %></td>
+                    <% if combined %>
+                      <td role="cell" class="p-a"><%= beaten(row[:scores]["puzzle"]) %></td>
+                      <td role="cell" class="p-b"><%= beaten(row[:scores]["daily"]) %></td>
+                    <% else %>
+                      <td role="cell" class="p-a" data-unit="<%= row[:wins] == 1 ? "win" : "wins" %>"><%= count_cell(row[:wins]) %></td>
+                    <% end %>
+                    <td role="cell" class="p-score"><span class="p-meter" aria-hidden="true"><i style="width:<%= row[:score] %>%"></i></span><b><%= beaten(row[:score]) %></b></td>
+                  </tr>
+                <% end %>
+              </tbody>
+            </table>
+          <% else %>
+            <p class="perf-empty">Nobody has qualified here yet.</p>
+          <% end %>
+          <% if board[:needed] %><p class="perf-needed"><%= performance_needed(board[:needed]) %></p><% end %>
+        </div>
+        <p class="perf-note" id="<%= id %>"><%= performance_rule(window, mode) %> A day counts once its results are final, at 12:15 AM Pacific, if at least <%= PerformanceBoard::MIN_FIELD %> players finished.</p>
+      </div>
+    <% end %>
+  <% end %>
+</section>

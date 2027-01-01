@@ -56,6 +56,46 @@ module StatsHelper
     tag.span("–", class: "nil", "aria-hidden": true) + tag.span("none", class: "sr")
   end
 
+  # A share of the field beaten, as the top players table prints it.
+  def beaten(score)
+    "#{format("%.1f", score)}%"
+  end
+
+  # The window and game the top players table opens on: the first with anyone ranked.
+  def performance_default(boards)
+    PerformanceBoard::WINDOWS.each_key do |window|
+      mode = PerformanceBoard::MODES.find { |m| boards[window][m][:total].positive? }
+      return [window, mode] if mode
+    end
+    [PerformanceBoard::WINDOWS.keys.first, PerformanceBoard::MODES.first]
+  end
+
+  # What it takes to be ranked on one board.
+  def performance_rule(window, mode)
+    min = PerformanceBoard::MIN_DAYS
+    span = window == "recent" ? " in the last 30 days" : ""
+    if mode == "combined"
+      "Half Puzzle, half Daily Deal. Players need #{min} days of each#{span}."
+    else
+      "Players need #{min} days of the #{PerformanceBoard::MODE_NAMES[mode]}#{span}."
+    end
+  end
+
+  # How far the viewer is from being ranked on one board.
+  def performance_needed(needed)
+    parts = needed.map { |kind, n| "#{n} more #{n == 1 ? "day" : "days"} of the #{PerformanceBoard::MODE_NAMES[kind]}" }
+    "Finish #{parts.to_sentence(two_words_connector: " and ")} to join this board."
+  end
+
+  # A player's latest days as small bars, oldest first.
+  def performance_form(form)
+    bars = form.map do |date, score|
+      tag.i(style: "height:#{[score, 8].max}%", title: "#{date.strftime("%a, %b %-d")} · beat #{score}%")
+    end
+    label = "Last #{pluralize(form.length, "day")} played, oldest first: #{form.map { |_, s| "#{s}%" }.join(", ")}"
+    tag.span(safe_join(bars), class: "perf-bars", role: "img", "aria-label": label)
+  end
+
   # "least–most×" finds per set, or one number when they are the same.
   def finds_range(spread)
     lo = spread[:min][:n]
