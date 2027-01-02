@@ -84,7 +84,8 @@ save_rollback_point() {
   for dir in public/assets app/assets/builds; do
     if [[ -d "$ROOT/$dir" ]]; then
       mkdir -p "$STATE_DIR/rollback/$(dirname "$dir")"
-      cp -a "$ROOT/$dir" "$STATE_DIR/rollback/$dir"
+      # No ACLs: the sandboxed deploy cannot set the ones app isolation adds (EINVAL).
+      cp -R --preserve=timestamps,links "$ROOT/$dir" "$STATE_DIR/rollback/$dir"
     fi
   done
   if [[ -f "$UNIT_DIR/setgame.service" ]]; then
@@ -165,7 +166,7 @@ rollback() {
   for dir in public/assets app/assets/builds; do
     if [[ -d "$STATE_DIR/rollback/$dir" ]]; then
       rm -rf "${ROOT:?}/$dir"
-      cp -a "$STATE_DIR/rollback/$dir" "$ROOT/$dir"
+      cp -R --preserve=timestamps,links "$STATE_DIR/rollback/$dir" "$ROOT/$dir"
     fi
   done
   yarn install --frozen-lockfile --production=false >/dev/null 2>&1
